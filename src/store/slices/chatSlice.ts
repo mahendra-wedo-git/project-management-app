@@ -1,0 +1,1107 @@
+import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
+import { Platform } from 'react-native';
+import { chatSocketService } from '../../api/chatSocketService';
+import { APIs } from '../../api/endpoints';
+import {
+  apiRequest,
+  extractErrorMessage,
+  uploadMultipart,
+} from '../../api/httpClient';
+import { HttpMethod, StateEnum } from '../../types/enums';
+import type {
+  ChatGroup,
+  ChatGroupLog,
+  ChatMessage,
+  ChatMessageLite,
+  ChatReaction,
+  ChatRequest,
+  GroupAttachment,
+  LastMessageItem,
+} from '../../types/models';
+import {
+  formatReactionEmoji,
+  toReactionCodepoint,
+  wrapHtml,
+} from '../../utils/htmlUtils';
+import { extractList, normalizeMembers } from '../../utils/issueNormalizer';
+
+function extractId(val: any): string {
+  if (!val) return '';
+  if (typeof val === 'string') return val;
+  if (typeof val === 'object') {
+    const nested = val.member ?? val.user_detail ?? val.user;
+    if (nested && typeof nested === 'object' && nested.id) {
+      return String(nested.id);
+    }
+    if (typeof nested === 'string' && nested) return nested;
+    if (val.member_id) return String(val.member_id);
+    if (val.user_id) return String(val.user_id);
+    if (val.id) return String(val.id);
+    return '';
+  }
+  return String(val);
+}
+
+function collectMemberIntoMap(
+  raw: any,
+  target: Record<string, Record<string, any>>,
+): void {
+  if (!raw || typeof raw !== 'object') return;
+  const inner =
+    raw.member && typeof raw.member === 'object'
+      ? raw.member
+      : raw.user_detail && typeof raw.user_detail === 'object'
+      ? raw.user_detail
+      : raw.user && typeof raw.user === 'object'
+      ? raw.user
+      : raw;
+  const id = extractId(raw);
+  if (!id) return;
+  const normalized = normalizeMembers([{ ...raw, member: inner, id }])[0]?.member;
+  if (normalized?.id) {
+    target[id] = { ...(target[id] ?? {}), ...normalized, id };
+  }
+}
+
+function parseAttachments(raw: any): GroupAttachment[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map(item => {
+      if (item && typeof item === 'object') {
+        const attrs = item.attributes ?? {};
+        const rawSize = item.file_size ?? item.size ?? attrs.size;
+        return {
+          id: String(item.id ?? item.asset_id ?? ''),
+          asset: item.asset ? String(item.asset) : null,
+          assetUrl: (item.asset_url ?? item.url ?? item.asset)?.toString() ?? null,
+          fileName: (item.file_name ?? item.name ?? attrs.name)?.toString() ?? null,
+          fileType: (item.file_type ?? item.mime_type ?? attrs.type)?.toString() ?? null,
+          fileSize: rawSize != null ? Number(rawSize) || null : null,
+          sender: item.sender
+            ? extractId(item.sender)
+            : item.created_by
+            ? extractId(item.created_by)
+            : null,
+          createdAt: item.created_at?.toString() ?? null,
+          messageId: item.message?.toString() ?? null,
+        } as GroupAttachment;
+      }
+      if (typeof item === 'string' && item) {
+        return { id: item, asset: item, assetUrl: item } as GroupAttachment;
+      }
+      return null;
+    })
+    .filter(Boolean) as GroupAttachment[];
+}
+
+export function parseChatGroup(json: any): ChatGroup {
+  const rawMembers = Array.isArray(json?.members) ? json.members : [];
+  const members = rawMembers.map(extractId).filter(Boolean);
+  const rawName = json?.name?.toString().trim() || null;
+  const rawGroupName =
+    (json?.group_name ?? json?.name)?.toString().trim() || null;
+  const rawGroupAvatar =
+    (json?.group_avatar ?? json?.group_avatar_url ?? json?.avatar)
+      ?.toString()
+      .trim() || null;
+  return {
+    id: String(json?.id ?? ''),
+    name: rawName,
+    groupName: rawGroupName,
+    groupAvatar: rawGroupAvatar,
+    isPrivate: json?.is_private === true,
+    members,
+    createdBy: json?.created_by ? extractId(json.created_by) : null,
+    updatedBy: json?.updated_by ? extractId(json.updated_by) : null,
+    createdAt: json?.created_at?.toString() ?? null,
+    updatedAt: json?.updated_at?.toString() ?? null,
+    isPinned: json?.is_pinned === true || json?.pin_id != null,
+    pinId: json?.pin_id?.toString() ?? null,
+    isMuted: json?.is_muted === true || json?.mute_id != null,
+    muteId: json?.mute_id?.toString() ?? null,
+    workspace: json?.workspace?.toString() ?? null,
+    isIntegration:
+      json?.is_integration === true ||
+      Boolean(json?.integration_type && String(json.integration_type).length > 0),
+    integrationType: json?.integration_type?.toString() ?? null,
+  };
+}
+
+export function parseChatMessage(json: any): ChatMessage {
+  const rawReply = json?.reply_to;
+  let replyObj: ChatMessageLite | null = null;
+  let replyId: string | null = null;
+  if (rawReply && typeof rawReply === 'object') {
+    replyObj = {
+      id: String(rawReply.id ?? ''),
+      sender: extractId(rawReply.sender),
+      content: String(rawReply.content ?? ''),
+      attachments: parseAttachments(rawReply.attachments),
+      createdAt: rawReply.created_at?.toString() ?? null,
+      isDeleted: rawReply.is_deleted === true,
+    };
+    replyId = replyObj.id;
+  } else if (rawReply != null) {
+    replyId = String(rawReply);
+  }
+
+  const rawForward = json?.forwarded_from;
+  let forwardObj: ChatMessageLite | null = null;
+  let forwardId: string | null = null;
+  if (rawForward && typeof rawForward === 'object') {
+    forwardObj = {
+      id: String(rawForward.id ?? ''),
+      sender: extractId(rawForward.sender),
+      content: String(rawForward.content ?? ''),
+      attachments: parseAttachments(rawForward.attachments),
+      createdAt: rawForward.created_at?.toString() ?? null,
+      isDeleted: rawForward.is_deleted === true,
+    };
+    forwardId = forwardObj.id;
+  } else if (rawForward != null) {
+    forwardId = String(rawForward);
+  }
+
+  const reactions: ChatReaction[] = Array.isArray(json?.reactions)
+    ? json.reactions.map((r: any) => ({
+        id: String(r?.id ?? ''),
+        emoji: String(r?.emoji ?? ''),
+        user: extractId(r?.user),
+        message: r?.message ? extractId(r.message) : null,
+        group: r?.group ? extractId(r.group) : null,
+        createdAt: r?.created_at?.toString() ?? null,
+      }))
+    : [];
+
+  return {
+    id: String(json?.id ?? json?.message_id ?? ''),
+    group: extractId(json?.group ?? json?.group_id),
+    sender: extractId(json?.sender),
+    content: String(json?.content ?? ''),
+    attachments: parseAttachments(json?.attachments),
+    replyTo: replyObj,
+    replyToId: replyId,
+    isForwarded: json?.is_forwarded === true,
+    forwardedFrom: forwardObj,
+    forwardedFromId: forwardId,
+    isEdited: json?.is_edited === true,
+    isDeleted: json?.is_deleted === true,
+    isPinned: json?.is_pinned === true,
+    reactions,
+    readStatus: [],
+    createdAt: json?.created_at?.toString() ?? null,
+    updatedAt: json?.updated_at?.toString() ?? null,
+    clientMessageId: json?.clientMessageId?.toString() ?? null,
+    isOptimistic: false,
+  };
+}
+
+function sortMessagesChronological(list: ChatMessage[]): ChatMessage[] {
+  return [...list].sort((a, b) => {
+    const ta = a.createdAt ? Date.parse(a.createdAt) : 0;
+    const tb = b.createdAt ? Date.parse(b.createdAt) : 0;
+    return ta - tb;
+  });
+}
+
+function generateUuid(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = Math.floor(Math.random() * 16);
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+interface ChatState {
+  groupsState: StateEnum;
+  requestsState: StateEnum;
+  currentWorkspaceSlug: string | null;
+  activeGroupId: string | null;
+  isSocketConnected: boolean;
+  lastSocketError: string | null;
+  groupMap: Record<string, ChatGroup>;
+  membersById: Record<string, Record<string, any>>;
+  lastMessages: Record<string, LastMessageItem>;
+  unreadCounts: Record<string, number>;
+  messagesByGroup: Record<string, ChatMessage[]>;
+  nextCursorByGroup: Record<string, string | null>;
+  hasMoreByGroup: Record<string, boolean>;
+  loadingMessagesByGroup: Record<string, boolean>;
+  attachmentsByGroup: Record<string, GroupAttachment[]>;
+  logsByGroup: Record<string, ChatGroupLog[]>;
+  typingUsersByGroup: Record<string, string[]>;
+  receivedRequests: ChatRequest[];
+  sentRequests: ChatRequest[];
+  replyingTo: ChatMessage | null;
+  editingMessage: ChatMessage | null;
+}
+
+const initialState: ChatState = {
+  groupsState: StateEnum.empty,
+  requestsState: StateEnum.empty,
+  currentWorkspaceSlug: null,
+  activeGroupId: null,
+  isSocketConnected: false,
+  lastSocketError: null,
+  groupMap: {},
+  membersById: {},
+  lastMessages: {},
+  unreadCounts: {},
+  messagesByGroup: {},
+  nextCursorByGroup: {},
+  hasMoreByGroup: {},
+  loadingMessagesByGroup: {},
+  attachmentsByGroup: {},
+  logsByGroup: {},
+  typingUsersByGroup: {},
+  receivedRequests: [],
+  sentRequests: [],
+  replyingTo: null,
+  editingMessage: null,
+};
+
+async function fetchAllChatMembers(slug: string): Promise<any[]> {
+  const all: any[] = [];
+  const limit = 100;
+  let offset = 0;
+  const baseUrl = APIs.getWorkspaceMembers(slug);
+  const sep = baseUrl.includes('?') ? '&' : '?';
+
+  for (let page = 0; page < 25; page++) {
+    const res = await apiRequest({
+      url: `${baseUrl}${sep}limit=${limit}&offset=${offset}`,
+      method: HttpMethod.get,
+      hasAuth: true,
+      hasBody: false,
+    });
+    const raw = res.data;
+    if (Array.isArray(raw)) {
+      all.push(...raw);
+      break;
+    }
+    if (raw && typeof raw === 'object') {
+      all.push(...extractList(raw));
+      if (raw.next && String(raw.next).length > 0) {
+        offset += limit;
+        continue;
+      }
+    }
+    break;
+  }
+  return all;
+}
+
+export const initializeChatWorkspace = createAsyncThunk<
+  {
+    slug: string;
+    groups: ChatGroup[];
+    lastMessages: LastMessageItem[];
+    receivedRequests: ChatRequest[];
+    sentRequests: ChatRequest[];
+    membersById: Record<string, Record<string, any>>;
+  },
+  { slug: string }
+>('chat/initializeWorkspace', async ({ slug }, { rejectWithValue }) => {
+  try {
+    chatSocketService.connect(slug);
+    const [groupsRes, lastRes, recRes, sentRes, rawMembers] = await Promise.all([
+      apiRequest({
+        url: APIs.chatGroups(slug),
+        method: HttpMethod.get,
+        hasAuth: true,
+        hasBody: false,
+      }),
+      apiRequest({
+        url: APIs.chatLastMessages(slug),
+        method: HttpMethod.get,
+        hasAuth: true,
+        hasBody: false,
+      }).catch(() => ({ data: [] })),
+      apiRequest({
+        url: APIs.chatRequestsReceived(slug),
+        method: HttpMethod.get,
+        hasAuth: true,
+        hasBody: false,
+      }).catch(() => ({ data: [] })),
+      apiRequest({
+        url: APIs.chatRequestsSent(slug),
+        method: HttpMethod.get,
+        hasAuth: true,
+        hasBody: false,
+      }).catch(() => ({ data: [] })),
+      fetchAllChatMembers(slug).catch(() => []),
+    ]);
+
+    const rawGroupList = extractList(groupsRes.data);
+    const groups = rawGroupList.map(parseChatGroup);
+    const rawLastList = extractList(lastRes.data);
+    const lastMessages: LastMessageItem[] = rawLastList.map((item: any) => {
+      const groupId = extractId(item.group);
+      let lastMsg: ChatMessage | null = null;
+      if (item.last_message && typeof item.last_message === 'object') {
+        lastMsg = parseChatMessage({
+          ...item.last_message,
+          group: item.last_message.group || groupId,
+        });
+      }
+      return {
+        groupId,
+        isLastActive: Boolean(item.is_last_active),
+        lastMessage: lastMsg,
+        unreadCount: Number(item.unread_count ?? 0),
+      };
+    });
+
+    const parseReq = (r: any): ChatRequest => ({
+      id: String(r?.id ?? ''),
+      sender: extractId(r?.sender ?? r?.created_by),
+      receiver: extractId(r?.receiver ?? r?.user),
+      status: String(r?.status ?? r?.request_status ?? 'pending'),
+      createdAt: r?.created_at?.toString() ?? null,
+      updatedAt: r?.updated_at?.toString() ?? null,
+    });
+
+    const membersById: Record<string, Record<string, any>> = {};
+    rawGroupList.forEach((g: any) => {
+      if (Array.isArray(g?.members)) {
+        g.members.forEach((m: any) => collectMemberIntoMap(m, membersById));
+      }
+      if (Array.isArray(g?.member_details)) {
+        g.member_details.forEach((m: any) =>
+          collectMemberIntoMap(m, membersById),
+        );
+      }
+    });
+    rawLastList.forEach((item: any) => {
+      const sender = item?.last_message?.sender;
+      if (sender && typeof sender === 'object') {
+        collectMemberIntoMap(sender, membersById);
+      }
+    });
+    normalizeMembers(rawMembers).forEach(wm => {
+      const inner = wm?.member;
+      if (inner?.id) {
+        membersById[String(inner.id)] = {
+          ...(membersById[String(inner.id)] ?? {}),
+          ...inner,
+        };
+      }
+    });
+
+    return {
+      slug,
+      groups,
+      lastMessages,
+      receivedRequests: extractList(recRes.data).map(parseReq),
+      sentRequests: extractList(sentRes.data).map(parseReq),
+      membersById,
+    };
+  } catch (err) {
+    return rejectWithValue(extractErrorMessage(err));
+  }
+});
+
+export const fetchChatMessages = createAsyncThunk<
+  {
+    groupId: string;
+    messages: ChatMessage[];
+    nextCursor: string | null;
+    hasMore: boolean;
+    appendOlder: boolean;
+  },
+  { slug: string; groupId: string; cursor?: string | null }
+>(
+  'chat/fetchMessages',
+  async ({ slug, groupId, cursor }, { rejectWithValue }) => {
+    try {
+      let url = APIs.chatMessages(slug, groupId);
+      if (cursor) {
+        url += `?cursor=${encodeURIComponent(cursor)}`;
+      }
+      const res = await apiRequest({
+        url,
+        method: HttpMethod.get,
+        hasAuth: true,
+        hasBody: false,
+      });
+      const rawList = Array.isArray(res.data)
+        ? res.data
+        : res.data?.results ?? [];
+      const messages = sortMessagesChronological(rawList.map(parseChatMessage));
+      const nextCursor = res.data?.next_cursor?.toString() ?? null;
+      const hasMore = Boolean(res.data?.next_page_results || nextCursor);
+      return {
+        groupId,
+        messages,
+        nextCursor,
+        hasMore,
+        appendOlder: Boolean(cursor),
+      };
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
+export const fetchGroupAttachments = createAsyncThunk<
+  { groupId: string; attachments: GroupAttachment[] },
+  { slug: string; groupId: string }
+>('chat/fetchAttachments', async ({ slug, groupId }, { rejectWithValue }) => {
+  try {
+    const res = await apiRequest({
+      url: APIs.chatAttachments(slug, groupId),
+      method: HttpMethod.get,
+      hasAuth: true,
+      hasBody: false,
+    });
+    const list = Array.isArray(res.data) ? res.data : res.data?.results ?? [];
+    return { groupId, attachments: parseAttachments(list) };
+  } catch (err) {
+    return rejectWithValue(extractErrorMessage(err));
+  }
+});
+
+export const fetchGroupLogs = createAsyncThunk<
+  { groupId: string; logs: ChatGroupLog[] },
+  { slug: string; groupId: string }
+>('chat/fetchLogs', async ({ slug, groupId }, { rejectWithValue }) => {
+  try {
+    const res = await apiRequest({
+      url: `${APIs.chatGroupLog(slug)}?group__id=${encodeURIComponent(groupId)}`,
+      method: HttpMethod.get,
+      hasAuth: true,
+      hasBody: false,
+    });
+    const logs: ChatGroupLog[] = extractList(res.data).map((j: any) => ({
+      id: String(j?.id ?? ''),
+      group: extractId(j?.group),
+      actor: j?.actor ? extractId(j.actor) : j?.created_by ? extractId(j.created_by) : null,
+      targetUser: j?.user ? extractId(j.user) : j?.member ? extractId(j.member) : null,
+      action: (j?.action ?? j?.verb ?? j?.event)?.toString() ?? null,
+      description: (j?.description ?? j?.message ?? j?.comment)?.toString() ?? null,
+      createdAt: j?.created_at?.toString() ?? null,
+    }));
+    return { groupId, logs };
+  } catch (err) {
+    return rejectWithValue(extractErrorMessage(err));
+  }
+});
+
+export const uploadChatAttachment = createAsyncThunk<
+  GroupAttachment,
+  { slug: string; uri: string; name: string; type: string }
+>('chat/uploadAttachment', async ({ slug, uri, name, type }, { rejectWithValue }) => {
+  try {
+    const formData = new FormData();
+    formData.append('file', { uri, name, type } as any);
+    formData.append('entity_identifier', `temp-${Date.now()}`);
+    formData.append('entity_type', 'CHAT_ATTACHMENT');
+    const res = await uploadMultipart({
+      url: APIs.chatAssetUpload(slug),
+      formData,
+    });
+    return parseAttachments([res.data])[0];
+  } catch (err) {
+    return rejectWithValue(extractErrorMessage(err));
+  }
+});
+
+export const createChatGroup = createAsyncThunk<
+  ChatGroup,
+  { slug: string; name?: string; members: string[]; isPrivate?: boolean }
+>(
+  'chat/createGroup',
+  async ({ slug, name, members, isPrivate = false }, { rejectWithValue }) => {
+    try {
+      const body: Record<string, any> = {
+        members,
+        is_private: isPrivate,
+      };
+      if (name) {
+        body.name = name;
+        body.group_name = name;
+      }
+      const res = await apiRequest({
+        url: APIs.chatGroups(slug),
+        method: HttpMethod.post,
+        hasAuth: true,
+        data: body,
+      });
+      const created = parseChatGroup(res.data);
+      chatSocketService.send({
+        type: 'group',
+        intent: 'join_group',
+        group_id: created.id,
+      });
+      return created;
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
+export const togglePinChatGroup = createAsyncThunk<
+  ChatGroup,
+  { slug: string; group: ChatGroup }
+>('chat/togglePin', async ({ slug, group }, { rejectWithValue }) => {
+  try {
+    if (group.isPinned && group.pinId) {
+      await apiRequest({
+        url: APIs.chatPinDetail(slug, group.pinId),
+        method: HttpMethod.delete,
+        hasAuth: true,
+        hasBody: false,
+      });
+      return { ...group, isPinned: false, pinId: null };
+    }
+    const res = await apiRequest({
+      url: APIs.chatPin(slug),
+      method: HttpMethod.post,
+      hasAuth: true,
+      data: { group: group.id },
+    });
+    return { ...group, isPinned: true, pinId: String(res.data?.id ?? '') };
+  } catch (err) {
+    return rejectWithValue(extractErrorMessage(err));
+  }
+});
+
+export const toggleMuteChatGroup = createAsyncThunk<
+  ChatGroup,
+  { slug: string; group: ChatGroup }
+>('chat/toggleMute', async ({ slug, group }, { rejectWithValue }) => {
+  try {
+    if (group.isMuted && group.muteId) {
+      await apiRequest({
+        url: APIs.chatMuteDetail(slug, group.muteId),
+        method: HttpMethod.delete,
+        hasAuth: true,
+        hasBody: false,
+      });
+      return { ...group, isMuted: false, muteId: null };
+    }
+    const res = await apiRequest({
+      url: APIs.chatMute(slug),
+      method: HttpMethod.post,
+      hasAuth: true,
+      data: { group: group.id },
+    });
+    return { ...group, isMuted: true, muteId: String(res.data?.id ?? '') };
+  } catch (err) {
+    return rejectWithValue(extractErrorMessage(err));
+  }
+});
+
+export const sendChatRequest = createAsyncThunk<
+  ChatRequest,
+  { slug: string; receiverId: string }
+>('chat/sendRequest', async ({ slug, receiverId }, { rejectWithValue }) => {
+  try {
+    const res = await apiRequest({
+      url: APIs.chatRequestCreate(slug),
+      method: HttpMethod.post,
+      hasAuth: true,
+      data: { receiver: receiverId },
+    });
+    const r = res.data ?? {};
+    return {
+      id: String(r.id ?? ''),
+      sender: extractId(r.sender ?? r.created_by),
+      receiver: extractId(r.receiver ?? r.user),
+      status: String(r.status ?? 'pending'),
+      createdAt: r.created_at?.toString() ?? null,
+    };
+  } catch (err) {
+    return rejectWithValue(extractErrorMessage(err));
+  }
+});
+
+export const respondChatRequest = createAsyncThunk<
+  { requestId: string; status: string },
+  { slug: string; requestId: string; status: 'accepted' | 'rejected' }
+>(
+  'chat/respondRequest',
+  async ({ slug, requestId, status }, { dispatch, rejectWithValue }) => {
+    try {
+      await apiRequest({
+        url: APIs.chatRequestAction(slug, requestId),
+        method: HttpMethod.patch,
+        hasAuth: true,
+        data: { status },
+      });
+      if (status === 'accepted') {
+        await dispatch(initializeChatWorkspace({ slug }));
+      }
+      return { requestId, status };
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
+export const renameChatGroup = createAsyncThunk<
+  ChatGroup,
+  { slug: string; groupId: string; name: string }
+>(
+  'chat/renameGroup',
+  async ({ slug, groupId, name }, { rejectWithValue }) => {
+    try {
+      const res = await apiRequest({
+        url: APIs.chatGroupDetails(slug, groupId),
+        method: HttpMethod.patch,
+        hasAuth: true,
+        data: { group_name: name, name },
+      });
+      return parseChatGroup(res.data);
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
+const chatSlice = createSlice({
+  name: 'chat',
+  initialState,
+  reducers: {
+    setSocketConnected(state, action: PayloadAction<boolean>) {
+      state.isSocketConnected = action.payload;
+    },
+    setActiveGroupId(state, action: PayloadAction<string | null>) {
+      state.activeGroupId = action.payload;
+      if (action.payload) {
+        state.unreadCounts[action.payload] = 0;
+      }
+      state.replyingTo = null;
+      state.editingMessage = null;
+    },
+    setReplyingTo(state, action: PayloadAction<ChatMessage | null>) {
+      state.replyingTo = action.payload;
+      if (action.payload) state.editingMessage = null;
+    },
+    setEditingMessage(state, action: PayloadAction<ChatMessage | null>) {
+      state.editingMessage = action.payload;
+      if (action.payload) state.replyingTo = null;
+    },
+    sendMessageOptimistic(
+      state,
+      action: PayloadAction<{
+        groupId: string;
+        text: string;
+        currentUserId: string;
+        attachments?: GroupAttachment[];
+        replyToId?: string | null;
+      }>,
+    ) {
+      const { groupId, text, currentUserId, attachments = [], replyToId } =
+        action.payload;
+      const html = wrapHtml(text);
+      if (!html && attachments.length === 0) return;
+
+      const clientMsgId = generateUuid();
+      const nowIso = new Date().toISOString();
+      const target = replyToId
+        ? (state.messagesByGroup[groupId] ?? []).find(m => m.id === replyToId)
+        : undefined;
+      const optimistic: ChatMessage = {
+        id: `temp-${clientMsgId}`,
+        group: groupId,
+        sender: currentUserId,
+        content: html,
+        attachments,
+        replyTo: target
+          ? {
+              id: target.id,
+              sender: target.sender,
+              content: target.content,
+              attachments: target.attachments,
+              createdAt: target.createdAt,
+              isDeleted: target.isDeleted,
+            }
+          : null,
+        replyToId: replyToId ?? null,
+        isForwarded: false,
+        isEdited: false,
+        isDeleted: false,
+        isPinned: false,
+        reactions: [],
+        readStatus: [],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        clientMessageId: clientMsgId,
+        isOptimistic: true,
+      };
+      state.messagesByGroup[groupId] = [
+        ...(state.messagesByGroup[groupId] ?? []),
+        optimistic,
+      ];
+      state.lastMessages[groupId] = {
+        groupId,
+        isLastActive: true,
+        lastMessage: optimistic,
+        unreadCount: 0,
+      };
+      state.replyingTo = null;
+
+      const attachmentIds = attachments
+        .map(a => (a.id ? a.id : a.asset ?? ''))
+        .filter(Boolean);
+
+      chatSocketService.send({
+        type: 'message',
+        content: html,
+        group_id: groupId,
+        reply_to: replyToId ?? null,
+        clientMessageId: clientMsgId,
+        attachments: attachmentIds,
+        browser_data: { platform: Platform.OS },
+      });
+    },
+    editMessageOptimistic(
+      state,
+      action: PayloadAction<{
+        groupId: string;
+        message: ChatMessage;
+        newText: string;
+      }>,
+    ) {
+      const { groupId, message, newText } = action.payload;
+      const html = wrapHtml(newText);
+      if (!html) return;
+      state.messagesByGroup[groupId] = (state.messagesByGroup[groupId] ?? []).map(
+        m =>
+          m.id === message.id
+            ? { ...m, content: html, isEdited: true, updatedAt: new Date().toISOString() }
+            : m,
+      );
+      state.editingMessage = null;
+      chatSocketService.send({
+        type: 'message',
+        intent: 'update',
+        content: html,
+        message_id: message.id,
+        reply_to: message.replyToId,
+        forwarded_from: message.forwardedFromId,
+        is_forwarded: message.isForwarded,
+        group_id: groupId,
+        attachments: message.attachments.map(a => a.id || a.asset || '').filter(Boolean),
+      });
+    },
+    deleteMessageOptimistic(
+      state,
+      action: PayloadAction<{
+        groupId: string;
+        message: ChatMessage;
+        currentUserId: string;
+      }>,
+    ) {
+      const { groupId, message, currentUserId } = action.payload;
+      state.messagesByGroup[groupId] = (state.messagesByGroup[groupId] ?? []).map(
+        m => (m.id === message.id ? { ...m, isDeleted: true, content: '' } : m),
+      );
+      chatSocketService.send({
+        type: 'message',
+        intent: 'delete',
+        message_id: message.id,
+        group_id: groupId,
+        sender: currentUserId,
+      });
+    },
+    toggleReactionOptimistic(
+      _state,
+      action: PayloadAction<{
+        groupId: string;
+        message: ChatMessage;
+        rawEmoji: string;
+        currentUserId: string;
+      }>,
+    ) {
+      const { groupId, message, rawEmoji, currentUserId } = action.payload;
+      const targetDisplay = formatReactionEmoji(rawEmoji);
+      const codepoint = toReactionCodepoint(rawEmoji);
+      const alreadyReacted = message.reactions.some(
+        r =>
+          r.user === currentUserId &&
+          formatReactionEmoji(r.emoji) === targetDisplay,
+      );
+      chatSocketService.send({
+        type: 'reaction',
+        intent: alreadyReacted ? 'delete' : 'create',
+        message_id: message.id,
+        emoji: codepoint,
+        group_id: groupId,
+      });
+    },
+    handleChatSocketEvent(
+      state,
+      action: PayloadAction<{
+        event: Record<string, any>;
+        currentUserId: string;
+      }>,
+    ) {
+      const { event, currentUserId } = action.payload;
+      const type = String(event.type ?? '');
+      if (type === 'error') {
+        state.lastSocketError = event.message?.toString() ?? 'Chat error';
+        return;
+      }
+
+      if (type === 'typing') {
+        const groupId = String(event.group ?? event.group_id ?? '');
+        const senderId = String(event.sender ?? '');
+        if (!groupId || !senderId || senderId === currentUserId) return;
+        const current = state.typingUsersByGroup[groupId] ?? [];
+        if (!current.includes(senderId)) {
+          state.typingUsersByGroup[groupId] = [...current, senderId];
+        }
+        return;
+      }
+
+      if (type === 'reaction') {
+        const intent = String(event.intent ?? 'create');
+        const groupId = String(event.group ?? event.group_id ?? '');
+        const msgId = String(event.message ?? event.message_id ?? '');
+        const list = state.messagesByGroup[groupId];
+        if (!list) return;
+        const idx = list.findIndex(m => m.id === msgId);
+        if (idx === -1) return;
+        const userId = String(event.user ?? '');
+        const emoji = String(event.emoji ?? '');
+        const reactionId = String(event.id ?? '');
+        let reactions = [...list[idx].reactions];
+        if (intent === 'delete') {
+          reactions = reactions.filter(
+            r =>
+              !(
+                (reactionId && r.id === reactionId) ||
+                (r.user === userId &&
+                  formatReactionEmoji(r.emoji) === formatReactionEmoji(emoji))
+              ),
+          );
+        } else {
+          const newR: ChatReaction = {
+            id: reactionId,
+            emoji,
+            user: userId,
+            message: msgId,
+            group: groupId,
+          };
+          const existingIdx = reactions.findIndex(
+            r =>
+              (newR.id && r.id === newR.id) ||
+              (r.user === newR.user &&
+                formatReactionEmoji(r.emoji) === formatReactionEmoji(newR.emoji)),
+          );
+          if (existingIdx >= 0) reactions[existingIdx] = newR;
+          else reactions.push(newR);
+        }
+        list[idx] = { ...list[idx], reactions };
+        return;
+      }
+
+      if (type === 'message') {
+        const intent = String(event.intent ?? '');
+        const groupId = String(event.group ?? event.group_id ?? '');
+        if (intent === 'delete') {
+          const msgId = String(event.message_id ?? event.id ?? '');
+          if (state.messagesByGroup[groupId]) {
+            state.messagesByGroup[groupId] = state.messagesByGroup[groupId].map(
+              m => (m.id === msgId ? { ...m, isDeleted: true, content: '' } : m),
+            );
+          }
+          return;
+        }
+        if (intent === 'read_status') {
+          const readerId = String(event.user ?? event.sender ?? '');
+          if (readerId === currentUserId && groupId) {
+            state.unreadCounts[groupId] = 0;
+          }
+          return;
+        }
+
+        const rawMsg =
+          event.message && typeof event.message === 'object' ? event.message : event;
+        if (rawMsg?.sender && typeof rawMsg.sender === 'object') {
+          collectMemberIntoMap(rawMsg.sender, state.membersById);
+        }
+        const parsed = parseChatMessage(rawMsg);
+        const targetGroup = parsed.group || groupId;
+        if (!targetGroup || !parsed.id) return;
+
+        const clientId = String(
+          event.clientMessageId ?? parsed.clientMessageId ?? '',
+        );
+        const existingList = state.messagesByGroup[targetGroup] ?? [];
+        const tempIdx = clientId
+          ? existingList.findIndex(
+              m => m.clientMessageId === clientId || m.id === `temp-${clientId}`,
+            )
+          : -1;
+        if (tempIdx >= 0) {
+          existingList[tempIdx] = parsed;
+          state.messagesByGroup[targetGroup] = [...existingList];
+        } else {
+          const idIdx = existingList.findIndex(m => m.id === parsed.id);
+          if (idIdx >= 0) {
+            existingList[idIdx] = parsed;
+            state.messagesByGroup[targetGroup] = [...existingList];
+          } else {
+            state.messagesByGroup[targetGroup] = [...existingList, parsed];
+          }
+        }
+
+        state.lastMessages[targetGroup] = {
+          groupId: targetGroup,
+          isLastActive: true,
+          lastMessage: parsed,
+          unreadCount: 0,
+        };
+
+        if (targetGroup === state.activeGroupId) {
+          state.unreadCounts[targetGroup] = 0;
+          if (parsed.sender !== currentUserId) {
+            chatSocketService.send({
+              type: 'message',
+              intent: 'read_status',
+              group_id: targetGroup,
+              message_id: parsed.id,
+              sender: currentUserId,
+            });
+          }
+        } else if (parsed.sender !== currentUserId && intent !== 'update') {
+          state.unreadCounts[targetGroup] =
+            (state.unreadCounts[targetGroup] ?? 0) + 1;
+        }
+      }
+
+      if (type === 'group') {
+        const rawGroup =
+          event.group && typeof event.group === 'object' ? event.group : event;
+        if (rawGroup?.id) {
+          if (Array.isArray(rawGroup.members)) {
+            rawGroup.members.forEach((m: any) =>
+              collectMemberIntoMap(m, state.membersById),
+            );
+          }
+          if (Array.isArray(rawGroup.member_details)) {
+            rawGroup.member_details.forEach((m: any) =>
+              collectMemberIntoMap(m, state.membersById),
+            );
+          }
+          const parsedGroup = parseChatGroup(rawGroup);
+          state.groupMap[parsedGroup.id] = parsedGroup;
+        }
+      }
+    },
+    clearTypingUser(
+      state,
+      action: PayloadAction<{ groupId: string; userId: string }>,
+    ) {
+      const { groupId, userId } = action.payload;
+      if (state.typingUsersByGroup[groupId]) {
+        state.typingUsersByGroup[groupId] = state.typingUsersByGroup[
+          groupId
+        ].filter(id => id !== userId);
+      }
+    },
+    clearChatState(state) {
+      chatSocketService.disconnect();
+      Object.assign(state, initialState);
+    },
+  },
+  extraReducers: builder => {
+    builder
+      .addCase(initializeChatWorkspace.pending, state => {
+        state.groupsState = StateEnum.loading;
+      })
+      .addCase(initializeChatWorkspace.fulfilled, (state, action) => {
+        state.currentWorkspaceSlug = action.payload.slug;
+        const map: Record<string, ChatGroup> = {};
+        action.payload.groups.forEach(g => {
+          map[g.id] = g;
+        });
+        state.groupMap = map;
+        action.payload.lastMessages.forEach(item => {
+          state.lastMessages[item.groupId] = item;
+          if (item.groupId !== state.activeGroupId && item.unreadCount > 0) {
+            state.unreadCounts[item.groupId] = item.unreadCount;
+          }
+        });
+        state.receivedRequests = action.payload.receivedRequests;
+        state.sentRequests = action.payload.sentRequests;
+        state.membersById = action.payload.membersById;
+        state.groupsState = StateEnum.success;
+        state.requestsState = StateEnum.success;
+      })
+      .addCase(initializeChatWorkspace.rejected, state => {
+        state.groupsState = StateEnum.error;
+      })
+      .addCase(fetchChatMessages.pending, (state, action) => {
+        state.loadingMessagesByGroup[action.meta.arg.groupId] = true;
+      })
+      .addCase(fetchChatMessages.fulfilled, (state, action) => {
+        const { groupId, messages, nextCursor, hasMore, appendOlder } =
+          action.payload;
+        state.loadingMessagesByGroup[groupId] = false;
+        if (appendOlder) {
+          const existing = state.messagesByGroup[groupId] ?? [];
+          const byId = new Map<string, ChatMessage>();
+          [...messages, ...existing].forEach(m => byId.set(m.id, m));
+          state.messagesByGroup[groupId] = sortMessagesChronological(
+            Array.from(byId.values()),
+          );
+        } else {
+          state.messagesByGroup[groupId] = messages;
+        }
+        state.nextCursorByGroup[groupId] = nextCursor;
+        state.hasMoreByGroup[groupId] = hasMore;
+      })
+      .addCase(fetchChatMessages.rejected, (state, action) => {
+        state.loadingMessagesByGroup[action.meta.arg.groupId] = false;
+      })
+      .addCase(fetchGroupAttachments.fulfilled, (state, action) => {
+        state.attachmentsByGroup[action.payload.groupId] =
+          action.payload.attachments;
+      })
+      .addCase(fetchGroupLogs.fulfilled, (state, action) => {
+        state.logsByGroup[action.payload.groupId] = action.payload.logs;
+      })
+      .addCase(createChatGroup.fulfilled, (state, action) => {
+        state.groupMap[action.payload.id] = action.payload;
+      })
+      .addCase(togglePinChatGroup.fulfilled, (state, action) => {
+        state.groupMap[action.payload.id] = action.payload;
+      })
+      .addCase(toggleMuteChatGroup.fulfilled, (state, action) => {
+        state.groupMap[action.payload.id] = action.payload;
+      })
+      .addCase(renameChatGroup.fulfilled, (state, action) => {
+        state.groupMap[action.payload.id] = action.payload;
+      })
+      .addCase(sendChatRequest.fulfilled, (state, action) => {
+        state.sentRequests = [action.payload, ...state.sentRequests];
+      })
+      .addCase(respondChatRequest.fulfilled, (state, action) => {
+        state.receivedRequests = state.receivedRequests.map(r =>
+          r.id === action.payload.requestId
+            ? { ...r, status: action.payload.status }
+            : r,
+        );
+      });
+  },
+});
+
+export const {
+  setSocketConnected,
+  setActiveGroupId,
+  setReplyingTo,
+  setEditingMessage,
+  sendMessageOptimistic,
+  editMessageOptimistic,
+  deleteMessageOptimistic,
+  toggleReactionOptimistic,
+  handleChatSocketEvent,
+  clearTypingUser,
+  clearChatState,
+} = chatSlice.actions;
+
+export default chatSlice.reducer;

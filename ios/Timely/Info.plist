@@ -34,6 +34,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Timely uses your camera to capture photos for issues and chat attachments.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Timely accesses your photo library to upload avatars, issue attachments, and chat media.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string></string>
 	<key>RCTNewArchEnabled</key>
