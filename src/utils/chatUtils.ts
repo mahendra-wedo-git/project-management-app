@@ -1,4 +1,12 @@
-import type { ChatGroup, UserProfile, WorkspaceMember } from '../types/models';
+import * as RN from 'react-native';
+import { Linking, Share } from 'react-native';
+import { resolveAssetUrl } from '../api/endpoints';
+import type {
+  ChatGroup,
+  GroupAttachment,
+  UserProfile,
+  WorkspaceMember,
+} from '../types/models';
 
 export interface ChatMemberRecord {
   id?: string;
@@ -151,3 +159,94 @@ export function getChatGroupDisplay(
     isDm: false,
   };
 }
+
+export function resolveChatMediaUrl(url?: string | null): string {
+  return resolveAssetUrl(url) ?? '';
+}
+
+export function isImageAttachment(att: GroupAttachment): boolean {
+  const url = att.assetUrl || att.asset || '';
+  return (
+    Boolean(att.fileType?.startsWith('image/')) ||
+    /\.(png|jpe?g|gif|webp|bmp|heic)(\?|$)/i.test(url)
+  );
+}
+
+export function formatMessageDateHeader(iso?: string | null): string {
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '';
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const msgDay = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+  const diffDays = Math.round(
+    (today.getTime() - msgDay.getTime()) / (24 * 60 * 60 * 1000),
+  );
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  if (dt.getFullYear() === now.getFullYear()) {
+    return dt.toLocaleDateString(undefined, {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'short',
+    });
+  }
+  return dt.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+export function shouldShowDateHeader(
+  currentIso?: string | null,
+  prevIso?: string | null,
+): boolean {
+  if (!currentIso) return false;
+  const cur = new Date(currentIso);
+  if (Number.isNaN(cur.getTime())) return false;
+  if (!prevIso) return true;
+  const prev = new Date(prevIso);
+  if (Number.isNaN(prev.getTime())) return true;
+  return (
+    cur.getFullYear() !== prev.getFullYear() ||
+    cur.getMonth() !== prev.getMonth() ||
+    cur.getDate() !== prev.getDate()
+  );
+}
+
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (!text) return false;
+  const clipboard = (RN as any).Clipboard;
+  if (clipboard && typeof clipboard.setString === 'function') {
+    clipboard.setString(text);
+    return true;
+  }
+  try {
+    await Share.share({ message: text });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function openExternalUrl(url?: string | null): void {
+  const resolved = resolveChatMediaUrl(url);
+  if (!resolved) return;
+  Linking.openURL(resolved).catch(() => {});
+}
+
+export const CHAT_EMOJI_CATEGORIES: Array<{ label: string; emojis: string[] }> = [
+  {
+    label: 'Reactions',
+    emojis: ['👍', '👎', '❤️', '🔥', '🎉', '😂', '😮', '😢', '😡', '👀', '🙌', '👏', '💯', '✅', '🚀', '✨'],
+  },
+  {
+    label: 'Faces',
+    emojis: ['😀', '😃', '😄', '😁', '😅', '🤣', '😊', '😇', '🙂', '😉', '😍', '🥰', '😘', '🤔', '🤨', '😐', '😒', '🙄', '😬', '😴', '🤯', '🥳', '😎', '🤓'],
+  },
+  {
+    label: 'Work & Symbols',
+    emojis: ['💬', '📌', '📎', '📝', '📅', '⏰', '🔔', '🛠️', '⚙️', '🐞', '🔒', '🔑', '💡', '📈', '🏆', '☕'],
+  },
+];

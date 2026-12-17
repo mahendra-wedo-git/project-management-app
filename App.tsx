@@ -17,7 +17,7 @@ import { RootNavigator } from './src/navigation/RootNavigator';
 import type { RootStackParamList } from './src/navigation/types';
 import { clearAllAppState } from './src/store/bootstrap';
 import { useAppDispatch, useAppSelector, useTheme } from './src/store/hooks';
-import { handleChatSocketEvent, setSocketConnected } from './src/store/slices/chatSlice';
+import { processChatSocketEvent, setSocketConnected } from './src/store/slices/chatSlice';
 import { signOutUser } from './src/store/slices/authSlice';
 import { setSystemIsDark } from './src/store/slices/themeSlice';
 import { setOnlineStatus } from './src/store/slices/uiSlice';
@@ -48,7 +48,7 @@ const AppShell: React.FC = () => {
     });
 
     const unsubEvents = chatSocketService.onEvent(event => {
-      dispatch(handleChatSocketEvent({ event, currentUserId: store.getState().profile.userProfile?.id || '' }));
+      dispatch(processChatSocketEvent({ event, currentUserId: store.getState().profile.userProfile?.id || '' }));
     });
 
     setOnUnauthorizedHandler(async () => {

@@ -1,8 +1,15 @@
-import { parseChatGroup } from '../src/store/slices/chatSlice';
+import chatReducer, {
+  handleChatSocketEvent,
+  parseChatGroup,
+  removeGroupById,
+} from '../src/store/slices/chatSlice';
 import {
   buildChatMemberMap,
+  formatMessageDateHeader,
   getChatGroupDisplay,
   isDirectMessageGroup,
+  isImageAttachment,
+  shouldShowDateHeader,
 } from '../src/utils/chatUtils';
 import type { ChatGroup, UserProfile, WorkspaceMember } from '../src/types/models';
 
@@ -97,5 +104,63 @@ describe('chatUtils', () => {
       ],
     });
     expect(parsed.members).toEqual(['u-me', 'u-peer']);
+  });
+
+  it('detects date dividers, image attachments, and socket typing/group lifecycle', () => {
+    const todayIso = new Date().toISOString();
+    expect(formatMessageDateHeader(todayIso)).toBe('Today');
+    expect(shouldShowDateHeader(todayIso, null)).toBe(true);
+    expect(shouldShowDateHeader(todayIso, todayIso)).toBe(false);
+
+    expect(
+      isImageAttachment({ id: 'a1', assetUrl: 'https://x.com/photo.webp' }),
+    ).toBe(true);
+    expect(
+      isImageAttachment({
+        id: 'a2',
+        fileType: 'application/pdf',
+        assetUrl: 'https://x.com/doc.pdf',
+      }),
+    ).toBe(false);
+
+    let state = chatReducer(undefined, { type: '@@INIT' });
+    state = chatReducer(
+      state,
+      handleChatSocketEvent({
+        event: {
+          type: 'group',
+          group: { id: 'g1', group_name: 'Team', members: ['u1', 'u2'] },
+        },
+        currentUserId: 'u1',
+      }),
+    );
+    expect(state.groupMap.g1?.groupName).toBe('Team');
+
+    state = chatReducer(
+      state,
+      handleChatSocketEvent({
+        event: { type: 'typing', group_id: 'g1', sender: 'u2' },
+        currentUserId: 'u1',
+      }),
+    );
+    expect(state.typingUsersByGroup.g1).toEqual(['u2']);
+
+    state = chatReducer(
+      state,
+      handleChatSocketEvent({
+        event: {
+          type: 'message',
+          id: 'm1',
+          group: 'g1',
+          sender: 'u2',
+          content: '<p>Hi</p>',
+        },
+        currentUserId: 'u1',
+      }),
+    );
+    expect(state.typingUsersByGroup.g1).toEqual([]);
+
+    state = chatReducer(state, removeGroupById('g1'));
+    expect(state.groupMap.g1).toBeUndefined();
   });
 });

@@ -16,6 +16,7 @@ import {
   Inbox,
   MessageSquarePlus,
   Pin,
+  RefreshCw,
   Search,
   Users,
   X,
@@ -78,6 +79,7 @@ export const ChatListScreen: React.FC = () => {
     membersById,
     lastMessages,
     unreadCounts,
+    typingUsersByGroup,
     receivedRequests,
     sentRequests,
   } = useAppSelector(s => s.chat);
@@ -175,8 +177,8 @@ export const ChatListScreen: React.FC = () => {
     const q = memberFilter.trim().toLowerCase();
     return q
       ? list.filter(
-          m => m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q),
-        )
+        m => m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q),
+      )
       : list;
   }, [workspaceMembers, currentUserId, memberFilter]);
 
@@ -244,7 +246,18 @@ export const ChatListScreen: React.FC = () => {
     const { title, avatar } = getGroupDisplay(group);
     const last = lastMessages[group.id]?.lastMessage;
     const unread = unreadCounts[group.id] || 0;
-    const preview = last
+    const typingUsers = (typingUsersByGroup[group.id] || []).filter(
+      id => id !== currentUserId,
+    );
+    const typingText =
+      typingUsers.length === 1
+        ? `${getMemberName(typingUsers[0])} is typing...`
+        : typingUsers.length > 1
+        ? `${typingUsers.length} people are typing...`
+        : null;
+    const preview = typingText
+      ? typingText
+      : last
       ? last.isDeleted
         ? 'Message deleted'
         : stripHtml(last.content) ||
@@ -281,7 +294,7 @@ export const ChatListScreen: React.FC = () => {
           <View style={styles.chatBottom}>
             <CustomText
               variant="Small"
-              color={theme.secondaryTextColor}
+              color={typingText ? theme.primaryColour : theme.secondaryTextColor}
               numberOfLines={1}
               style={styles.preview}>
               {preview}
@@ -308,7 +321,7 @@ export const ChatListScreen: React.FC = () => {
           weight="Semibold"
           color={theme.placeholderTextColor}
           style={styles.sectionHeader}>
-          {label.toUpperCase()}
+          {`${label.toUpperCase()} (${items.length})`}
         </CustomText>
         {items.map(renderRow)}
       </View>
@@ -606,9 +619,14 @@ export const ChatListScreen: React.FC = () => {
               <CustomText variant="H6" weight="Semibold">
                 Chat Requests
               </CustomText>
-              <TouchableOpacity onPress={() => setRequestsModal(false)}>
-                <X size={20} color={theme.primaryTextColor} />
-              </TouchableOpacity>
+              <View style={styles.headerActions}>
+                <TouchableOpacity onPress={handleRefresh} style={styles.iconBtn}>
+                  <RefreshCw size={18} color={theme.secondaryTextColor} />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setRequestsModal(false)}>
+                  <X size={20} color={theme.primaryTextColor} />
+                </TouchableOpacity>
+              </View>
             </View>
 
             <View style={styles.reqTabsWrap}>

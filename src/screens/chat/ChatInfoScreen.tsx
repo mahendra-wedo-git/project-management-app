@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Image,
-  Linking,
   Modal,
   ScrollView,
   StyleSheet,
@@ -9,7 +10,18 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BellOff, FileText, Pencil, Pin } from 'lucide-react-native';
+import {
+  BellOff,
+  Camera,
+  ExternalLink,
+  FileText,
+  LogOut,
+  Pencil,
+  Pin,
+  Trash2,
+  UserPlus,
+} from 'lucide-react-native';
+import { launchImageLibrary } from 'react-native-image-picker';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -18,9 +30,11 @@ import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import {
   fetchGroupAttachments,
   fetchGroupLogs,
+  removeMemberFromGroup,
   renameChatGroup,
   toggleMuteChatGroup,
   togglePinChatGroup,
+  updateChatGroupAvatar,
 } from '../../store/slices/chatSlice';
 import { showToast } from '../../store/slices/uiSlice';
 import { ToastType } from '../../types/enums';
@@ -29,10 +43,17 @@ import {
   getChatGroupDisplay,
   getChatMemberAvatar,
   getChatMemberName,
+  isImageAttachment,
+  openExternalUrl,
+  resolveChatMediaUrl,
 } from '../../utils/chatUtils';
 import { timeAgo } from '../../utils/timeManager';
 import { createChatGroupSchema } from '../../validation/schemas';
 import { Avatar } from '../../components/Avatar';
+import {
+  AddGroupMembersModal,
+  ImagePreviewModal,
+} from '../../components/chat/ChatModals';
 import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
@@ -60,11 +81,20 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
   const { groupMap, membersById, attachmentsByGroup, logsByGroup } = useAppSelector(s => s.chat);
 
   const group = groupMap[groupId];
-  const attachments = attachmentsByGroup[groupId] || [];
+  const attachments = useMemo(
+    () => attachmentsByGroup[groupId] || [],
+    [attachmentsByGroup, groupId],
+  );
   const logs = logsByGroup[groupId] || [];
 
   const [tabIdx, setTabIdx] = useState(0);
   const [renameModal, setRenameModal] = useState(false);
+  const [addMembersModal, setAddMembersModal] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [previewImage, setPreviewImage] = useState<{
+    url: string;
+    title?: string;
+  } | null>(null);
 
   const {
     control,
@@ -91,7 +121,7 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const groupDisplay = group
     ? getChatGroupDisplay(group, currentUserId, memberMap)
-    : { title: 'Group', avatar: undefined, isDm: false };
+    : { title: 'Group', avatar: undefined, subtitle: '', isDm: false };
   const isGroup = !groupDisplay.isDm;
   const displayName = groupDisplay.title;
   const displayAvatar = groupDisplay.avatar;
@@ -107,12 +137,118 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
     }
   };
 
+  const handleUploadGroupAvatar = async () => {
+    if (!slug || !group || uploadingAvatar) return;
+    const res = await launchImageLibrary({ mediaType: 'photo', quality: 0.8 });
+    const asset = res.assets?.[0];
+    if (!asset?.uri) return;
+    setUploadingAvatar(true);
+    const up = await dispatch(
+      updateChatGroupAvatar({
+        slug,
+        groupId: group.id,
+        uri: asset.uri,
+        name: asset.fileName || `group-avatar-${Date.now()}.jpg`,
+        type: asset.type || 'image/jpeg',
+      }),
+    );
+    setUploadingAvatar(false);
+    if (updateChatGroupAvatar.fulfilled.match(up)) {
+      dispatch(
+        showToast({ message: 'Group avatar updated', type: ToastType.success }),
+      );
+    } else {
+      dispatch(
+        showToast({
+          message: (up.payload as string) || 'Failed to update avatar',
+          type: ToastType.failure,
+        }),
+      );
+    }
+  };
+
+  const handleLeaveGroup = () => {
+    if (!slug || !group || !currentUserId) return;
+    Alert.alert(
+      'Leave Group',
+      `Are you sure you want to leave "${displayName}"?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Leave',
+          style: 'destructive',
+          onPress: async () => {
+            await dispatch(
+              removeMemberFromGroup({
+                slug,
+                groupId: group.id,
+                userId: currentUserId,
+                currentUserId,
+              }),
+            );
+            navigation.navigate('HomeTabs');
+          },
+        },
+      ],
+    );
+  };
+
+  const handleRemoveMember = (uid: string) => {
+    if (!slug || !group) return;
+    const name = getMemberName(uid);
+    Alert.alert('Remove Member', `Remove ${name} from this group?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () =>
+          dispatch(
+            removeMemberFromGroup({
+              slug,
+              groupId: group.id,
+              userId: uid,
+              currentUserId,
+            }),
+          ),
+      },
+    ]);
+  };
+
+  const imageAttachments = useMemo(
+    () => attachments.filter(isImageAttachment),
+    [attachments],
+  );
+  const fileAttachments = useMemo(
+    () => attachments.filter(a => !isImageAttachment(a)),
+    [attachments],
+  );
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>
       <CustomAppBar title="Chat Details" onLeftPress={() => navigation.goBack()} />
 
       <View style={styles.hero}>
-        <Avatar name={displayName} uri={displayAvatar} size={74} />
+        <View style={styles.avatarWrap}>
+          <Avatar name={displayName} uri={displayAvatar} size={74} />
+          {isGroup && group ? (
+            <TouchableOpacity
+              onPress={handleUploadGroupAvatar}
+              disabled={uploadingAvatar}
+              style={[
+                styles.avatarCamBtn,
+                {
+                  backgroundColor: theme.primaryColour,
+                  borderColor: theme.primaryBackgroundDefaultColor,
+                },
+              ]}>
+              {uploadingAvatar ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Camera size={14} color="#FFFFFF" />
+              )}
+            </TouchableOpacity>
+          ) : null}
+        </View>
         <View style={styles.nameRow}>
           <CustomText variant="H5" weight="Bold">
             {displayName}
@@ -127,6 +263,9 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
             </TouchableOpacity>
           ) : null}
         </View>
+        <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+          {groupDisplay.subtitle}
+        </CustomText>
 
         {group ? (
           <View style={styles.quickActions}>
@@ -152,6 +291,24 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                 {group.isMuted ? 'Unmute' : 'Mute'}
               </CustomText>
             </TouchableOpacity>
+            {isGroup ? (
+              <>
+                <TouchableOpacity
+                  onPress={() => setAddMembersModal(true)}
+                  style={[styles.quickBtn, { borderColor: theme.borderSubtle01Color }]}>
+                  <UserPlus size={16} color={theme.primaryColour} />
+                  <CustomText variant="Small">Add</CustomText>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleLeaveGroup}
+                  style={[styles.quickBtn, { borderColor: theme.borderSubtle01Color }]}>
+                  <LogOut size={16} color="#EF4444" />
+                  <CustomText variant="Small" color="#EF4444">
+                    Leave
+                  </CustomText>
+                </TouchableOpacity>
+              </>
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -165,6 +322,7 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
           <View style={styles.list}>
             {(group?.members || []).map(uid => {
               const m = getMember(uid);
+              const isMe = uid === currentUserId;
               return (
                 <TouchableOpacity
                   key={uid}
@@ -174,7 +332,7 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                   <View style={styles.rowText}>
                     <CustomText variant="Medium" weight="Medium">
                       {getMemberName(uid)}
-                      {uid === currentUserId ? ' (You)' : ''}
+                      {isMe ? ' (You)' : ''}
                     </CustomText>
                     {m?.email ? (
                       <CustomText variant="XSmall" color={theme.placeholderTextColor}>
@@ -182,6 +340,13 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                       </CustomText>
                     ) : null}
                   </View>
+                  {isGroup && !isMe ? (
+                    <TouchableOpacity
+                      onPress={() => handleRemoveMember(uid)}
+                      style={styles.removeBtn}>
+                      <Trash2 size={17} color="#EF4444" />
+                    </TouchableOpacity>
+                  ) : null}
                 </TouchableOpacity>
               );
             })}
@@ -196,34 +361,66 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
             />
           ) : (
             <View style={styles.list}>
-              {attachments.map((att, idx) => {
-                const url = att.assetUrl || att.asset || '';
-                const isImg =
-                  att.fileType?.startsWith('image/') ||
-                  /\.(png|jpg|jpeg|gif|webp)$/i.test(url);
-                return (
-                  <TouchableOpacity
-                    key={att.id || idx}
-                    onPress={() => url && Linking.openURL(url)}
-                    style={[styles.row, { borderBottomColor: theme.borderSubtle01Color }]}>
-                    {isImg && url ? (
-                      <Image source={{ uri: url }} style={styles.thumb} />
-                    ) : (
-                      <FileText size={24} color={theme.primaryColour} />
-                    )}
-                    <View style={styles.rowText}>
-                      <CustomText variant="Medium" numberOfLines={1}>
-                        {att.fileName || 'Attachment'}
-                      </CustomText>
-                      {att.createdAt ? (
-                        <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-                          {timeAgo(att.createdAt)}
-                        </CustomText>
-                      ) : null}
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
+              {imageAttachments.length > 0 ? (
+                <>
+                  <CustomText variant="Small" weight="Semibold" style={styles.mediaHeading}>
+                    Images ({imageAttachments.length})
+                  </CustomText>
+                  <View style={styles.imageGrid}>
+                    {imageAttachments.map((att, idx) => {
+                      const url = resolveChatMediaUrl(att.assetUrl || att.asset);
+                      if (!url) return null;
+                      return (
+                        <TouchableOpacity
+                          key={att.id || idx}
+                          onPress={() =>
+                            setPreviewImage({
+                              url,
+                              title: att.fileName || 'Image',
+                            })
+                          }
+                          style={styles.gridTile}>
+                          <Image
+                            source={{ uri: url }}
+                            style={styles.gridImg}
+                            resizeMode="cover"
+                          />
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </>
+              ) : null}
+
+              {fileAttachments.length > 0 ? (
+                <>
+                  <CustomText variant="Small" weight="Semibold" style={styles.mediaHeading}>
+                    Files ({fileAttachments.length})
+                  </CustomText>
+                  {fileAttachments.map((att, idx) => {
+                    const rawUrl = att.assetUrl || att.asset || '';
+                    return (
+                      <TouchableOpacity
+                        key={att.id || idx}
+                        onPress={() => openExternalUrl(rawUrl)}
+                        style={[styles.row, { borderBottomColor: theme.borderSubtle01Color }]}>
+                        <FileText size={24} color={theme.primaryColour} />
+                        <View style={styles.rowText}>
+                          <CustomText variant="Medium" numberOfLines={1}>
+                            {att.fileName || 'Attachment'}
+                          </CustomText>
+                          {att.createdAt ? (
+                            <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+                              {timeAgo(att.createdAt)}
+                            </CustomText>
+                          ) : null}
+                        </View>
+                        <ExternalLink size={16} color={theme.placeholderTextColor} />
+                      </TouchableOpacity>
+                    );
+                  })}
+                </>
+              ) : null}
             </View>
           )}
         </ScrollView>
@@ -236,18 +433,23 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
             />
           ) : (
             <View style={styles.list}>
-              {logs.map(log => (
-                <View
-                  key={log.id}
-                  style={[styles.logRow, { borderBottomColor: theme.borderSubtle01Color }]}>
-                  <CustomText variant="Small">
-                    {log.description || `${log.action || 'Activity'}`}
-                  </CustomText>
-                  <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-                    {timeAgo(log.createdAt)}
-                  </CustomText>
-                </View>
-              ))}
+              {logs.map(log => {
+                const actor = log.actor ? getMemberName(log.actor) : 'Someone';
+                const target = log.targetUser ? getMemberName(log.targetUser) : '';
+                const summary =
+                  log.description ||
+                  `${actor} ${log.action || 'updated'} ${target}`.trim();
+                return (
+                  <View
+                    key={log.id}
+                    style={[styles.logRow, { borderBottomColor: theme.borderSubtle01Color }]}>
+                    <CustomText variant="Small">{summary}</CustomText>
+                    <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+                      {timeAgo(log.createdAt)}
+                    </CustomText>
+                  </View>
+                );
+              })}
             </View>
           )}
         </ScrollView>
@@ -281,15 +483,46 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
         </View>
       </Modal>
+
+      <AddGroupMembersModal
+        visible={addMembersModal}
+        group={group ?? null}
+        onClose={() => setAddMembersModal(false)}
+      />
+
+      <ImagePreviewModal
+        visible={previewImage !== null}
+        url={previewImage?.url || ''}
+        title={previewImage?.title}
+        onClose={() => setPreviewImage(null)}
+      />
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  hero: { alignItems: 'center', paddingVertical: 18, gap: 10 },
+  hero: { alignItems: 'center', paddingVertical: 18, gap: 8 },
+  avatarWrap: { position: 'relative' },
+  avatarCamBtn: {
+    position: 'absolute',
+    right: -4,
+    bottom: -4,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  quickActions: { flexDirection: 'row', gap: 12, marginTop: 4 },
+  quickActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: 4,
+  },
   quickBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -311,7 +544,16 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   rowText: { flex: 1, gap: 2 },
-  thumb: { width: 42, height: 42, borderRadius: 6 },
+  removeBtn: { padding: 6 },
+  mediaHeading: { marginTop: 6, marginBottom: 4 },
+  imageGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 10,
+  },
+  gridTile: { width: '31%', aspectRatio: 1, borderRadius: 8, overflow: 'hidden' },
+  gridImg: { width: '100%', height: '100%' },
   logRow: {
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,

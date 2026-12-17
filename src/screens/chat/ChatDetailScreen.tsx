@@ -5,7 +5,6 @@ import {
   FlatList,
   Image,
   KeyboardAvoidingView,
-  Linking,
   Modal,
   Platform,
   StyleSheet,
@@ -16,11 +15,18 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ArrowLeft,
+  Check,
+  CheckCheck,
+  Clock,
+  Copy,
   FileText,
+  Forward,
   Info,
   Paperclip,
   Pencil,
+  Plus,
   Reply,
+  Search,
   Send,
   Smile,
   Trash2,
@@ -36,6 +42,7 @@ import {
   deleteMessageOptimistic,
   editMessageOptimistic,
   fetchChatMessages,
+  openChatGroup,
   sendMessageOptimistic,
   setActiveGroupId,
   setEditingMessage,
@@ -45,16 +52,33 @@ import {
 } from '../../store/slices/chatSlice';
 import { showToast } from '../../store/slices/uiSlice';
 import { ToastType } from '../../types/enums';
-import type { ChatMessage, GroupAttachment } from '../../types/models';
+import type {
+  ChatMessage,
+  ChatMessageLite,
+  GroupAttachment,
+} from '../../types/models';
 import {
   buildChatMemberMap,
+  copyTextToClipboard,
+  formatMessageDateHeader,
   getChatGroupDisplay,
   getChatMemberAvatar,
   getChatMemberName,
+  isImageAttachment,
+  openExternalUrl,
+  resolveChatMediaUrl,
+  shouldShowDateHeader,
 } from '../../utils/chatUtils';
 import { formatReactionEmoji, stripHtml } from '../../utils/htmlUtils';
 import { formatTime } from '../../utils/timeManager';
 import { Avatar } from '../../components/Avatar';
+import {
+  ChatRichText,
+  EmojiPickerModal,
+  ForwardMessageModal,
+  ImagePreviewModal,
+  SearchMessagesModal,
+} from '../../components/chat/ChatModals';
 import { CustomText } from '../../components/CustomText';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ChatDetail'>;
@@ -83,7 +107,10 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   } = useAppSelector(s => s.chat);
 
   const group = groupMap[groupId];
-  const messages = messagesByGroup[groupId] || [];
+  const messages = useMemo(
+    () => messagesByGroup[groupId] || [],
+    [messagesByGroup, groupId],
+  );
   const nextCursor = nextCursorByGroup[groupId];
   const hasMore = Boolean(hasMoreByGroup[groupId]);
   const isLoading = Boolean(loadingMessagesByGroup[groupId]);
@@ -95,19 +122,28 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const [pendingAttachments, setPendingAttachments] = useState<GroupAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [showAttachmentMenu, setShowAttachmentMenu] = useState(false);
-  const [showEmojiStrip, setShowEmojiStrip] = useState(false);
+  const [emojiPickerTarget, setEmojiPickerTarget] = useState<
+    'composer' | ChatMessage | null
+  >(null);
   const [selectedMessage, setSelectedMessage] = useState<ChatMessage | null>(null);
+  const [forwardingMessage, setForwardingMessage] = useState<ChatMessage | null>(null);
+  const [showSearchModal, setShowSearchModal] = useState(false);
+  const [previewImage, setPreviewImage] = useState<{
+    url: string;
+    title?: string;
+  } | null>(null);
   const lastTypingSentAt = useRef<number>(0);
 
   useEffect(() => {
-    dispatch(setActiveGroupId(groupId));
     if (slug) {
-      dispatch(fetchChatMessages({ slug, groupId }));
+      dispatch(openChatGroup({ slug, groupId, currentUserId }));
+    } else {
+      dispatch(setActiveGroupId(groupId));
     }
     return () => {
       dispatch(setActiveGroupId(null));
     };
-  }, [dispatch, slug, groupId]);
+  }, [dispatch, slug, groupId, currentUserId]);
 
   useEffect(() => {
     if (editingMessage) {
@@ -126,16 +162,26 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   );
 
   const headerDisplay = useMemo(() => {
-    if (!group) return { title: 'Chat', avatar: undefined, subtitle: '' };
+    if (!group) return { title: 'Chat', avatar: undefined, subtitle: '', isDm: false };
     return getChatGroupDisplay(group, currentUserId, memberMap);
   }, [group, currentUserId, memberMap]);
+
+  const reversedMessages = useMemo(
+    () => [...messages].reverse(),
+    [messages],
+  );
 
   const handleTextChange = (text: string) => {
     setInputText(text);
     const now = Date.now();
-    if (text.length > 0 && now - lastTypingSentAt.current > 2500) {
+    if (text.length > 0 && now - lastTypingSentAt.current > 1500) {
       lastTypingSentAt.current = now;
-      chatSocketService.send({ type: 'typing', group_id: groupId });
+      chatSocketService.send({
+        type: 'typing',
+        group: groupId,
+        group_id: groupId,
+        sender: currentUserId,
+      });
     }
   };
 
@@ -210,7 +256,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     );
     setInputText('');
     setPendingAttachments([]);
-    setShowEmojiStrip(false);
+    setEmojiPickerTarget(null);
   };
 
   const handleLoadMore = () => {
@@ -232,165 +278,268 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     ]);
   };
 
-  const renderMessage = ({ item }: { item: ChatMessage }) => {
+  const renderQuoteBox = (quote: ChatMessageLite, isMe: boolean) => (
+    <View
+      style={[
+        styles.replyBox,
+        {
+          backgroundColor: isMe
+            ? 'rgba(255,255,255,0.16)'
+            : theme.primaryBackgroundDefaultColor,
+          borderLeftColor: isMe ? '#FFFFFF' : theme.primaryColour,
+        },
+      ]}>
+      <CustomText
+        variant="XSmall"
+        weight="Semibold"
+        color={isMe ? '#FFFFFF' : theme.primaryColour}>
+        {getMemberName(quote.sender)}
+      </CustomText>
+      <CustomText
+        variant="XSmall"
+        numberOfLines={2}
+        color={isMe ? 'rgba(255,255,255,0.85)' : theme.secondaryTextColor}>
+        {quote.isDeleted
+          ? 'Message deleted'
+          : stripHtml(quote.content) || 'Attachment'}
+      </CustomText>
+    </View>
+  );
+
+  const renderMessage = ({
+    item,
+    index: revIdx,
+  }: {
+    item: ChatMessage;
+    index: number;
+  }) => {
+    const idx = messages.length - 1 - revIdx;
+    const prevMsg = idx > 0 ? messages[idx - 1] : null;
+    const showDateHeader = shouldShowDateHeader(item.createdAt, prevMsg?.createdAt);
     const isMe = item.sender === currentUserId;
+    const showSenderHeader =
+      !isMe && (!prevMsg || prevMsg.sender !== item.sender || showDateHeader);
     const sender = memberMap[item.sender];
     const senderName = getMemberName(item.sender);
     const plain = stripHtml(item.content);
+    const dateLabel = showDateHeader
+      ? formatMessageDateHeader(item.createdAt)
+      : '';
 
-    const groupedReactions = item.reactions.reduce<Record<string, number>>((acc, r) => {
+    const reactionCounts: Record<string, number> = {};
+    const myReactions = new Set<string>();
+    item.reactions.forEach(r => {
       const emoji = formatReactionEmoji(r.emoji);
-      if (emoji) acc[emoji] = (acc[emoji] || 0) + 1;
-      return acc;
-    }, {});
+      if (!emoji) return;
+      reactionCounts[emoji] = (reactionCounts[emoji] || 0) + 1;
+      if (r.user === currentUserId) {
+        myReactions.add(emoji);
+      }
+    });
 
     return (
-      <TouchableOpacity
-        activeOpacity={0.85}
-        onLongPress={() => !item.isDeleted && setSelectedMessage(item)}
-        style={[styles.msgRow, isMe ? styles.msgRowMe : styles.msgRowOther]}>
-        {!isMe ? (
-          <Avatar
-            name={senderName}
-            uri={getChatMemberAvatar(sender)}
-            size={30}
-          />
-        ) : null}
-
-        <View
-          style={[
-            styles.bubble,
-            {
-              backgroundColor: isMe
-                ? theme.primaryColour
-                : theme.secondaryBackgroundDefaultColor,
-              borderColor: isMe ? theme.primaryColour : theme.borderSubtle01Color,
-            },
-          ]}>
-          {!isMe ? (
-            <CustomText variant="XSmall" weight="Semibold" color={theme.primaryColour}>
-              {senderName}
-            </CustomText>
-          ) : null}
-
-          {item.replyTo ? (
+      <View>
+        {dateLabel ? (
+          <View style={styles.dateDividerWrap}>
             <View
               style={[
-                styles.replyBox,
-                { backgroundColor: isMe ? 'rgba(255,255,255,0.16)' : theme.primaryBackgroundDefaultColor },
+                styles.dateDividerPill,
+                {
+                  backgroundColor: theme.secondaryBackgroundDefaultColor,
+                  borderColor: theme.borderSubtle01Color,
+                },
               ]}>
+              <CustomText variant="XSmall" color={theme.secondaryTextColor}>
+                {dateLabel}
+              </CustomText>
+            </View>
+          </View>
+        ) : null}
+
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onLongPress={() => !item.isDeleted && setSelectedMessage(item)}
+          style={[
+            styles.msgRow,
+            isMe ? styles.msgRowMe : styles.msgRowOther,
+            showSenderHeader ? styles.msgRowGroupedTop : undefined,
+          ]}>
+          {!isMe ? (
+            showSenderHeader ? (
+              <Avatar
+                name={senderName}
+                uri={getChatMemberAvatar(sender)}
+                size={30}
+              />
+            ) : (
+              <View style={styles.avatarSpacer} />
+            )
+          ) : null}
+
+          <View
+            style={[
+              styles.bubble,
+              {
+                backgroundColor: isMe
+                  ? theme.primaryColour
+                  : theme.secondaryBackgroundDefaultColor,
+                borderColor: isMe
+                  ? theme.primaryColour
+                  : theme.borderSubtle01Color,
+              },
+            ]}>
+            {showSenderHeader && !headerDisplay.isDm ? (
               <CustomText
                 variant="XSmall"
                 weight="Semibold"
-                color={isMe ? '#FFFFFF' : theme.primaryColour}>
-                {getMemberName(item.replyTo.sender)}
+                color={theme.primaryColour}>
+                {senderName}
               </CustomText>
-              <CustomText
-                variant="XSmall"
-                numberOfLines={1}
-                color={isMe ? 'rgba(255,255,255,0.85)' : theme.secondaryTextColor}>
-                {stripHtml(item.replyTo.content) || 'Attachment'}
-              </CustomText>
-            </View>
-          ) : null}
+            ) : null}
 
-          {item.isDeleted ? (
-            <CustomText
-              variant="Small"
-              color={isMe ? 'rgba(255,255,255,0.7)' : theme.placeholderTextColor}>
-              This message was deleted
-            </CustomText>
-          ) : (
-            <>
-              {plain.length > 0 ? (
-                <CustomText variant="Medium" color={isMe ? '#FFFFFF' : theme.primaryTextColor}>
-                  {plain}
+            {item.isForwarded ? (
+              <View style={styles.forwardedTag}>
+                <Forward
+                  size={12}
+                  color={isMe ? 'rgba(255,255,255,0.8)' : theme.secondaryTextColor}
+                />
+                <CustomText
+                  variant="XSmall"
+                  color={isMe ? 'rgba(255,255,255,0.8)' : theme.secondaryTextColor}>
+                  Forwarded
                 </CustomText>
-              ) : null}
+              </View>
+            ) : null}
 
-              {item.attachments.map((att, idx) => {
-                const url = att.assetUrl || att.asset || '';
-                const isImage =
-                  att.fileType?.startsWith('image/') ||
-                  /\.(png|jpg|jpeg|gif|webp)$/i.test(url);
-                if (isImage && url) {
+            {item.replyTo ? renderQuoteBox(item.replyTo, isMe) : null}
+            {item.forwardedFrom ? renderQuoteBox(item.forwardedFrom, isMe) : null}
+
+            {item.isDeleted ? (
+              <CustomText
+                variant="Small"
+                color={isMe ? 'rgba(255,255,255,0.7)' : theme.placeholderTextColor}>
+                This message was deleted
+              </CustomText>
+            ) : (
+              <>
+                {plain.length > 0 ? (
+                  <ChatRichText
+                    text={plain}
+                    color={isMe ? '#FFFFFF' : theme.primaryTextColor}
+                    linkColor={isMe ? '#FFFFFF' : theme.primaryColour}
+                  />
+                ) : null}
+
+                {item.attachments.map((att, attIdx) => {
+                  const rawUrl = att.assetUrl || att.asset || '';
+                  const url = resolveChatMediaUrl(rawUrl);
+                  if (isImageAttachment(att) && url) {
+                    return (
+                      <TouchableOpacity
+                        key={att.id || attIdx}
+                        onPress={() =>
+                          setPreviewImage({
+                            url,
+                            title: att.fileName || 'Image',
+                          })
+                        }>
+                        <Image
+                          source={{ uri: url }}
+                          style={styles.attImage}
+                          resizeMode="cover"
+                        />
+                      </TouchableOpacity>
+                    );
+                  }
                   return (
-                    <TouchableOpacity key={att.id || idx} onPress={() => Linking.openURL(url)}>
-                      <Image source={{ uri: url }} style={styles.attImage} resizeMode="cover" />
+                    <TouchableOpacity
+                      key={att.id || attIdx}
+                      onPress={() => openExternalUrl(rawUrl)}
+                      style={[
+                        styles.attChip,
+                        {
+                          backgroundColor: isMe
+                            ? 'rgba(255,255,255,0.16)'
+                            : theme.primaryBackgroundDefaultColor,
+                        },
+                      ]}>
+                      <FileText
+                        size={14}
+                        color={isMe ? '#FFFFFF' : theme.primaryColour}
+                      />
+                      <CustomText
+                        variant="XSmall"
+                        numberOfLines={1}
+                        color={isMe ? '#FFFFFF' : theme.primaryTextColor}>
+                        {att.fileName || 'Attachment'}
+                      </CustomText>
                     </TouchableOpacity>
                   );
-                }
-                return (
-                  <TouchableOpacity
-                    key={att.id || idx}
-                    onPress={() => url && Linking.openURL(url)}
-                    style={[
-                      styles.attChip,
-                      {
-                        backgroundColor: isMe
-                          ? 'rgba(255,255,255,0.16)'
-                          : theme.primaryBackgroundDefaultColor,
-                      },
-                    ]}>
-                    <FileText size={14} color={isMe ? '#FFFFFF' : theme.primaryColour} />
-                    <CustomText
-                      variant="XSmall"
-                      numberOfLines={1}
-                      color={isMe ? '#FFFFFF' : theme.primaryTextColor}>
-                      {att.fileName || 'Attachment'}
-                    </CustomText>
-                  </TouchableOpacity>
-                );
-              })}
-            </>
-          )}
+                })}
+              </>
+            )}
 
-          <View style={styles.msgMeta}>
-            {item.isEdited && !item.isDeleted ? (
+            <View style={styles.msgMeta}>
+              {item.isEdited && !item.isDeleted ? (
+                <CustomText
+                  variant="XSmall"
+                  color={isMe ? 'rgba(255,255,255,0.75)' : theme.placeholderTextColor}>
+                  edited •
+                </CustomText>
+              ) : null}
               <CustomText
                 variant="XSmall"
                 color={isMe ? 'rgba(255,255,255,0.75)' : theme.placeholderTextColor}>
-                edited •
+                {formatTime(item.createdAt)}
               </CustomText>
-            ) : null}
-            <CustomText
-              variant="XSmall"
-              color={isMe ? 'rgba(255,255,255,0.75)' : theme.placeholderTextColor}>
-              {formatTime(item.createdAt)}
-            </CustomText>
-          </View>
-
-          {Object.keys(groupedReactions).length > 0 ? (
-            <View style={styles.reactionsRow}>
-              {Object.entries(groupedReactions).map(([emoji, count]) => (
-                <TouchableOpacity
-                  key={emoji}
-                  onPress={() =>
-                    dispatch(
-                      toggleReactionOptimistic({
-                        groupId,
-                        message: item,
-                        rawEmoji: emoji,
-                        currentUserId,
-                      }),
-                    )
-                  }
-                  style={[
-                    styles.reactionPill,
-                    {
-                      backgroundColor: theme.primaryBackgroundDefaultColor,
-                      borderColor: theme.borderSubtle01Color,
-                    },
-                  ]}>
-                  <CustomText variant="XSmall">
-                    {emoji} {count}
-                  </CustomText>
-                </TouchableOpacity>
-              ))}
+              {isMe ? (
+                item.isOptimistic ? (
+                  <Clock size={12} color="rgba(255,255,255,0.75)" />
+                ) : (
+                  <CheckCheck size={13} color="rgba(255,255,255,0.85)" />
+                )
+              ) : null}
             </View>
-          ) : null}
-        </View>
-      </TouchableOpacity>
+
+            {Object.keys(reactionCounts).length > 0 && !item.isDeleted ? (
+              <View style={styles.reactionsRow}>
+                {Object.entries(reactionCounts).map(([emoji, count]) => {
+                  const isMine = myReactions.has(emoji);
+                  return (
+                    <TouchableOpacity
+                      key={emoji}
+                      onPress={() =>
+                        dispatch(
+                          toggleReactionOptimistic({
+                            groupId,
+                            message: item,
+                            rawEmoji: emoji,
+                            currentUserId,
+                          }),
+                        )
+                      }
+                      style={[
+                        styles.reactionPill,
+                        {
+                          backgroundColor: isMine
+                            ? theme.primaryBackgroundSelectedColour
+                            : theme.primaryBackgroundDefaultColor,
+                          borderColor: isMine
+                            ? theme.primaryColour
+                            : theme.borderSubtle01Color,
+                        },
+                      ]}>
+                      <CustomText variant="XSmall">
+                        {emoji} {count}
+                      </CustomText>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ) : null}
+          </View>
+        </TouchableOpacity>
+      </View>
     );
   };
 
@@ -416,6 +565,11 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
         </TouchableOpacity>
         <TouchableOpacity
+          onPress={() => setShowSearchModal(true)}
+          style={styles.iconBtn}>
+          <Search size={20} color={theme.primaryTextColor} />
+        </TouchableOpacity>
+        <TouchableOpacity
           onPress={() => navigation.navigate('ChatInfo', { groupId })}
           style={styles.iconBtn}>
           <Info size={20} color={theme.primaryTextColor} />
@@ -426,22 +580,32 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <FlatList
-          data={messages}
+          data={reversedMessages}
+          inverted
           keyExtractor={m => m.id}
           renderItem={renderMessage}
           contentContainerStyle={styles.messageList}
-          ListHeaderComponent={
-            hasMore ? (
-              <TouchableOpacity onPress={handleLoadMore} style={styles.loadMoreBtn}>
-                {isLoading ? (
-                  <ActivityIndicator size="small" color={theme.primaryColour} />
-                ) : (
-                  <CustomText variant="Small" color={theme.primaryColour}>
-                    Load older messages
-                  </CustomText>
-                )}
-              </TouchableOpacity>
+          onEndReached={handleLoadMore}
+          onEndReachedThreshold={0.25}
+          ListFooterComponent={
+            hasMore && isLoading ? (
+              <View style={styles.loadMoreBtn}>
+                <ActivityIndicator size="small" color={theme.primaryColour} />
+              </View>
             ) : undefined
+          }
+          ListEmptyComponent={
+            isLoading ? (
+              <View style={styles.emptyStateWrap}>
+                <ActivityIndicator size="small" color={theme.primaryColour} />
+              </View>
+            ) : (
+              <View style={styles.emptyStateWrap}>
+                <CustomText variant="Small" color={theme.secondaryTextColor}>
+                  No messages yet. Say hello!
+                </CustomText>
+              </View>
+            )
           }
         />
 
@@ -499,26 +663,6 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : null}
 
-        {showEmojiStrip ? (
-          <View
-            style={[
-              styles.emojiStrip,
-              {
-                backgroundColor: theme.secondaryBackgroundDefaultColor,
-                borderTopColor: theme.borderSubtle01Color,
-              },
-            ]}>
-            {QUICK_EMOJIS.map(em => (
-              <TouchableOpacity
-                key={em}
-                onPress={() => setInputText(prev => `${prev}${em}`)}
-                style={styles.emojiBtn}>
-                <CustomText variant="H5">{em}</CustomText>
-              </TouchableOpacity>
-            ))}
-          </View>
-        ) : null}
-
         <View
           style={[
             styles.composer,
@@ -527,25 +671,27 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
               borderTopColor: theme.borderSubtle01Color,
             },
           ]}>
+          {!editingMessage ? (
+            <TouchableOpacity
+              onPress={() => setShowAttachmentMenu(true)}
+              disabled={uploading}
+              style={styles.composerIcon}>
+              {uploading ? (
+                <ActivityIndicator size="small" color={theme.primaryColour} />
+              ) : (
+                <Paperclip size={20} color={theme.secondaryTextColor} />
+              )}
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
-            onPress={() => setShowAttachmentMenu(true)}
-            disabled={uploading}
-            style={styles.composerIcon}>
-            {uploading ? (
-              <ActivityIndicator size="small" color={theme.primaryColour} />
-            ) : (
-              <Paperclip size={20} color={theme.secondaryTextColor} />
-            )}
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => setShowEmojiStrip(v => !v)}
+            onPress={() => setEmojiPickerTarget('composer')}
             style={styles.composerIcon}>
             <Smile size={20} color={theme.secondaryTextColor} />
           </TouchableOpacity>
           <TextInput
             value={inputText}
             onChangeText={handleTextChange}
-            placeholder="Write a message..."
+            placeholder={editingMessage ? 'Edit message...' : 'Write a message...'}
             placeholderTextColor={theme.placeholderTextColor}
             multiline
             style={[
@@ -560,7 +706,11 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           <TouchableOpacity
             onPress={handleSend}
             style={[styles.sendBtn, { backgroundColor: theme.primaryColour }]}>
-            <Send size={17} color="#FFFFFF" />
+            {editingMessage ? (
+              <Check size={17} color="#FFFFFF" />
+            ) : (
+              <Send size={17} color="#FFFFFF" />
+            )}
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -628,6 +778,15 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                       <CustomText variant="H5">{em}</CustomText>
                     </TouchableOpacity>
                   ))}
+                  <TouchableOpacity
+                    onPress={() => {
+                      const target = selectedMessage;
+                      setSelectedMessage(null);
+                      setEmojiPickerTarget(target);
+                    }}
+                    style={styles.emojiBtn}>
+                    <Plus size={20} color={theme.secondaryTextColor} />
+                  </TouchableOpacity>
                 </View>
 
                 <TouchableOpacity
@@ -639,6 +798,38 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                   <Reply size={18} color={theme.primaryTextColor} />
                   <CustomText variant="Medium">Reply</CustomText>
                 </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => {
+                    const target = selectedMessage;
+                    setSelectedMessage(null);
+                    setForwardingMessage(target);
+                  }}
+                  style={[styles.sheetRow, { borderBottomColor: theme.borderSubtle01Color }]}>
+                  <Forward size={18} color={theme.primaryTextColor} />
+                  <CustomText variant="Medium">Forward</CustomText>
+                </TouchableOpacity>
+
+                {stripHtml(selectedMessage.content).length > 0 ? (
+                  <TouchableOpacity
+                    onPress={async () => {
+                      const text = stripHtml(selectedMessage.content);
+                      setSelectedMessage(null);
+                      const ok = await copyTextToClipboard(text);
+                      if (ok) {
+                        dispatch(
+                          showToast({
+                            message: 'Copied to clipboard',
+                            type: ToastType.success,
+                          }),
+                        );
+                      }
+                    }}
+                    style={[styles.sheetRow, { borderBottomColor: theme.borderSubtle01Color }]}>
+                    <Copy size={18} color={theme.primaryTextColor} />
+                    <CustomText variant="Medium">Copy Text</CustomText>
+                  </TouchableOpacity>
+                ) : null}
 
                 {selectedMessage.sender === currentUserId ? (
                   <>
@@ -669,6 +860,45 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
         </TouchableOpacity>
       </Modal>
+
+      <EmojiPickerModal
+        visible={emojiPickerTarget !== null}
+        title={emojiPickerTarget === 'composer' ? 'Insert Emoji' : 'Add Reaction'}
+        onSelect={em => {
+          if (emojiPickerTarget === 'composer') {
+            setInputText(prev => `${prev}${em}`);
+          } else if (emojiPickerTarget) {
+            dispatch(
+              toggleReactionOptimistic({
+                groupId,
+                message: emojiPickerTarget,
+                rawEmoji: em,
+                currentUserId,
+              }),
+            );
+          }
+          setEmojiPickerTarget(null);
+        }}
+        onClose={() => setEmojiPickerTarget(null)}
+      />
+
+      <ForwardMessageModal
+        message={forwardingMessage}
+        onClose={() => setForwardingMessage(null)}
+      />
+
+      <SearchMessagesModal
+        visible={showSearchModal}
+        groupId={groupId}
+        onClose={() => setShowSearchModal(false)}
+      />
+
+      <ImagePreviewModal
+        visible={previewImage !== null}
+        url={previewImage?.url || ''}
+        title={previewImage?.title}
+        onClose={() => setPreviewImage(null)}
+      />
     </SafeAreaView>
   );
 };
@@ -687,11 +917,32 @@ const styles = StyleSheet.create({
   iconBtn: { padding: 4 },
   headerCenter: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   headerTitleWrap: { flex: 1 },
-  messageList: { padding: 14, gap: 10 },
+  messageList: { padding: 14, gap: 6, flexGrow: 1 },
   loadMoreBtn: { alignItems: 'center', paddingVertical: 10 },
-  msgRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginBottom: 6 },
+  emptyStateWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+  },
+  dateDividerWrap: { alignItems: 'center', marginVertical: 10 },
+  dateDividerPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  msgRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginBottom: 3 },
+  msgRowGroupedTop: { marginTop: 6 },
+  avatarSpacer: { width: 30 },
   msgRowMe: { justifyContent: 'flex-end' },
   msgRowOther: { justifyContent: 'flex-start' },
+  forwardedTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 2,
+  },
   bubble: {
     maxWidth: '78%',
     paddingHorizontal: 12,
@@ -700,7 +951,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: 4,
   },
-  replyBox: { padding: 6, borderRadius: 6, marginBottom: 2 },
+  replyBox: {
+    padding: 6,
+    borderRadius: 6,
+    borderLeftWidth: 3,
+    marginBottom: 2,
+  },
   attImage: { width: 200, height: 150, borderRadius: 8, marginTop: 4 },
   attChip: {
     flexDirection: 'row',
@@ -711,7 +967,13 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     marginTop: 4,
   },
-  msgMeta: { flexDirection: 'row', justifyContent: 'flex-end', gap: 4, marginTop: 2 },
+  msgMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 4,
+    marginTop: 2,
+  },
   reactionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 },
   reactionPill: {
     paddingHorizontal: 7,
