@@ -592,7 +592,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <FlatList
           data={reversedMessages}
           inverted
