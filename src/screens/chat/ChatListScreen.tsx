@@ -274,7 +274,7 @@ export const ChatListScreen: React.FC = () => {
           styles.chatRow,
           { borderBottomColor: theme.borderSubtle01Color },
         ]}>
-        <Avatar name={title} uri={avatar} size={46} />
+        <Avatar name={title} uri={avatar} size={46} rounded />
         <View style={styles.chatInfo}>
           <View style={styles.chatTop}>
             <CustomText variant="Medium" weight="Semibold" numberOfLines={1} style={styles.chatTitle}>
