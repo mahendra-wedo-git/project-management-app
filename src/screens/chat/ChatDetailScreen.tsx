@@ -30,6 +30,7 @@ import {
   Send,
   Smile,
   Trash2,
+  Users,
   X,
 } from 'lucide-react-native';
 import { pick } from '@react-native-documents/picker';
@@ -371,6 +372,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                 uri={getChatMemberAvatar(sender)}
                 size={30}
                 rounded
+                fallbackBackgroundColor={theme.primaryColour}
               />
             ) : (
               <View style={styles.avatarSpacer} />
@@ -558,6 +560,12 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
             uri={headerDisplay.avatar}
             size={36}
             rounded
+            fallbackBackgroundColor={theme.primaryColour}
+            fallbackIcon={
+              !headerDisplay.isDm ? (
+                <Users size={16} color="#FFFFFF" />
+              ) : undefined
+            }
           />
           <View style={styles.headerTitleWrap}>
             <CustomText variant="Medium" weight="Semibold" numberOfLines={1}>

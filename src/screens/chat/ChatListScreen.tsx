@@ -249,7 +249,7 @@ export const ChatListScreen: React.FC = () => {
   };
 
   const renderRow = (group: ChatGroup) => {
-    const { title, avatar } = getGroupDisplay(group);
+    const { title, avatar, isDm } = getGroupDisplay(group);
     const last = lastMessages[group.id]?.lastMessage;
     const unread = unreadCounts[group.id] || 0;
     const typingUsers = (typingUsersByGroup[group.id] || []).filter(
@@ -290,7 +290,14 @@ export const ChatListScreen: React.FC = () => {
             backgroundColor: theme.primaryBackgroundSelectedColour,
           },
         ]}>
-        <Avatar name={title} uri={avatar} size={46} rounded />
+        <Avatar
+          name={title}
+          uri={avatar}
+          size={46}
+          rounded
+          fallbackBackgroundColor={theme.primaryColour}
+          fallbackIcon={!isDm ? <Users size={20} color="#FFFFFF" /> : undefined}
+        />
         <View style={styles.chatInfo}>
           <View style={styles.chatTop}>
             <CustomText variant="Medium" weight="Medium" numberOfLines={1} style={styles.chatTitle}>

@@ -20,6 +20,7 @@ import {
   Pin,
   Trash2,
   UserPlus,
+  Users,
 } from 'lucide-react-native';
 import { launchImageLibrary } from 'react-native-image-picker';
 import { useForm } from 'react-hook-form';
@@ -229,7 +230,16 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
 
       <View style={styles.hero}>
         <View style={styles.avatarWrap}>
-          <Avatar name={displayName} uri={displayAvatar} size={74} rounded />
+          <Avatar
+            name={displayName}
+            uri={displayAvatar}
+            size={74}
+            rounded
+            fallbackBackgroundColor={theme.primaryColour}
+            fallbackIcon={
+              isGroup ? <Users size={32} color="#FFFFFF" /> : undefined
+            }
+          />
           {isGroup && group ? (
             <TouchableOpacity
               onPress={handleUploadGroupAvatar}
@@ -333,6 +343,7 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                     uri={getChatMemberAvatar(m)}
                     size={36}
                     rounded
+                    fallbackBackgroundColor={theme.primaryColour}
                   />
                   <View style={styles.rowText}>
                     <CustomText variant="Medium" weight="Medium">

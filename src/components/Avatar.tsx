@@ -14,8 +14,19 @@ export const MemberAvatar: React.FC<{
   size?: number;
   index?: number;
   rounded?: boolean;
+  fallbackBackgroundColor?: string;
+  fallbackIcon?: React.ReactNode;
   style?: ViewStyle;
-}> = ({ avatar, name, size = 28, index = 0, rounded = false, style }) => {
+}> = ({
+  avatar,
+  name,
+  size = 28,
+  index = 0,
+  rounded = false,
+  fallbackBackgroundColor,
+  fallbackIcon,
+  style,
+}) => {
   const theme = useTheme();
   const display = (name ?? '').trim();
   const initial = display.length > 0 ? display[0].toUpperCase() : '?';
@@ -84,18 +95,20 @@ export const MemberAvatar: React.FC<{
           width: size,
           height: size,
           borderRadius: radius,
-          backgroundColor: getPaletteColor(index),
+          backgroundColor: fallbackBackgroundColor ?? getPaletteColor(index),
         },
         style,
       ]}>
-      <CustomText
-        variant="XSmall"
-        weight="Semibold"
-        overrideColor
-        color="#FFFFFF"
-        fontSize={Math.max(10, Math.round(size * 0.44))}>
-        {initial}
-      </CustomText>
+      {fallbackIcon ?? (
+        <CustomText
+          variant="XSmall"
+          weight="Semibold"
+          overrideColor
+          color="#FFFFFF"
+          fontSize={Math.max(10, Math.round(size * 0.44))}>
+          {initial}
+        </CustomText>
+      )}
     </View>
   );
 };
@@ -105,6 +118,8 @@ export const Avatar: React.FC<{
   name?: string | null;
   size?: number;
   rounded?: boolean;
+  fallbackBackgroundColor?: string;
+  fallbackIcon?: React.ReactNode;
   style?: ViewStyle;
 }> = ({ uri, ...rest }) => <MemberAvatar avatar={uri} {...rest} />;
 
