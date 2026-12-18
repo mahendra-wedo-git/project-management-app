@@ -35,6 +35,7 @@ export const TimelySplashView: React.FC = () => {
 
 const styles = StyleSheet.create({
   center: {
+    alignSelf: 'center',
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
