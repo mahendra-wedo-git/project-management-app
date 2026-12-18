@@ -64,8 +64,9 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
 jest.mock('@notifee/react-native', () => ({
   __esModule: true,
   AndroidImportance: { HIGH: 4, DEFAULT: 3 },
+  AuthorizationStatus: { DENIED: 0, AUTHORIZED: 1, PROVISIONAL: 2 },
   default: {
-    requestPermission: jest.fn(() => Promise.resolve()),
+    requestPermission: jest.fn(() => Promise.resolve({ authorizationStatus: 1 })),
     createChannel: jest.fn(() => Promise.resolve('default')),
     displayNotification: jest.fn(() => Promise.resolve()),
   },

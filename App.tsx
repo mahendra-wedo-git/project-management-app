@@ -17,14 +17,82 @@ import { RootNavigator } from './src/navigation/RootNavigator';
 import type { RootStackParamList } from './src/navigation/types';
 import { clearAllAppState } from './src/store/bootstrap';
 import { useAppDispatch, useAppSelector, useTheme } from './src/store/hooks';
-import { processChatSocketEvent, setSocketConnected } from './src/store/slices/chatSlice';
+import {
+  parseChatMessage,
+  processChatSocketEvent,
+  setSocketConnected,
+} from './src/store/slices/chatSlice';
 import { signOutUser } from './src/store/slices/authSlice';
 import { setSystemIsDark } from './src/store/slices/themeSlice';
 import { setOnlineStatus } from './src/store/slices/uiSlice';
 import { store } from './src/store/store';
-import { initLocalNotifications, initSentry } from './src/utils/telemetry';
+import {
+  buildChatMemberMap,
+  getChatGroupDisplay,
+  getChatMemberName,
+  isDirectMessageGroup,
+} from './src/utils/chatUtils';
+import { stripHtml } from './src/utils/htmlUtils';
+import {
+  initLocalNotifications,
+  initSentry,
+  sendLocalNotification,
+} from './src/utils/telemetry';
 
 export const navigationRef = createNavigationContainerRef<RootStackParamList>();
+
+function notifyIncomingChatMessage(
+  event: Record<string, any>,
+  currentUserId: string,
+): void {
+  const intent = String(event.intent ?? '');
+  if (
+    String(event.type ?? '') !== 'message' ||
+    (intent && intent !== 'create' && intent !== 'replaceTempData')
+  ) {
+    return;
+  }
+
+  const rawMessage =
+    event.message && typeof event.message === 'object'
+      ? event.message
+      : event;
+  const message = parseChatMessage(rawMessage);
+  const groupId = message.group || String(event.group_id ?? event.group ?? '');
+  if (
+    !groupId ||
+    !message.sender ||
+    !currentUserId ||
+    message.sender === currentUserId
+  ) {
+    return;
+  }
+
+  const state = store.getState();
+  const group = state.chat.groupMap[groupId];
+  if (!group || group.isMuted || state.chat.activeGroupId === groupId) return;
+
+  const memberMap = buildChatMemberMap(
+    state.chat.membersById,
+    state.workspace.workspaceMembers,
+    state.profile.userProfile,
+  );
+  const display = getChatGroupDisplay(group, currentUserId, memberMap);
+  const messageText =
+    stripHtml(message.content) ||
+    (message.attachments.length > 0 ? 'Sent an attachment' : 'New message');
+  const body = isDirectMessageGroup(group)
+    ? messageText
+    : `${getChatMemberName(memberMap[message.sender], 'Someone')}: ${messageText}`;
+
+  sendLocalNotification(
+    display.title,
+    body,
+    message.id ? `chat-${groupId}-${message.id}` : undefined,
+  ).catch(error => {
+    console.warn('Failed to display chat notification', error);
+  });
+}
 
 const AppShell: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -33,7 +101,15 @@ const AppShell: React.FC = () => {
 
   useEffect(() => {
     initSentry();
-    initLocalNotifications().catch(() => {});
+    initLocalNotifications()
+      .then(enabled => {
+        if (!enabled) {
+          console.warn('Notification permission is not enabled.');
+        }
+      })
+      .catch(error => {
+        console.warn('Failed to initialize notifications', error);
+      });
 
     const unsubNet = NetInfo.addEventListener(state => {
       dispatch(setOnlineStatus(Boolean(state.isConnected)));
@@ -48,7 +124,9 @@ const AppShell: React.FC = () => {
     });
 
     const unsubEvents = chatSocketService.onEvent(event => {
-      dispatch(processChatSocketEvent({ event, currentUserId: store.getState().profile.userProfile?.id || '' }));
+      const userId = store.getState().profile.userProfile?.id || '';
+      notifyIncomingChatMessage(event, userId);
+      dispatch(processChatSocketEvent({ event, currentUserId: userId }));
     });
 
     setOnUnauthorizedHandler(async () => {

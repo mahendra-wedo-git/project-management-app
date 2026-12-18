@@ -1,5 +1,9 @@
 import NetInfo from '@react-native-community/netinfo';
-import notifee, { AndroidImportance } from '@notifee/react-native';
+import notifee, {
+  AndroidImportance,
+  AuthorizationStatus,
+} from '@notifee/react-native';
+import { Platform } from 'react-native';
 import * as Sentry from '@sentry/react-native';
 import PostHog from 'posthog-react-native';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
@@ -57,31 +61,42 @@ export async function checkConnectivity(): Promise<boolean> {
   }
 }
 
-export async function initLocalNotifications(): Promise<void> {
-  try {
-    await notifee.requestPermission();
+export async function initLocalNotifications(): Promise<boolean> {
+  if (Platform.OS === 'android') {
     await notifee.createChannel({
       id: 'timely_default',
       name: 'Timely Notifications',
       importance: AndroidImportance.HIGH,
     });
-  } catch {}
+  }
+  const settings = await notifee.requestPermission();
+  return settings.authorizationStatus >= AuthorizationStatus.AUTHORIZED;
 }
 
 export async function sendLocalNotification(
   title: string,
   body: string,
+  id?: string,
 ): Promise<void> {
-  try {
-    await notifee.displayNotification({
-      title,
-      body,
-      android: {
-        channelId: 'timely_default',
-        smallIcon: 'ic_launcher',
+  await notifee.displayNotification({
+    id,
+    title,
+    body,
+    android: {
+      channelId: 'timely_default',
+      smallIcon: 'ic_notification',
+      pressAction: { id: 'default' },
+    },
+    ios: {
+      foregroundPresentationOptions: {
+        alert: true,
+        badge: true,
+        sound: true,
+        banner: true,
+        list: true,
       },
-    });
-  } catch {}
+    },
+  });
 }
 
 export function configureGoogleSignIn(config: ConfigsModel): void {
