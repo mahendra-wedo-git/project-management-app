@@ -14,6 +14,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronDown, Plus, Search } from 'lucide-react-native';
 import { ImageAssets, SvgAssets } from '../../assets';
+import { MemberAvatar } from '../../components/Avatar';
 import { ActivityGraphWidget } from '../../components/ActivityGraphWidget';
 import { AppBottomSheet } from '../../components/AppBottomSheet';
 import { CustomButton } from '../../components/CustomButton';
@@ -132,27 +133,13 @@ export const DashboardScreen: React.FC = () => {
         <TouchableOpacity
           onPress={() => setWsSheetOpen(true)}
           style={styles.wsBtn}>
-          {selectedWorkspace.logo ? (
-            <Image
-              source={{ uri: selectedWorkspace.logo }}
-              style={styles.wsLogo}
-            />
-          ) : (
-            <View
-              style={[
-                styles.wsLogo,
-                styles.wsLogoFallback,
-                { backgroundColor: getPaletteColor(0) },
-              ]}>
-              <CustomText
-                variant="Small"
-                weight="Semibold"
-                overrideColor
-                color="#FFFFFF">
-                {(selectedWorkspace.name || 'W')[0].toUpperCase()}
-              </CustomText>
-            </View>
-          )}
+          <MemberAvatar
+            avatar={selectedWorkspace.logo}
+            name={selectedWorkspace.name}
+            size={34}
+            index={0}
+            style={styles.wsLogo}
+          />
           <CustomText
             variant="H6"
             weight="Semibold"
@@ -603,10 +590,6 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: 6,
     marginRight: 10,
-  },
-  wsLogoFallback: {
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   wsName: {
     marginRight: 6,

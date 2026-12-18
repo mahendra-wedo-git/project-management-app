@@ -94,7 +94,7 @@ function mapWorkspace(raw: any, webUrl: string): WorkspaceModel {
     name: String(raw?.name ?? ''),
     slug,
     organization_size: String(raw?.organization_size ?? raw?.company_size ?? ''),
-    logo: String(raw?.logo ?? ''),
+    logo: String(raw?.logo_url || raw?.logo || ''),
     url: `${webUrl}${slug}`,
   };
 }

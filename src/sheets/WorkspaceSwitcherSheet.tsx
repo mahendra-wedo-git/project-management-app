@@ -1,10 +1,10 @@
 import React from 'react';
-import { Image, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Check, Plus } from 'lucide-react-native';
+import { MemberAvatar } from '../components/Avatar';
 import { AppBottomSheet } from '../components/AppBottomSheet';
 import { CustomText } from '../components/CustomText';
 import { useAppDispatch, useAppSelector, useTheme } from '../store/hooks';
-import { getPaletteColor } from '../theme/colors';
 import { updateProfile } from '../store/slices/profileSlice';
 import { clearProjectsState, fetchProjects } from '../store/slices/projectsSlice';
 import { clearCyclesState } from '../store/slices/cyclesSlice';
@@ -73,24 +73,13 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
             onPress={() => handleSelect(ws)}
             style={styles.row}>
             <View style={styles.leftRow}>
-              {ws.logo ? (
-                <Image source={{ uri: ws.logo }} style={styles.logo} />
-              ) : (
-                <View
-                  style={[
-                    styles.logo,
-                    styles.logoFallback,
-                    { backgroundColor: getPaletteColor(index) },
-                  ]}>
-                  <CustomText
-                    variant="Medium"
-                    weight="Semibold"
-                    overrideColor
-                    color="#FFFFFF">
-                    {(ws.name || 'W')[0].toUpperCase()}
-                  </CustomText>
-                </View>
-              )}
+              <MemberAvatar
+                avatar={ws.logo}
+                name={ws.name}
+                size={36}
+                index={index}
+                style={styles.logo}
+              />
               <CustomText
                 variant="Medium"
                 weight={isSelected ? 'Semibold' : 'Regular'}
@@ -143,10 +132,6 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 6,
     marginRight: 12,
-  },
-  logoFallback: {
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   createRow: {
     flexDirection: 'row',
