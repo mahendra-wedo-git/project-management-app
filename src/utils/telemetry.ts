@@ -8,6 +8,7 @@ import * as Sentry from '@sentry/react-native';
 import PostHog from 'posthog-react-native';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import EnvConfig from 'react-native-config';
+import appLogo from '../assets/images/app_logo.png';
 import type { ConfigsModel } from '../types/models';
 
 let posthogClient: PostHog | null = null;
@@ -85,6 +86,7 @@ export async function sendLocalNotification(
     android: {
       channelId: 'timely_default',
       smallIcon: 'ic_notification',
+      largeIcon: appLogo,
       pressAction: { id: 'default' },
     },
     ios: {

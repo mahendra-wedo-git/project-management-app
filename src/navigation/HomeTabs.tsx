@@ -28,8 +28,9 @@ const TAB_CONFIG: Array<{
   name: keyof HomeTabParamList;
   label: string;
   Icon: React.FC<any>;
+  iconSize?: number;
 }> = [
-  { name: 'Home', label: 'Home', Icon: SvgAssets.home },
+  { name: 'Home', label: 'Home', Icon: SvgAssets.home, iconSize: 18 },
   { name: 'Projects', label: 'Projects', Icon: SvgAssets.projects },
   { name: 'Issues', label: 'Issues', Icon: SvgAssets.issues },
   { name: 'Chat', label: 'Chat', Icon: SvgAssets.chat },
@@ -47,6 +48,7 @@ const VISIBLE_TABS: Array<keyof HomeTabParamList> = [
 const FloatingTabItem: React.FC<{
   label: string;
   Icon: React.FC<any>;
+  iconSize: number;
   focused: boolean;
   tint: string;
   badgeColor: string;
@@ -55,6 +57,7 @@ const FloatingTabItem: React.FC<{
 }> = ({
   label,
   Icon,
+  iconSize,
   focused,
   tint,
   badgeColor,
@@ -85,7 +88,7 @@ const FloatingTabItem: React.FC<{
       <Animated.View
         style={[styles.tabContent, { transform: [{ scale: iconScale }] }]}>
         <View style={styles.iconWrap}>
-          <Icon width={20} height={20} color={tint} />
+          <Icon width={iconSize} height={iconSize} color={tint} />
           {badgeCount > 0 ? (
             <View style={[styles.badge, { backgroundColor: badgeColor }]}>
               <CustomText
@@ -210,6 +213,7 @@ const FloatingTabBar: React.FC<
                 key={route.key}
                 label={cfg.label}
                 Icon={cfg.Icon}
+                iconSize={cfg.iconSize ?? 20}
                 focused={focused}
                 tint={tint}
                 badgeColor={theme.primaryColour}
