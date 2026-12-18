@@ -370,6 +370,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                 name={senderName}
                 uri={getChatMemberAvatar(sender)}
                 size={30}
+                rounded
               />
             ) : (
               <View style={styles.avatarSpacer} />
@@ -552,7 +553,12 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         <TouchableOpacity
           onPress={() => navigation.navigate('ChatInfo', { groupId })}
           style={styles.headerCenter}>
-          <Avatar name={headerDisplay.title} uri={headerDisplay.avatar} size={36} />
+          <Avatar
+            name={headerDisplay.title}
+            uri={headerDisplay.avatar}
+            size={36}
+            rounded
+          />
           <View style={styles.headerTitleWrap}>
             <CustomText variant="Medium" weight="Semibold" numberOfLines={1}>
               {headerDisplay.title}

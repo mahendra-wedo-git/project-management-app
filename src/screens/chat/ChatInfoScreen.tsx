@@ -229,7 +229,7 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
 
       <View style={styles.hero}>
         <View style={styles.avatarWrap}>
-          <Avatar name={displayName} uri={displayAvatar} size={74} />
+          <Avatar name={displayName} uri={displayAvatar} size={74} rounded />
           {isGroup && group ? (
             <TouchableOpacity
               onPress={handleUploadGroupAvatar}
@@ -328,7 +328,12 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                   key={uid}
                   onPress={() => navigation.navigate('UserProfile', { userId: uid })}
                   style={[styles.row, { borderBottomColor: theme.borderSubtle01Color }]}>
-                  <Avatar name={getMemberName(uid)} uri={getChatMemberAvatar(m)} size={36} />
+                  <Avatar
+                    name={getMemberName(uid)}
+                    uri={getChatMemberAvatar(m)}
+                    size={36}
+                    rounded
+                  />
                   <View style={styles.rowText}>
                     <CustomText variant="Medium" weight="Medium">
                       {getMemberName(uid)}

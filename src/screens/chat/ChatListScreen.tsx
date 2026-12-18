@@ -46,7 +46,7 @@ import {
   isDirectMessageGroup,
 } from '../../utils/chatUtils';
 import { stripHtml } from '../../utils/htmlUtils';
-import { timeAgo } from '../../utils/timeManager';
+import { formatTime } from '../../utils/timeManager';
 import { createChatGroupSchema } from '../../validation/schemas';
 import { Avatar } from '../../components/Avatar';
 import { CustomButton } from '../../components/CustomButton';
@@ -86,6 +86,7 @@ export const ChatListScreen: React.FC = () => {
 
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
   const [actionGroup, setActionGroup] = useState<ChatGroup | null>(null);
   const [requestsModal, setRequestsModal] = useState(false);
   const [newDmModal, setNewDmModal] = useState(false);
@@ -126,7 +127,13 @@ export const ChatListScreen: React.FC = () => {
   );
 
   const getGroupDisplay = useCallback(
-    (g: ChatGroup) => getChatGroupDisplay(g, currentUserId, memberMap),
+    (g: ChatGroup) => {
+      const display = getChatGroupDisplay(g, currentUserId, memberMap);
+      return {
+        ...display,
+        title: display.title.charAt(0).toUpperCase() + display.title.slice(1),
+      };
+    },
     [currentUserId, memberMap],
   );
 
@@ -150,9 +157,8 @@ export const ChatListScreen: React.FC = () => {
         g => !g.isPinned && !g.isIntegration && isDirectMessageGroup(g),
       ),
       groups: filtered.filter(
-        g => !g.isPinned && !g.isIntegration && !isDirectMessageGroup(g),
+        g => !g.isPinned && !isDirectMessageGroup(g),
       ),
-      integrations: filtered.filter(g => !g.isPinned && g.isIntegration),
     };
   }, [groupMap, lastMessages, searchQuery, getGroupDisplay]);
 
@@ -255,37 +261,46 @@ export const ChatListScreen: React.FC = () => {
         : typingUsers.length > 1
         ? `${typingUsers.length} people are typing...`
         : null;
-    const preview = typingText
-      ? typingText
-      : last
+    const messagePreview = last
       ? last.isDeleted
         ? 'Message deleted'
         : stripHtml(last.content) ||
           (last.attachments.length > 0 ? 'Sent an attachment' : '')
       : 'No messages yet';
+    const sentByCurrentUser = Boolean(
+      currentUserId && last?.sender === currentUserId,
+    );
+    const preview = typingText
+      ? typingText
+      : `${sentByCurrentUser ? 'You: ' : ''}${messagePreview}`;
 
     return (
       <TouchableOpacity
         key={group.id}
         activeOpacity={0.75}
-        onPress={() => navigation.navigate('ChatDetail', { groupId: group.id })}
+        onPress={() => {
+          setActiveGroupId(group.id);
+          navigation.navigate('ChatDetail', { groupId: group.id });
+        }}
         onLongPress={() => setActionGroup(group)}
         style={[
           styles.chatRow,
           { borderBottomColor: theme.borderSubtle01Color },
+          activeGroupId === group.id && {
+            backgroundColor: theme.primaryBackgroundSelectedColour,
+          },
         ]}>
         <Avatar name={title} uri={avatar} size={46} rounded />
         <View style={styles.chatInfo}>
           <View style={styles.chatTop}>
-            <CustomText variant="Medium" weight="Semibold" numberOfLines={1} style={styles.chatTitle}>
+            <CustomText variant="Medium" weight="Medium" numberOfLines={1} style={styles.chatTitle}>
               {title}
             </CustomText>
             <View style={styles.badges}>
-              {group.isPinned ? <Pin size={13} color={theme.primaryColour} /> : null}
               {group.isMuted ? <BellOff size={13} color={theme.placeholderTextColor} /> : null}
               {last?.createdAt ? (
                 <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-                  {timeAgo(last.createdAt)}
+                  {formatTime(last.createdAt)}
                 </CustomText>
               ) : null}
             </View>
@@ -317,11 +332,11 @@ export const ChatListScreen: React.FC = () => {
     return (
       <View style={styles.section}>
         <CustomText
-          variant="XSmall"
+          variant="Small"
           weight="Semibold"
-          color={theme.placeholderTextColor}
+          color={theme.secondaryTextColor}
           style={styles.sectionHeader}>
-          {`${label.toUpperCase()} (${items.length})`}
+          {label}
         </CustomText>
         {items.map(renderRow)}
       </View>
@@ -331,8 +346,7 @@ export const ChatListScreen: React.FC = () => {
   const hasAny =
     categorized.pinned.length > 0 ||
     categorized.direct.length > 0 ||
-    categorized.groups.length > 0 ||
-    categorized.integrations.length > 0;
+    categorized.groups.length > 0;
 
   return (
     <SafeAreaView
@@ -429,9 +443,8 @@ export const ChatListScreen: React.FC = () => {
           ) : (
             <>
               {renderSection('Pinned', categorized.pinned)}
-              {renderSection('Direct Messages', categorized.direct)}
-              {renderSection('Channels & Groups', categorized.groups)}
-              {renderSection('Integrations', categorized.integrations)}
+              {renderSection('Groups', categorized.groups)}
+              {renderSection('Recent', categorized.direct)}
             </>
           )}
         </ScrollView>
@@ -821,13 +834,16 @@ const styles = StyleSheet.create({
   scrollContent: { flexGrow: 1, paddingBottom: 112 },
   emptyWrap: { flex: 1, justifyContent: 'center', padding: 24 },
   section: { marginTop: 12 },
-  sectionHeader: { paddingHorizontal: 16, paddingBottom: 4 },
+  sectionHeader: { paddingHorizontal: 16, paddingBottom: 8 },
   chatRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    marginHorizontal: 8,
+    marginBottom: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   chatInfo: { flex: 1, gap: 3 },
