@@ -1,5 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, TouchableOpacity, View } from 'react-native';
+import React, {
+  type ComponentRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  Animated,
+  PanResponder,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import {
   createBottomTabNavigator,
   type BottomTabBarProps,
@@ -84,9 +97,11 @@ const FloatingTabItem: React.FC<{
       accessibilityState={{ selected: focused }}
       activeOpacity={0.75}
       style={styles.tabItem}
-      onPress={onPress}>
+      onPress={onPress}
+    >
       <Animated.View
-        style={[styles.tabContent, { transform: [{ scale: iconScale }] }]}>
+        style={[styles.tabContent, { transform: [{ scale: iconScale }] }]}
+      >
         <View style={styles.iconWrap}>
           <Icon width={iconSize} height={iconSize} color={tint} />
           {badgeCount > 0 ? (
@@ -95,7 +110,8 @@ const FloatingTabItem: React.FC<{
                 fontSize={9}
                 weight="Bold"
                 overrideColor
-                color="#FFFFFF">
+                color="#FFFFFF"
+              >
                 {badgeCount > 99 ? '99+' : String(badgeCount)}
               </CustomText>
             </View>
@@ -110,7 +126,8 @@ const FloatingTabItem: React.FC<{
         overrideColor
         color={tint}
         style={styles.tabLabel}
-        numberOfLines={1}>
+        numberOfLines={1}
+      >
         {label}
       </CustomText>
     </TouchableOpacity>
@@ -129,6 +146,8 @@ const FloatingTabBar: React.FC<
   const unreadChatMap = useAppSelector(s => s.chat.unreadCounts);
   const [barWidth, setBarWidth] = useState(0);
   const indicatorX = useRef(new Animated.Value(0)).current;
+  const tabBarRef = useRef<ComponentRef<typeof View>>(null);
+  const tabBarLeft = useRef(0);
   const focusedRouteName = state.routes[state.index]?.name;
   const focusedIndex = VISIBLE_TABS.findIndex(
     name => name === focusedRouteName,
@@ -142,6 +161,66 @@ const FloatingTabBar: React.FC<
   const activeBackground = theme.isDark
     ? theme.primaryBackgroundSelectedColour
     : convertHexToSpecificShade(10, theme.primaryColour);
+
+  const selectTab = useCallback(
+    (name: string) => {
+      const tabName = VISIBLE_TABS.find(tab => tab === name);
+      if (!tabName) {
+        return;
+      }
+
+      const route = state.routes.find(item => item.name === tabName);
+      if (!route) {
+        return;
+      }
+
+      const routeIndex = state.routes.indexOf(route);
+      dispatch(setSelectedTabIndex(routeIndex));
+      if (tabName === 'Home' && slug) {
+        dispatch(fetchDashboard({ slug }));
+      } else if (tabName === 'Issues' && slug && userId) {
+        dispatch(fetchMyIssues({ slug, userId }));
+      } else if (tabName === 'Chat' && slug) {
+        dispatch(initializeChatWorkspace({ slug }));
+      }
+      navigation.navigate(tabName);
+    },
+    [dispatch, navigation, slug, state.routes, userId],
+  );
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, gesture) =>
+          itemWidth > 0 &&
+          Math.abs(gesture.dx) > 8 &&
+          Math.abs(gesture.dx) > Math.abs(gesture.dy),
+        onPanResponderMove: (_, gesture) => {
+          const x = gesture.moveX - tabBarLeft.current - 6 - itemWidth / 2;
+          const maxX = itemWidth * (VISIBLE_TABS.length - 1);
+          indicatorX.setValue(Math.max(0, Math.min(maxX, x)));
+        },
+        onPanResponderRelease: (_, gesture) => {
+          const index = Math.max(
+            0,
+            Math.min(
+              VISIBLE_TABS.length - 1,
+              Math.floor((gesture.moveX - tabBarLeft.current - 6) / itemWidth),
+            ),
+          );
+          selectTab(VISIBLE_TABS[index]);
+        },
+        onPanResponderTerminate: () => {
+          Animated.spring(indicatorX, {
+            toValue: selectedIndex * itemWidth,
+            useNativeDriver: true,
+            tension: 150,
+            friction: 18,
+          }).start();
+        },
+      }),
+    [indicatorX, itemWidth, selectTab, selectedIndex],
+  );
 
   useEffect(() => {
     if (itemWidth <= 0) {
@@ -166,9 +245,17 @@ const FloatingTabBar: React.FC<
         {
           paddingBottom: bottomInset,
         },
-      ]}>
+      ]}
+    >
       <View
-        onLayout={event => setBarWidth(event.nativeEvent.layout.width)}
+        ref={tabBarRef}
+        {...panResponder.panHandlers}
+        onLayout={event => {
+          setBarWidth(event.nativeEvent.layout.width);
+          tabBarRef.current?.measureInWindow(x => {
+            tabBarLeft.current = x;
+          });
+        }}
         style={[
           styles.tabBar,
           {
@@ -178,7 +265,8 @@ const FloatingTabBar: React.FC<
                 : theme.primaryBackgroundDefaultColor,
             borderColor: theme.borderSubtle01Color,
           },
-        ]}>
+        ]}
+      >
         {itemWidth > 0 ? (
           <Animated.View
             pointerEvents="none"
@@ -195,7 +283,6 @@ const FloatingTabBar: React.FC<
         {state.routes
           .filter(route => VISIBLE_TABS.some(name => name === route.name))
           .map(route => {
-            const idx = state.routes.indexOf(route);
             const focused = VISIBLE_TABS[selectedIndex] === route.name;
             const cfg = TAB_CONFIG.find(item => item.name === route.name);
             if (!cfg) {
@@ -218,17 +305,7 @@ const FloatingTabBar: React.FC<
                 tint={tint}
                 badgeColor={theme.primaryColour}
                 badgeCount={badgeCount}
-                onPress={() => {
-                  dispatch(setSelectedTabIndex(idx));
-                  if (route.name === 'Home' && slug) {
-                    dispatch(fetchDashboard({ slug }));
-                  } else if (route.name === 'Issues' && slug && userId) {
-                    dispatch(fetchMyIssues({ slug, userId }));
-                  } else if (route.name === 'Chat' && slug) {
-                    dispatch(initializeChatWorkspace({ slug }));
-                  }
-                  navigation.navigate(route.name);
-                }}
+                onPress={() => selectTab(route.name)}
               />
             );
           })}
@@ -250,7 +327,8 @@ export const HomeTabs: React.FC = () => {
           theme={theme}
           bottomInset={Math.max(insets.bottom, 12)}
         />
-      )}>
+      )}
+    >
       <Tab.Screen name="Home" component={DashboardScreen} />
       <Tab.Screen name="Projects" component={ProjectsScreen} />
       <Tab.Screen name="Issues" component={MyIssuesScreen} />
