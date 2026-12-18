@@ -283,7 +283,7 @@ export const MyIssuesScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
+  safe: { flex: 1, paddingBottom: 100 },
   flex: { flex: 1 },
   header: {
     flexDirection: 'row',

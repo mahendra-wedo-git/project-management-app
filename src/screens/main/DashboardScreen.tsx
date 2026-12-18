@@ -8,10 +8,12 @@ import {
   View,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { CompositeNavigationProp } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronDown, Plus, Search } from 'lucide-react-native';
-import { ImageAssets } from '../../assets';
+import { ImageAssets, SvgAssets } from '../../assets';
 import { ActivityGraphWidget } from '../../components/ActivityGraphWidget';
 import { AppBottomSheet } from '../../components/AppBottomSheet';
 import { CustomButton } from '../../components/CustomButton';
@@ -25,11 +27,15 @@ import {
   fetchIssuesClosedByMonth,
   fetchWorkspaces,
 } from '../../store/slices/workspaceSlice';
+import { fetchProjects } from '../../store/slices/projectsSlice';
 import { Role, StateEnum } from '../../types/enums';
 import { MONTH_LIST, formatShortDate } from '../../utils/timeManager';
-import type { RootStackParamList } from '../../navigation/types';
+import type { HomeTabParamList, RootStackParamList } from '../../navigation/types';
 
-type Nav = NativeStackNavigationProp<RootStackParamList>;
+type Nav = CompositeNavigationProp<
+  BottomTabNavigationProp<HomeTabParamList>,
+  NativeStackNavigationProp<RootStackParamList>
+>;
 
 const GRID_CARDS = [
   { label: 'Issues assigned to you', key: 'assigned_issues_count' },
@@ -54,6 +60,7 @@ export const DashboardScreen: React.FC = () => {
   const projects = useAppSelector(s => s.projects.projects);
   const projectsStatus = useAppSelector(s => s.projects.projectsStatus);
   const webUrl = useAppSelector(s => s.config.data.webUrl);
+  const unreadInbox = useAppSelector(s => s.notifications.counts.total);
 
   const [refreshing, setRefreshing] = useState(false);
   const [wsSheetOpen, setWsSheetOpen] = useState(false);
@@ -156,14 +163,47 @@ export const DashboardScreen: React.FC = () => {
           <ChevronDown size={18} color={theme.primaryTextColor} />
         </TouchableOpacity>
 
-        <TouchableOpacity
-          onPress={() => setSearchOpen(true)}
-          style={[
-            styles.searchBtn,
-            { backgroundColor: theme.tertiaryBackgroundDefaultColor },
-          ]}>
-          <Search size={18} color={theme.primaryTextColor} />
-        </TouchableOpacity>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Open inbox"
+            onPress={() => navigation.navigate('Inbox')}
+            style={[
+              styles.searchBtn,
+              { backgroundColor: theme.tertiaryBackgroundDefaultColor },
+            ]}>
+            <SvgAssets.notification
+              width={20}
+              height={20}
+              color={theme.primaryTextColor}
+            />
+            {unreadInbox > 0 ? (
+              <View
+                style={[
+                  styles.inboxBadge,
+                  { backgroundColor: theme.primaryColour },
+                ]}>
+                <CustomText
+                  fontSize={9}
+                  weight="Bold"
+                  overrideColor
+                  color="#FFFFFF">
+                  {unreadInbox > 99 ? '99+' : String(unreadInbox)}
+                </CustomText>
+              </View>
+            ) : null}
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Search"
+            onPress={() => setSearchOpen(true)}
+            style={[
+              styles.searchBtn,
+              { backgroundColor: theme.tertiaryBackgroundDefaultColor },
+            ]}>
+            <Search size={18} color={theme.primaryTextColor} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView
@@ -197,6 +237,48 @@ export const DashboardScreen: React.FC = () => {
             </CustomText>
           </View>
         </View>
+
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Open projects"
+          onPress={() => {
+            if (selectedWorkspace.slug) {
+              dispatch(fetchProjects({ slug: selectedWorkspace.slug }));
+            }
+            navigation.navigate('Projects');
+          }}
+          style={[
+            styles.projectsShortcut,
+            {
+              backgroundColor: theme.secondaryBackgroundDefaultColor,
+              borderColor: theme.borderSubtle01Color,
+            },
+          ]}>
+          <View
+            style={[
+              styles.projectsShortcutIcon,
+              { backgroundColor: theme.primaryBackgroundSelectedColour },
+            ]}>
+            <SvgAssets.projects
+              width={20}
+              height={20}
+              color={theme.primaryColour}
+            />
+          </View>
+          <View style={styles.projectsShortcutText}>
+            <CustomText variant="Small" weight="Semibold">
+              Projects
+            </CustomText>
+            <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+              Browse and manage workspace projects
+            </CustomText>
+          </View>
+          <ChevronDown
+            size={18}
+            color={theme.placeholderTextColor}
+            style={styles.projectsShortcutChevron}
+          />
+        </TouchableOpacity>
 
         {/* Empty Projects Callout */}
         {projects.length === 0 &&
@@ -505,6 +587,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: 1,
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   wsBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -526,19 +613,54 @@ const styles = StyleSheet.create({
     maxWidth: 200,
   },
   searchBtn: {
+    position: 'relative',
     width: 38,
     height: 38,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  inboxBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   scroll: {
     paddingHorizontal: 16,
-    paddingBottom: 32,
+    paddingBottom: 112,
   },
   greetingWrap: {
     marginTop: 18,
     marginBottom: 18,
+  },
+  projectsShortcut: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 18,
+  },
+  projectsShortcutIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  projectsShortcutText: {
+    flex: 1,
+    gap: 3,
+  },
+  projectsShortcutChevron: {
+    transform: [{ rotate: '-90deg' }],
   },
   dateRow: {
     flexDirection: 'row',

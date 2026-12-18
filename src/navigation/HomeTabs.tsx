@@ -1,16 +1,19 @@
-import React from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, StyleSheet, TouchableOpacity, View } from 'react-native';
+import {
+  createBottomTabNavigator,
+  type BottomTabBarProps,
+} from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SvgAssets } from '../assets';
 import { useAppDispatch, useAppSelector, useTheme } from '../store/hooks';
 import { fetchDashboard } from '../store/slices/workspaceSlice';
-import { fetchProjects } from '../store/slices/projectsSlice';
 import { fetchMyIssues } from '../store/slices/issuesSlice';
 import { initializeChatWorkspace } from '../store/slices/chatSlice';
 import { setSelectedTabIndex } from '../store/slices/uiSlice';
 import { ThemeModeOption } from '../types/enums';
 import { CustomText } from '../components/CustomText';
+import { convertHexToSpecificShade } from '../theme/themeManager';
 import type { HomeTabParamList } from './types';
 import { DashboardScreen } from '../screens/main/DashboardScreen';
 import { ProjectsScreen } from '../screens/main/ProjectsScreen';
@@ -34,111 +37,215 @@ const TAB_CONFIG: Array<{
   { name: 'Settings', label: 'Settings', Icon: SvgAssets.settings },
 ];
 
-export const HomeTabs: React.FC = () => {
-  const theme = useTheme();
-  const dispatch = useAppDispatch();
-  const insets = useSafeAreaInsets();
-  const slug = useAppSelector(s => s.workspace.selectedWorkspace.slug);
-  const userId = useAppSelector(s => s.profile.userProfile.id);
-  const unreadInbox = useAppSelector(s => s.notifications.counts.total);
-  const unreadChatMap = useAppSelector(s => s.chat.unreadCounts);
-  const totalUnreadChat = Object.values(unreadChatMap).reduce(
-    (sum, v) => sum + (v > 0 ? v : 0),
-    0,
-  );
+const VISIBLE_TABS: Array<keyof HomeTabParamList> = [
+  'Home',
+  'Issues',
+  'Chat',
+  'Settings',
+];
+
+const FloatingTabItem: React.FC<{
+  label: string;
+  Icon: React.FC<any>;
+  focused: boolean;
+  tint: string;
+  badgeColor: string;
+  badgeCount: number;
+  onPress: () => void;
+}> = ({
+  label,
+  Icon,
+  focused,
+  tint,
+  badgeColor,
+  badgeCount,
+  onPress,
+}) => {
+  const iconScale = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    const animation = Animated.spring(iconScale, {
+      toValue: focused ? 1.08 : 1,
+      useNativeDriver: true,
+      tension: 220,
+      friction: 14,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [focused, iconScale]);
 
   return (
-    <Tab.Navigator
-      screenOptions={{ headerShown: false }}
-      tabBar={({ state, navigation }) => (
-        <View
-          style={[
-            styles.tabBar,
-            {
-              backgroundColor:
-                theme.theme === ThemeModeOption.custom
-                  ? theme.navBarBackgroundColor
-                  : theme.primaryBackgroundDefaultColor,
-              borderTopColor: theme.borderSubtle01Color,
-              paddingBottom: Math.max(insets.bottom, 6),
-              height: 68 + Math.max(insets.bottom, 6),
-            },
-          ]}>
-          {state.routes.map((route, idx) => {
-            const focused = state.index === idx;
-            const cfg = TAB_CONFIG[idx];
-            const Icon = cfg.Icon;
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: focused }}
+      activeOpacity={0.75}
+      style={styles.tabItem}
+      onPress={onPress}>
+      <Animated.View
+        style={[styles.tabContent, { transform: [{ scale: iconScale }] }]}>
+        <View style={styles.iconWrap}>
+          <Icon width={20} height={20} color={tint} />
+          {badgeCount > 0 ? (
+            <View style={[styles.badge, { backgroundColor: badgeColor }]}>
+              <CustomText
+                fontSize={9}
+                weight="Bold"
+                overrideColor
+                color="#FFFFFF">
+                {badgeCount > 99 ? '99+' : String(badgeCount)}
+              </CustomText>
+            </View>
+          ) : null}
+        </View>
+      </Animated.View>
+      <CustomText
+        variant="XSmall"
+        fontSize={10}
+        lineHeight={12}
+        weight={focused ? 'Bold' : 'Medium'}
+        overrideColor
+        color={tint}
+        style={styles.tabLabel}
+        numberOfLines={1}>
+        {label}
+      </CustomText>
+    </TouchableOpacity>
+  );
+};
+
+const FloatingTabBar: React.FC<
+  Pick<BottomTabBarProps, 'state' | 'navigation'> & {
+    theme: ReturnType<typeof useTheme>;
+    bottomInset: number;
+  }
+> = ({ state, navigation, theme, bottomInset }) => {
+  const dispatch = useAppDispatch();
+  const slug = useAppSelector(s => s.workspace.selectedWorkspace.slug);
+  const userId = useAppSelector(s => s.profile.userProfile.id);
+  const unreadChatMap = useAppSelector(s => s.chat.unreadCounts);
+  const [barWidth, setBarWidth] = useState(0);
+  const indicatorX = useRef(new Animated.Value(0)).current;
+  const focusedRouteName = state.routes[state.index]?.name;
+  const focusedIndex = VISIBLE_TABS.findIndex(
+    name => name === focusedRouteName,
+  );
+  const selectedIndex = focusedIndex >= 0 ? focusedIndex : 0;
+  const itemWidth = (barWidth - 13) / VISIBLE_TABS.length;
+  const totalUnreadChat = Object.values(unreadChatMap).reduce(
+    (sum, count) => sum + (count > 0 ? count : 0),
+    0,
+  );
+  const activeBackground = theme.isDark
+    ? theme.primaryBackgroundSelectedColour
+    : convertHexToSpecificShade(10, theme.primaryColour);
+
+  useEffect(() => {
+    if (itemWidth <= 0) {
+      return;
+    }
+
+    const animation = Animated.spring(indicatorX, {
+      toValue: selectedIndex * itemWidth,
+      useNativeDriver: true,
+      tension: 150,
+      friction: 18,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [indicatorX, itemWidth, selectedIndex]);
+
+  return (
+    <View
+      pointerEvents="box-none"
+      style={[
+        styles.tabBarContainer,
+        {
+          paddingBottom: bottomInset,
+        },
+      ]}>
+      <View
+        onLayout={event => setBarWidth(event.nativeEvent.layout.width)}
+        style={[
+          styles.tabBar,
+          {
+            backgroundColor:
+              theme.theme === ThemeModeOption.custom
+                ? theme.navBarBackgroundColor
+                : theme.primaryBackgroundDefaultColor,
+            borderColor: theme.borderSubtle01Color,
+          },
+        ]}>
+        {itemWidth > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.activeIndicator,
+              {
+                width: itemWidth - 4,
+                backgroundColor: activeBackground,
+                transform: [{ translateX: indicatorX }],
+              },
+            ]}
+          />
+        ) : null}
+        {state.routes
+          .filter(route => VISIBLE_TABS.some(name => name === route.name))
+          .map(route => {
+            const idx = state.routes.indexOf(route);
+            const focused = VISIBLE_TABS[selectedIndex] === route.name;
+            const cfg = TAB_CONFIG.find(item => item.name === route.name);
+            if (!cfg) {
+              return null;
+            }
             const tint = focused
               ? theme.primaryColour
               : theme.theme === ThemeModeOption.custom
               ? theme.navBarTextColor
               : theme.placeholderTextColor;
-            const badgeCount =
-              route.name === 'Chat'
-                ? totalUnreadChat
-                : route.name === 'Inbox'
-                ? unreadInbox
-                : 0;
+            const badgeCount = route.name === 'Chat' ? totalUnreadChat : 0;
 
             return (
-              <TouchableOpacity
+              <FloatingTabItem
                 key={route.key}
-                activeOpacity={0.75}
-                style={styles.tabItem}
+                label={cfg.label}
+                Icon={cfg.Icon}
+                focused={focused}
+                tint={tint}
+                badgeColor={theme.primaryColour}
+                badgeCount={badgeCount}
                 onPress={() => {
                   dispatch(setSelectedTabIndex(idx));
-                  if (idx === 0 && slug) {
+                  if (route.name === 'Home' && slug) {
                     dispatch(fetchDashboard({ slug }));
-                  } else if (idx === 1 && slug) {
-                    dispatch(fetchProjects({ slug }));
-                  } else if (idx === 2 && slug && userId) {
+                  } else if (route.name === 'Issues' && slug && userId) {
                     dispatch(fetchMyIssues({ slug, userId }));
-                  } else if (idx === 3 && slug) {
+                  } else if (route.name === 'Chat' && slug) {
                     dispatch(initializeChatWorkspace({ slug }));
                   }
                   navigation.navigate(route.name);
-                }}>
-                <View
-                  style={[
-                    styles.activeBar,
-                    {
-                      backgroundColor: focused
-                        ? theme.primaryColour
-                        : 'transparent',
-                    },
-                  ]}
-                />
-                <View style={styles.iconWrap}>
-                  <Icon width={20} height={20} color={tint} />
-                  {badgeCount > 0 ? (
-                    <View
-                      style={[
-                        styles.badge,
-                        { backgroundColor: theme.primaryColour },
-                      ]}>
-                      <CustomText
-                        fontSize={9}
-                        weight="Bold"
-                        overrideColor
-                        color="#FFFFFF">
-                        {badgeCount > 99 ? '99+' : String(badgeCount)}
-                      </CustomText>
-                    </View>
-                  ) : null}
-                </View>
-                <CustomText
-                  variant="XSmall"
-                  fontSize={11}
-                  weight={focused ? 'Bold' : 'Medium'}
-                  overrideColor
-                  color={tint}
-                  numberOfLines={1}>
-                  {cfg.label}
-                </CustomText>
-              </TouchableOpacity>
+                }}
+              />
             );
           })}
-        </View>
+      </View>
+    </View>
+  );
+};
+
+export const HomeTabs: React.FC = () => {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+
+  return (
+    <Tab.Navigator
+      screenOptions={{ headerShown: false, animation: 'fade' }}
+      tabBar={props => (
+        <FloatingTabBar
+          {...props}
+          theme={theme}
+          bottomInset={Math.max(insets.bottom, 12)}
+        />
       )}>
       <Tab.Screen name="Home" component={DashboardScreen} />
       <Tab.Screen name="Projects" component={ProjectsScreen} />
@@ -151,27 +258,54 @@ export const HomeTabs: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  tabBarContainer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 10,
+    backgroundColor: 'transparent',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+  },
   tabBar: {
+    position: 'relative',
     flexDirection: 'row',
-    borderTopWidth: 1,
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    backgroundColor: 'transparent',
+    height: 60,
+    borderRadius: 32,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 6,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 8,
   },
   tabItem: {
+    position: 'relative',
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'flex-start',
-    height: '100%',
+    justifyContent: 'center',
+    height: 48,
+    gap: 4,
   },
-  activeBar: {
-    height: 4,
-    width: 44,
-    borderBottomLeftRadius: 2,
-    borderBottomRightRadius: 2,
-    marginBottom: 8,
+  activeIndicator: {
+    position: 'absolute',
+    top: 6,
+    bottom: 6,
+    left: 8,
+    borderRadius: 24,
+  },
+  tabContent: {
+    zIndex: 1,
+  },
+  tabLabel: {
+    includeFontPadding: false,
   },
   iconWrap: {
     position: 'relative',
-    marginBottom: 4,
   },
   badge: {
     position: 'absolute',

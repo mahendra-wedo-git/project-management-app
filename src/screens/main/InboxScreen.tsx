@@ -341,7 +341,7 @@ const styles = StyleSheet.create({
   },
   tabBar: { flexDirection: 'row', borderBottomWidth: 1 },
   tabItem: { flex: 1, alignItems: 'center', paddingVertical: 12 },
-  listContent: { flexGrow: 1 },
+  listContent: { flexGrow: 1, paddingBottom: 112 },
   emptyWrap: { flex: 1, justifyContent: 'center', padding: 24 },
   notifCard: {
     flexDirection: 'row',

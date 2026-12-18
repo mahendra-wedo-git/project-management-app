@@ -818,7 +818,7 @@ const styles = StyleSheet.create({
   },
   searchWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   searchInput: { flex: 1, fontSize: 15, paddingVertical: 4 },
-  scrollContent: { flexGrow: 1, paddingBottom: 24 },
+  scrollContent: { flexGrow: 1, paddingBottom: 112 },
   emptyWrap: { flex: 1, justifyContent: 'center', padding: 24 },
   section: { marginTop: 12 },
   sectionHeader: { paddingHorizontal: 16, paddingBottom: 4 },

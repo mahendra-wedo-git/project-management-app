@@ -312,11 +312,13 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingTop: 8,
+    paddingBottom: 112,
   },
   emptyListContent: {
     flexGrow: 1,
     justifyContent: 'center',
+    paddingBottom: 112,
   },
   row: {
     flexDirection: 'row',

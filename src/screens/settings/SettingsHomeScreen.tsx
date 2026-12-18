@@ -387,7 +387,7 @@ const styles = StyleSheet.create({
     maxWidth: 230,
   },
   content: {
-    paddingBottom: 24,
+    paddingBottom: 112,
   },
   profileCard: {
     flexDirection: 'row',
