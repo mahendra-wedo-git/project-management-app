@@ -1,6 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   Image,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,12 +18,13 @@ import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronDown, Plus, Search } from 'lucide-react-native';
-import Svg, { Circle, G, Line, Polyline, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Line, Path, Text as SvgText } from 'react-native-svg';
 import { ImageAssets } from '../../assets';
 import { MemberAvatar } from '../../components/Avatar';
 import { AppBottomSheet } from '../../components/AppBottomSheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
+import { ShimmerBox } from '../../components/ShimmerLoader';
 import { GlobalSearchSheet } from '../../sheets/GlobalSearchSheet';
 import { WorkspaceSwitcherSheet } from '../../sheets/WorkspaceSwitcherSheet';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
@@ -49,12 +54,15 @@ const STAT_ROWS = [
   ],
 ] as const;
 
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+
 const STATE_GROUP_COLORS: Record<string, string> = {
   backlog: '#D4D4D8',
   unstarted: '#3F76FF',
   started: '#F59E0B',
   completed: '#09A953',
-  done: '#16A34A',
+  done: '#96CE98',
   testing: '#1E64A2',
   cancelled: '#EF4444',
 };
@@ -149,7 +157,9 @@ interface StateSegment {
 const IssuesByStateDonut: React.FC<{
   segments: StateSegment[];
   emptyTrackColor: string;
-}> = ({ segments, emptyTrackColor }) => {
+  cardBackgroundColor: string;
+  animateIn: boolean;
+}> = ({ segments, emptyTrackColor, cardBackgroundColor, animateIn }) => {
   const size = 124;
   const cx = size / 2;
   const cy = size / 2;
@@ -159,6 +169,34 @@ const IssuesByStateDonut: React.FC<{
 
   const nonZero = segments.filter(s => s.count > 0);
   const total = nonZero.reduce((sum, s) => sum + s.count, 0);
+  const segmentsKey = nonZero.map(s => `${s.label}:${s.count}`).join('|');
+
+  const sweepProgress = useRef(new Animated.Value(0)).current;
+  const entranceProgress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!animateIn || total === 0) {
+      return;
+    }
+    sweepProgress.setValue(0);
+    entranceProgress.setValue(0);
+    const anim = Animated.parallel([
+      Animated.timing(sweepProgress, {
+        toValue: 1,
+        duration: 850,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }),
+      Animated.timing(entranceProgress, {
+        toValue: 1,
+        duration: 500,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [animateIn, total, segmentsKey, sweepProgress, entranceProgress]);
 
   if (total === 0) {
     return (
@@ -175,41 +213,70 @@ const IssuesByStateDonut: React.FC<{
     );
   }
 
-  const gap = nonZero.length > 1 ? 2 : 0;
+  const gap = nonZero.length > 1 ? 1.5 : 0;
   let cumulative = 0;
 
-  return (
-    <Svg width={size} height={size}>
-      {nonZero.map((seg, idx) => {
-        const rawLen = (seg.count / total) * circumference;
-        const dashLen = Math.max(0, rawLen - gap);
-        const offset = -cumulative;
-        cumulative += rawLen;
+  const coverDashOffset = sweepProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -circumference],
+  });
+  const chartScale = entranceProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.9, 1],
+  });
 
-        return (
-          <Circle
-            key={`${seg.label}-${idx}`}
-            cx={cx}
-            cy={cy}
-            r={radius}
-            fill="none"
-            stroke={seg.color}
-            strokeWidth={strokeWidth}
-            strokeDasharray={[dashLen, circumference]}
-            strokeDashoffset={offset}
-            rotation={-90}
-            origin={`${cx}, ${cy}`}
-          />
-        );
-      })}
-    </Svg>
+  return (
+    <Animated.View
+      style={{
+        opacity: entranceProgress,
+        transform: [{ scale: chartScale }],
+      }}>
+      <Svg width={size} height={size}>
+        {nonZero.map((seg, idx) => {
+          const rawLen = (seg.count / total) * circumference;
+          const dashLen = Math.max(1.5, rawLen - gap);
+          const offset = -cumulative;
+          cumulative += rawLen;
+
+          return (
+            <Circle
+              key={`${seg.label}-${idx}`}
+              cx={cx}
+              cy={cy}
+              r={radius}
+              fill="none"
+              stroke={seg.color}
+              strokeWidth={strokeWidth}
+              strokeDasharray={[dashLen, circumference]}
+              strokeDashoffset={offset}
+              rotation={-90}
+              origin={`${cx}, ${cy}`}
+            />
+          );
+        })}
+        <AnimatedCircle
+          cx={cx}
+          cy={cy}
+          r={radius}
+          fill="none"
+          stroke={cardBackgroundColor}
+          strokeWidth={strokeWidth + 2}
+          strokeDasharray={[circumference, circumference]}
+          strokeDashoffset={coverDashOffset}
+          rotation={-90}
+          origin={`${cx}, ${cy}`}
+        />
+      </Svg>
+    </Animated.View>
   );
 };
 
 const IssuesClosedLineChart: React.FC<{
   counts: number[];
   chartWidth: number;
-}> = ({ counts, chartWidth }) => {
+  animateIn: boolean;
+  animationKey: string;
+}> = ({ counts, chartWidth, animateIn, animationKey }) => {
   const theme = useTheme();
   const height = 178;
   const leftPad = 30;
@@ -236,55 +303,124 @@ const IssuesClosedLineChart: React.FC<{
     return { x, y, count };
   });
 
-  const polylinePoints = points.map(p => `${p.x},${p.y}`).join(' ');
+  const linePath = points
+    .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.y}`)
+    .join(' ');
+
+  let totalLength = 0;
+  for (let i = 1; i < points.length; i++) {
+    const dx = points[i].x - points[i - 1].x;
+    const dy = points[i].y - points[i - 1].y;
+    totalLength += Math.hypot(dx, dy);
+  }
+  const safePathLength = Math.max(1, totalLength);
+
+  const drawProgress = useRef(new Animated.Value(0)).current;
+  const fadeProgress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!animateIn) {
+      return;
+    }
+    drawProgress.setValue(0);
+    fadeProgress.setValue(0);
+    const anim = Animated.parallel([
+      Animated.timing(drawProgress, {
+        toValue: 1,
+        duration: 900,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }),
+      Animated.timing(fadeProgress, {
+        toValue: 1,
+        duration: 450,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [animateIn, animationKey, drawProgress, fadeProgress]);
+
+  const strokeDashoffset = drawProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [safePathLength, 0],
+  });
+  const translateY = fadeProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [12, 0],
+  });
 
   return (
-    <Svg width={chartWidth} height={height}>
-      {yTicks.map(tick => {
-        const y = baselineY - (tick / yMax) * plotH;
-        return (
-          <G key={`y-${tick}`}>
-            <Line
-              x1={leftPad}
-              y1={y}
-              x2={chartWidth - rightPad}
-              y2={y}
-              stroke={theme.borderSubtle00Color}
-              strokeWidth={1}
-            />
-            <SvgText
-              x={leftPad - 8}
-              y={y + 4}
-              fontSize={11}
-              fill={theme.tertiaryTextColor}
-              textAnchor="end">
-              {String(tick)}
-            </SvgText>
-          </G>
-        );
-      })}
+    <Animated.View
+      style={{
+        opacity: fadeProgress,
+        transform: [{ translateY }],
+      }}>
+      <Svg width={chartWidth} height={height}>
+        {yTicks.map(tick => {
+          const y = baselineY - (tick / yMax) * plotH;
+          return (
+            <G key={`y-${tick}`}>
+              <Line
+                x1={leftPad}
+                y1={y}
+                x2={chartWidth - rightPad}
+                y2={y}
+                stroke={theme.borderSubtle00Color}
+                strokeWidth={1}
+              />
+              <SvgText
+                x={leftPad - 8}
+                y={y + 4}
+                fontSize={11}
+                fill={theme.tertiaryTextColor}
+                textAnchor="end">
+                {String(tick)}
+              </SvgText>
+            </G>
+          );
+        })}
 
-      <Polyline
-        points={polylinePoints}
-        fill="none"
-        stroke={CLOSED_LINE_COLOR}
-        strokeWidth={1.6}
-      />
+        <AnimatedPath
+          d={linePath}
+          fill="none"
+          stroke={CLOSED_LINE_COLOR}
+          strokeWidth={1.8}
+          strokeDasharray={[safePathLength, safePathLength]}
+          strokeDashoffset={strokeDashoffset}
+        />
 
-      {points.map((pt, idx) => (
-        <G key={`pt-${idx}`}>
-          <Circle cx={pt.x} cy={pt.y} r={3.5} fill={CLOSED_LINE_COLOR} />
-          <SvgText
-            x={pt.x}
-            y={baselineY + 18}
-            fontSize={11}
-            fill={theme.tertiaryTextColor}
-            textAnchor="middle">
-            {WEEK_LABELS[idx] ?? `Week ${idx + 1}`}
-          </SvgText>
-        </G>
-      ))}
-    </Svg>
+        {points.map((pt, idx) => {
+          const start = Math.min(0.75, idx * 0.16);
+          const end = Math.min(1, start + 0.25);
+          const dotRadius = drawProgress.interpolate({
+            inputRange: [0, start, end, 1],
+            outputRange: [0, 0, 3.8, 3.8],
+            extrapolate: 'clamp',
+          });
+
+          return (
+            <G key={`pt-${idx}`}>
+              <AnimatedCircle
+                cx={pt.x}
+                cy={pt.y}
+                r={dotRadius}
+                fill={CLOSED_LINE_COLOR}
+              />
+              <SvgText
+                x={pt.x}
+                y={baselineY + 18}
+                fontSize={11}
+                fill={theme.tertiaryTextColor}
+                textAnchor="middle">
+                {WEEK_LABELS[idx] ?? `Week ${idx + 1}`}
+              </SvgText>
+            </G>
+          );
+        })}
+      </Svg>
+    </Animated.View>
   );
 };
 
@@ -298,8 +434,12 @@ export const DashboardScreen: React.FC = () => {
   const selectedWorkspace = useAppSelector(s => s.workspace.selectedWorkspace);
   const role = useAppSelector(s => s.workspace.role);
   const dashboardData = useAppSelector(s => s.workspace.dashboardData);
+  const dashboardState = useAppSelector(s => s.workspace.dashboardState);
   const issuesClosedByMonth = useAppSelector(
     s => s.workspace.issuesClosedByMonth,
+  );
+  const issuesClosedMonthState = useAppSelector(
+    s => s.workspace.issuesClosedMonthState,
   );
   const selectedMonth = useAppSelector(s => s.workspace.selectedMonth);
   const projects = useAppSelector(s => s.projects.projects);
@@ -312,6 +452,40 @@ export const DashboardScreen: React.FC = () => {
   const [monthSheetOpen, setMonthSheetOpen] = useState(false);
   const [chartContainerWidth, setChartContainerWidth] = useState(
     Math.max(240, windowWidth - 60),
+  );
+  const [stateChartVisible, setStateChartVisible] = useState(false);
+  const [closedChartVisible, setClosedChartVisible] = useState(false);
+
+  const scrollYRef = useRef(0);
+  const scrollViewHeightRef = useRef(0);
+  const stateSectionYRef = useRef<number | null>(null);
+  const closedSectionYRef = useRef<number | null>(null);
+
+  const updateChartVisibility = useCallback(() => {
+    if (scrollViewHeightRef.current <= 0) {
+      return;
+    }
+    const visibleBottom = scrollYRef.current + scrollViewHeightRef.current;
+    if (
+      stateSectionYRef.current !== null &&
+      visibleBottom >= stateSectionYRef.current + 48
+    ) {
+      setStateChartVisible(true);
+    }
+    if (
+      closedSectionYRef.current !== null &&
+      visibleBottom >= closedSectionYRef.current + 48
+    ) {
+      setClosedChartVisible(true);
+    }
+  }, []);
+
+  const handleScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      scrollYRef.current = e.nativeEvent.contentOffset.y;
+      updateChartVisibility();
+    },
+    [updateChartVisibility],
   );
 
   const userId = profile.id;
@@ -418,6 +592,10 @@ export const DashboardScreen: React.FC = () => {
   const overdueHeaderBg = theme.isDark
     ? 'rgba(239, 68, 68, 0.14)'
     : '#FDF2F2';
+  const isDashboardLoading =
+    dashboardState === StateEnum.loading && !refreshing;
+  const isClosedLoading =
+    issuesClosedMonthState === StateEnum.loading && !refreshing;
 
   return (
     <SafeAreaView
@@ -477,6 +655,12 @@ export const DashboardScreen: React.FC = () => {
 
       <ScrollView
         contentContainerStyle={styles.scroll}
+        scrollEventThrottle={16}
+        onLayout={e => {
+          scrollViewHeightRef.current = e.nativeEvent.layout.height;
+          updateChartVisibility();
+        }}
+        onScroll={handleScroll}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -547,19 +731,33 @@ export const DashboardScreen: React.FC = () => {
                       borderColor: theme.borderSubtle01Color,
                     },
                   ]}>
-                  <CustomText
-                    variant="XSmall"
-                    color={theme.tertiaryTextColor}
-                    numberOfLines={1}>
-                    {card.label}
-                  </CustomText>
-                  <CustomText
-                    variant="H4"
-                    weight="Bold"
-                    color={theme.primaryTextColor}
-                    style={styles.statValue}>
-                    {String(dashboardData[card.key] ?? 0)}
-                  </CustomText>
+                  {isDashboardLoading ? (
+                    <>
+                      <ShimmerBox height={12} width="76%" borderRadius={4} />
+                      <ShimmerBox
+                        height={24}
+                        width={44}
+                        borderRadius={6}
+                        style={styles.statSkeletonValue}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <CustomText
+                        variant="XSmall"
+                        color={theme.tertiaryTextColor}
+                        numberOfLines={1}>
+                        {card.label}
+                      </CustomText>
+                      <CustomText
+                        variant="H4"
+                        weight="Bold"
+                        color={theme.primaryTextColor}
+                        style={styles.statValue}>
+                        {String(dashboardData[card.key] ?? 0)}
+                      </CustomText>
+                    </>
+                  )}
                 </View>
               ))}
             </View>
@@ -605,7 +803,21 @@ export const DashboardScreen: React.FC = () => {
               </CustomText>
             </View>
 
-            {overdueIssues.length === 0 ? (
+            {isDashboardLoading ? (
+              Array.from({ length: 4 }).map((_, idx) => (
+                <View key={`overdue-skeleton-${idx}`} style={styles.overdueRow}>
+                  <View style={styles.overdueColDays}>
+                    <ShimmerBox height={14} width={38} borderRadius={4} />
+                  </View>
+                  <View style={styles.overdueColIssue}>
+                    <ShimmerBox height={14} width="84%" borderRadius={4} />
+                  </View>
+                  <View style={[styles.overdueColDate, styles.overdueSkeletonDate]}>
+                    <ShimmerBox height={14} width={48} borderRadius={4} />
+                  </View>
+                </View>
+              ))
+            ) : overdueIssues.length === 0 ? (
               <View style={styles.emptyCardContent}>
                 <CustomText variant="Small" color={theme.placeholderTextColor}>
                   No overdue tickets
@@ -657,7 +869,12 @@ export const DashboardScreen: React.FC = () => {
         </View>
 
         {/* Tickets by states */}
-        <View style={styles.section}>
+        <View
+          style={styles.section}
+          onLayout={e => {
+            stateSectionYRef.current = e.nativeEvent.layout.y;
+            updateChartVisibility();
+          }}>
           <CustomText variant="Medium" weight="Semibold" style={styles.mb10}>
             Tickets by states
           </CustomText>
@@ -670,7 +887,30 @@ export const DashboardScreen: React.FC = () => {
                 borderColor: theme.borderSubtle01Color,
               },
             ]}>
-            {stateSegments.length === 0 ? (
+            {isDashboardLoading ? (
+              <View style={styles.stateContentRow}>
+                <View style={styles.donutSkeletonWrap}>
+                  <ShimmerBox height={124} width={124} borderRadius={62} />
+                  <View
+                    style={[
+                      styles.donutSkeletonHole,
+                      { backgroundColor: theme.primaryBackgroundDefaultColor },
+                    ]}
+                  />
+                </View>
+                <View style={styles.stateLegendList}>
+                  {Array.from({ length: 4 }).map((_, idx) => (
+                    <View key={`state-skeleton-${idx}`} style={styles.stateLegendRow}>
+                      <View style={styles.stateLegendLeft}>
+                        <ShimmerBox height={12} width={12} borderRadius={3} />
+                        <ShimmerBox height={14} width="62%" borderRadius={4} />
+                      </View>
+                      <ShimmerBox height={14} width={24} borderRadius={4} />
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : stateSegments.length === 0 ? (
               <View style={styles.emptyCardContent}>
                 <CustomText variant="Small" color={theme.placeholderTextColor}>
                   No state distribution data
@@ -681,6 +921,8 @@ export const DashboardScreen: React.FC = () => {
                 <IssuesByStateDonut
                   segments={stateSegments}
                   emptyTrackColor={theme.tertiaryBackgroundDefaultColor}
+                  cardBackgroundColor={theme.primaryBackgroundDefaultColor}
+                  animateIn={stateChartVisible}
                 />
                 <View style={styles.stateLegendList}>
                   {stateSegments.map((seg, idx) => (
@@ -713,7 +955,12 @@ export const DashboardScreen: React.FC = () => {
         </View>
 
         {/* Tickets closed by you */}
-        <View style={styles.section}>
+        <View
+          style={styles.section}
+          onLayout={e => {
+            closedSectionYRef.current = e.nativeEvent.layout.y;
+            updateChartVisibility();
+          }}>
           <View style={styles.closedHeader}>
             <CustomText variant="Medium" weight="Semibold">
               Tickets closed by you
@@ -745,16 +992,35 @@ export const DashboardScreen: React.FC = () => {
                 borderColor: theme.borderSubtle01Color,
               },
             ]}>
-            <View style={styles.closedLegendRow}>
-              <View style={styles.closedLegendSwatch} />
-              <CustomText variant="Small" color={theme.primaryTextColor}>
-                Completed tickets
-              </CustomText>
-            </View>
-            <IssuesClosedLineChart
-              counts={weeklyClosedCounts}
-              chartWidth={chartContainerWidth}
-            />
+            {isClosedLoading ? (
+              <>
+                <View style={styles.closedLegendRow}>
+                  <ShimmerBox height={14} width={14} borderRadius={3} />
+                  <ShimmerBox height={14} width={112} borderRadius={4} />
+                </View>
+                <ShimmerBox
+                  height={166}
+                  width="100%"
+                  borderRadius={8}
+                  style={styles.closedSkeletonChart}
+                />
+              </>
+            ) : (
+              <>
+                <View style={styles.closedLegendRow}>
+                  <View style={styles.closedLegendSwatch} />
+                  <CustomText variant="Small" color={theme.primaryTextColor}>
+                    Completed tickets
+                  </CustomText>
+                </View>
+                <IssuesClosedLineChart
+                  counts={weeklyClosedCounts}
+                  chartWidth={chartContainerWidth}
+                  animateIn={closedChartVisible}
+                  animationKey={`${selectedMonth}-${weeklyClosedCounts.join(',')}`}
+                />
+              </>
+            )}
           </View>
         </View>
       </ScrollView>
@@ -907,6 +1173,9 @@ const styles = StyleSheet.create({
   statValue: {
     marginTop: 6,
   },
+  statSkeletonValue: {
+    marginTop: 10,
+  },
   section: {
     marginTop: 22,
   },
@@ -937,6 +1206,9 @@ const styles = StyleSheet.create({
   overdueColDate: {
     width: 72,
   },
+  overdueSkeletonDate: {
+    alignItems: 'flex-end',
+  },
   emptyCardContent: {
     paddingHorizontal: 14,
     paddingVertical: 20,
@@ -949,6 +1221,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 20,
+  },
+  donutSkeletonWrap: {
+    width: 124,
+    height: 124,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  donutSkeletonHole: {
+    position: 'absolute',
+    width: 72,
+    height: 72,
+    borderRadius: 36,
   },
   stateLegendList: {
     flex: 1,
@@ -988,6 +1272,9 @@ const styles = StyleSheet.create({
   },
   closedCard: {
     padding: 14,
+  },
+  closedSkeletonChart: {
+    marginTop: 6,
   },
   closedLegendRow: {
     flexDirection: 'row',
