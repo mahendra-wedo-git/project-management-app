@@ -21,6 +21,7 @@ import {
 } from '../../store/slices/profileSlice';
 import { showToast } from '../../store/slices/uiSlice';
 import { StateEnum, ToastType } from '../../types/enums';
+import { formatReactionEmoji } from '../../utils/htmlUtils';
 import { formatShortDate } from '../../utils/timeManager';
 import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomText } from '../../components/CustomText';
@@ -54,16 +55,8 @@ function decodeEmoji(rawEmoji: any): string {
   if (!rawEmoji) {
     return '🚀';
   }
-  const code = Number(rawEmoji);
-  if (!Number.isNaN(code) && code > 127) {
-    try {
-      return String.fromCodePoint(code);
-    } catch {
-      return '🚀';
-    }
-  }
-  const str = String(rawEmoji).trim();
-  return str || '🚀';
+  const decoded = formatReactionEmoji(String(rawEmoji));
+  return decoded || '🚀';
 }
 
 export const MemberProfilePanel: React.FC<{ userId: string }> = ({ userId }) => {
@@ -503,7 +496,9 @@ const styles = StyleSheet.create({
     bottom: 0,
     width: 60,
     height: 60,
-    borderRadius: 4,
+    borderRadius: 30,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',

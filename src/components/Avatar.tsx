@@ -6,6 +6,7 @@ import { authHeaders } from '../api/httpClient';
 import { useTheme } from '../store/hooks';
 import { getPaletteColor } from '../theme/colors';
 import type { MemberUser, ProjectModel } from '../types/models';
+import { formatReactionEmoji } from '../utils/htmlUtils';
 import { CustomText } from './CustomText';
 
 export const MemberAvatar: React.FC<{
@@ -22,7 +23,7 @@ export const MemberAvatar: React.FC<{
   name,
   size = 28,
   index = 0,
-  rounded = false,
+  rounded = true,
   fallbackBackgroundColor,
   fallbackIcon,
   style,
@@ -128,7 +129,7 @@ export const MemberAvatarStack: React.FC<{
   size?: number;
   maxVisible?: number;
   rounded?: boolean;
-}> = ({ members, size = 24, maxVisible = 3, rounded = false }) => {
+}> = ({ members, size = 24, maxVisible = 3, rounded = true }) => {
   const theme = useTheme();
   const visible = members.slice(0, maxVisible);
   const extra = Math.max(0, members.length - maxVisible);
@@ -194,20 +195,11 @@ export const ProjectLogo: React.FC<{
   size?: number;
 }> = ({ project, size = 34 }) => {
   const theme = useTheme();
-  const emojiRaw = project?.emoji;
-  let emojiChar = '';
-  if (emojiRaw) {
-    const code = Number(emojiRaw);
-    if (!Number.isNaN(code) && code > 127) {
-      try {
-        emojiChar = String.fromCodePoint(code);
-      } catch {
-        emojiChar = emojiRaw;
-      }
-    } else {
-      emojiChar = emojiRaw;
-    }
-  }
+  const emojiRaw =
+    project?.logo_props?.in_use === 'emoji'
+      ? project?.logo_props?.emoji?.value || project?.emoji
+      : project?.emoji || project?.logo_props?.emoji?.value;
+  const emojiChar = emojiRaw ? formatReactionEmoji(String(emojiRaw)) : '';
 
   return (
     <View

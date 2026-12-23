@@ -166,6 +166,34 @@ export const addIssuesToModule = createAsyncThunk<
   },
 );
 
+export const changeIssueModules = createAsyncThunk<
+  void,
+  {
+    slug: string;
+    projectId: string;
+    issueId: string;
+    modules: string[];
+    removedModules: string[];
+  }
+>(
+  'modules/changeIssueModules',
+  async (
+    { slug, projectId, issueId, modules, removedModules },
+    { rejectWithValue },
+  ) => {
+    try {
+      await apiRequest({
+        url: APIs.issueModules(slug, projectId, issueId),
+        method: HttpMethod.post,
+        hasAuth: true,
+        data: { modules, removed_modules: removedModules },
+      });
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
 export const addModuleLink = createAsyncThunk<
   void,
   { slug: string; projectId: string; moduleId: string; title: string; url: string }

@@ -165,6 +165,17 @@ export interface EstimateItem {
   [key: string]: any;
 }
 
+export interface TicketTypeItem {
+  id: string;
+  name: string;
+  description?: string;
+  is_default?: boolean;
+  is_active?: boolean;
+  is_required?: boolean;
+  logo_props?: Record<string, any> | null;
+  [key: string]: any;
+}
+
 export interface IssueItem {
   id: string;
   name: string;
@@ -195,7 +206,14 @@ export interface IssueItem {
   start_date?: string | null;
   target_date?: string | null;
   estimate_point?: string | number | null;
+  ticket_type_id?: string | null;
+  type_id?: string | null;
+  cycle_id?: string | null;
+  module_ids?: string[];
   parent?: string | null;
+  parent_id?: string | null;
+  parent_detail?: Partial<IssueItem> | null;
+  issue_attachments?: any[];
   sub_issues_count?: number;
   link_count?: number;
   attachment_count?: number;

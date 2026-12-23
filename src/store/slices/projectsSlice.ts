@@ -7,6 +7,7 @@ import type {
   LabelItem,
   ProjectModel,
   StateItem,
+  TicketTypeItem,
   WorkspaceMember,
 } from '../../types/models';
 import {
@@ -30,6 +31,7 @@ interface ProjectsState {
   workspaceProjectStates: StateItem[];
   workspaceProjectLabels: LabelItem[];
   estimates: EstimateItem[];
+  ticketTypes: TicketTypeItem[];
   projectGithubSync: any;
   projectSlackSync: any;
   role: Role;
@@ -39,6 +41,7 @@ interface ProjectsState {
   estimatesStatus: StateEnum;
   statesStatus: StateEnum;
   labelsStatus: StateEnum;
+  ticketTypesStatus: StateEnum;
   error: string | null;
 }
 
@@ -60,6 +63,7 @@ const initialState: ProjectsState = {
   workspaceProjectStates: [],
   workspaceProjectLabels: [],
   estimates: [],
+  ticketTypes: [],
   projectGithubSync: null,
   projectSlackSync: null,
   role: Role.none,
@@ -69,6 +73,7 @@ const initialState: ProjectsState = {
   estimatesStatus: StateEnum.idle,
   statesStatus: StateEnum.idle,
   labelsStatus: StateEnum.idle,
+  ticketTypesStatus: StateEnum.idle,
   error: null,
 };
 
@@ -588,6 +593,23 @@ export const fetchWorkspaceProjectLabels = createAsyncThunk<LabelItem[], string>
   },
 );
 
+export const fetchTicketTypes = createAsyncThunk<
+  TicketTypeItem[],
+  { slug: string; projectId: string }
+>('projects/fetchTicketTypes', async ({ slug, projectId }, { rejectWithValue }) => {
+  try {
+    const res = await apiRequest({
+      url: APIs.ticketTypes(slug, projectId),
+      method: HttpMethod.get,
+      hasAuth: true,
+      hasBody: false,
+    });
+    return extractList<TicketTypeItem>(res.data);
+  } catch (err) {
+    return rejectWithValue(extractErrorMessage(err));
+  }
+});
+
 export const checkProjectIdentifier = createAsyncThunk<
   boolean,
   { slug: string; identifier: string }
@@ -721,6 +743,16 @@ const projectsSlice = createSlice({
       })
       .addCase(fetchWorkspaceProjectLabels.fulfilled, (state, action) => {
         state.workspaceProjectLabels = action.payload;
+      })
+      .addCase(fetchTicketTypes.pending, state => {
+        state.ticketTypesStatus = StateEnum.loading;
+      })
+      .addCase(fetchTicketTypes.fulfilled, (state, action) => {
+        state.ticketTypes = action.payload;
+        state.ticketTypesStatus = StateEnum.success;
+      })
+      .addCase(fetchTicketTypes.rejected, state => {
+        state.ticketTypesStatus = StateEnum.error;
       });
   },
 });

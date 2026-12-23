@@ -335,14 +335,14 @@ const styles = StyleSheet.create({
   miniAvatar: {
     width: 30,
     height: 30,
-    borderRadius: 6,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: '#D4D4D4',
   },
   miniAvatarSm: {
     width: 24,
     height: 24,
-    borderRadius: 5,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#D4D4D4',
   },

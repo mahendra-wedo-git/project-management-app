@@ -220,6 +220,25 @@ export const addIssuesToCycle = createAsyncThunk<
   },
 );
 
+export const removeIssueFromCycle = createAsyncThunk<
+  void,
+  { slug: string; projectId: string; cycleId: string; issueId: string }
+>(
+  'cycles/removeIssueFromCycle',
+  async ({ slug, projectId, cycleId, issueId }, { rejectWithValue }) => {
+    try {
+      await apiRequest({
+        url: APIs.removeCycleIssue(slug, projectId, cycleId, issueId),
+        method: HttpMethod.delete,
+        hasAuth: true,
+        hasBody: false,
+      });
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
 const cyclesSlice = createSlice({
   name: 'cycles',
   initialState,

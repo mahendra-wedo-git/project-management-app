@@ -1568,13 +1568,13 @@ const styles = StyleSheet.create({
   activityAvatarImg: {
     width: 20,
     height: 20,
-    borderRadius: 5,
+    borderRadius: 10,
     marginTop: 3,
   },
   activityAvatarBox: {
     width: 20,
     height: 20,
-    borderRadius: 3,
+    borderRadius: 10,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1643,7 +1643,7 @@ const styles = StyleSheet.create({
   assigneeSquare: {
     width: 28,
     height: 28,
-    borderRadius: 5,
+    borderRadius: 14,
     borderWidth: 1,
     backgroundColor: 'rgba(55, 65, 81, 1)',
     alignItems: 'center',

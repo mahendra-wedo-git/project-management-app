@@ -399,7 +399,7 @@ const styles = StyleSheet.create({
   profileAvatarBox: {
     width: 90,
     height: 90,
-    borderRadius: 10,
+    borderRadius: 45,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',

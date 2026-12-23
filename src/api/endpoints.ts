@@ -240,6 +240,9 @@ export const APIs = {
   listEstimates(slug: string, projectId: string) {
     return `${getBaseApi()}/api/workspaces/${slug}/projects/${projectId}/estimates/`;
   },
+  ticketTypes(slug: string, projectId: string) {
+    return `${getBaseApi()}/api/workspaces/${slug}/projects/${projectId}/ticket-types/`;
+  },
 
   // Issues
   projectIssues(slug: string, projectId: string) {
@@ -277,6 +280,9 @@ export const APIs = {
   cycleIssues(slug: string, projectId: string, cycleId: string) {
     return `${getBaseApi()}/api/workspaces/${slug}/projects/${projectId}/cycles/${cycleId}/cycle-issues/`;
   },
+  removeCycleIssue(slug: string, projectId: string, cycleId: string, issueId: string) {
+    return `${getBaseApi()}/api/workspaces/${slug}/projects/${projectId}/cycles/${cycleId}/cycle-issues/${issueId}/`;
+  },
   transferIssues(slug: string, projectId: string, cycleId: string) {
     return `${getBaseApi()}/api/workspaces/${slug}/projects/${projectId}/cycles/${cycleId}/transfer-issues/`;
   },
@@ -289,7 +295,10 @@ export const APIs = {
     return `${getBaseApi()}/api/workspaces/${slug}/projects/${projectId}/user-favorite-modules/`;
   },
   moduleIssues(slug: string, projectId: string, moduleId: string) {
-    return `${getBaseApi()}/api/workspaces/${slug}/projects/${projectId}/modules/${moduleId}/module-issues/`;
+    return `${getBaseApi()}/api/workspaces/${slug}/projects/${projectId}/modules/${moduleId}/issues/`;
+  },
+  issueModules(slug: string, projectId: string, issueId: string) {
+    return `${getBaseApi()}/api/workspaces/${slug}/projects/${projectId}/issues/${issueId}/modules/`;
   },
   moduleLinks(slug: string, projectId: string, moduleId: string) {
     return `${getBaseApi()}/api/workspaces/${slug}/projects/${projectId}/modules/${moduleId}/module-links/`;

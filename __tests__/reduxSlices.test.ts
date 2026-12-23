@@ -3,7 +3,11 @@ import chatReducer, {
   sendMessageOptimistic,
   setActiveGroupId,
 } from '../src/store/slices/chatSlice';
-import issuesReducer, { setViewConfig } from '../src/store/slices/issuesSlice';
+import issuesReducer, {
+  fetchIssueDetail,
+  setViewConfig,
+  updateIssue,
+} from '../src/store/slices/issuesSlice';
 import { GroupBY, ProjectView } from '../src/types/enums';
 
 describe('Redux slices', () => {
@@ -56,5 +60,72 @@ describe('Redux slices', () => {
     );
     expect(next.viewConfig.projectView).toBe(ProjectView.list);
     expect(next.viewConfig.groupBY).toBe(GroupBY.priority);
+  });
+
+  it('preserves unrelated issue detail fields when updateIssue patches one field', () => {
+    const fullIssue: any = {
+      id: 'issue-1',
+      name: 'Original Title',
+      sequence_id: 12,
+      description_html: '<p>Keep description</p>',
+      priority: 'low',
+      state: 'state-1',
+      assignees: ['u1'],
+      labels: ['l1'],
+      start_date: '2026-12-01',
+      target_date: '2026-12-10',
+      cycle_id: 'cyc-1',
+      module_ids: ['mod-1'],
+      estimate_point: 'ep-1',
+      ticket_type_id: 'tt-1',
+      parent_id: 'parent-1',
+      project: 'proj-1',
+    };
+
+    const hydrated = issuesReducer(
+      undefined,
+      fetchIssueDetail.fulfilled(fullIssue, 'req-1', {
+        slug: 'ws',
+        projectId: 'proj-1',
+        issueId: 'issue-1',
+      }),
+    );
+
+    // Simulated partial payload returning empty arrays for omitted relations
+    const partialResponse: any = {
+      id: 'issue-1',
+      name: 'Original Title',
+      sequence_id: 12,
+      priority: 'urgent',
+      state: 'state-1',
+      assignees: [],
+      labels: [],
+      module_ids: [],
+      cycle_id: null,
+      parent_id: null,
+      project: 'proj-1',
+    };
+
+    const updated = issuesReducer(
+      hydrated,
+      updateIssue.fulfilled(partialResponse, 'req-2', {
+        slug: 'ws',
+        projectId: 'proj-1',
+        issueId: 'issue-1',
+        data: { priority: 'urgent' },
+      }),
+    );
+
+    expect(updated.issueDetail?.priority).toBe('urgent');
+    expect(updated.issueDetail?.description_html).toBe('<p>Keep description</p>');
+    expect(updated.issueDetail?.assignees).toEqual(['u1']);
+    expect(updated.issueDetail?.labels).toEqual(['l1']);
+    expect(updated.issueDetail?.cycle_id).toBe('cyc-1');
+    expect(updated.issueDetail?.module_ids).toEqual(['mod-1']);
+    expect(updated.issueDetail?.estimate_point).toBe('ep-1');
+    expect(updated.issueDetail?.ticket_type_id).toBe('tt-1');
+    expect(updated.issueDetail?.parent_id).toBe('parent-1');
+    expect(updated.issueDetail?.start_date).toBe('2026-12-01');
+    expect(updated.issueDetail?.target_date).toBe('2026-12-10');
   });
 });

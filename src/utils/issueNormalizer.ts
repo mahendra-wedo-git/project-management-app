@@ -294,6 +294,51 @@ export function normalizeIssue(
     };
   }
 
+  // Normalize ticket type ID
+  const ticketTypeId =
+    issue.ticket_type_id ??
+    issue.type_id ??
+    (issue.ticket_type && typeof issue.ticket_type === 'object'
+      ? issue.ticket_type.id
+      : issue.ticket_type) ??
+    null;
+  issue.ticket_type_id = ticketTypeId;
+
+  // Normalize cycle ID
+  const cycleId =
+    issue.cycle_id ??
+    (issue.cycle && typeof issue.cycle === 'object'
+      ? issue.cycle.id
+      : issue.cycle) ??
+    null;
+  issue.cycle_id = cycleId;
+
+  // Normalize module IDs
+  const rawModuleIds = issue.module_ids ?? issue.modules;
+  if (Array.isArray(rawModuleIds)) {
+    issue.module_ids = rawModuleIds.map((m: any) =>
+      m && typeof m === 'object' ? String(m.id ?? '') : String(m),
+    );
+  } else {
+    issue.module_ids = [];
+  }
+
+  // Normalize parent & parent_detail (supports ?expand=parent)
+  if (issue.parent && typeof issue.parent === 'object') {
+    issue.parent_detail = issue.parent;
+    issue.parent = issue.parent.id ?? null;
+    issue.parent_id = issue.parent;
+  } else {
+    const pId = issue.parent_id ?? issue.parent ?? null;
+    issue.parent = pId;
+    issue.parent_id = pId;
+  }
+
+  // Normalize attachments (supports ?expand=issue_attachments)
+  if (!issue.issue_attachment && Array.isArray(issue.issue_attachments)) {
+    issue.issue_attachment = issue.issue_attachments;
+  }
+
   return issue as IssueItem;
 }
 

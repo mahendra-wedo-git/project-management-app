@@ -1,7 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -12,16 +15,22 @@ import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Calendar } from 'react-native-calendars';
 import {
   Check,
+  Contrast,
   ExternalLink,
   GitBranch,
+  LayoutGrid,
   Link2,
   Paperclip,
   Plus,
+  Search,
   Send,
   Trash2,
+  Triangle,
+  X,
 } from 'lucide-react-native';
 import { pick } from '@react-native-documents/picker';
 import { APIs } from '../../api/endpoints';
@@ -31,13 +40,24 @@ import { MemberAvatar } from '../../components/Avatar';
 import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
+import { EmptyState } from '../../components/EmptyState';
 import { FormInput } from '../../components/FormInput';
-import { ShimmerCardList } from '../../components/ShimmerLoader';
+import { IssueDetailSkeleton } from '../../components/ShimmerLoader';
+import { StateGroupIcon } from '../../components/StateAndPriorityIcons';
+import { TicketTypeIcon } from '../../components/TicketTypeIcon';
 import {
-  PriorityBadge,
-  StateGroupIcon,
-} from '../../components/StateAndPriorityIcons';
+  TICKET_PRIORITIES,
+  TicketContextRow,
+  TicketParentTag,
+  TicketPropertyChips,
+  renderTicketPriorityIcon,
+} from '../../components/issues/TicketFormShared';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
+import {
+  addIssuesToCycle,
+  fetchCyclesByView,
+  removeIssueFromCycle,
+} from '../../store/slices/cyclesSlice';
 import {
   addIssueComment,
   addIssueLink,
@@ -46,22 +66,45 @@ import {
   fetchIssueActivityAndComments,
   fetchIssueDetail,
   fetchIssues,
+  fetchMyIssues,
   fetchSubIssues,
+  searchProjectIssues,
   updateIssue,
 } from '../../store/slices/issuesSlice';
-import { fetchProjectMembers } from '../../store/slices/projectsSlice';
+import { changeIssueModules, fetchModules } from '../../store/slices/modulesSlice';
+import {
+  fetchEstimates,
+  fetchLabels,
+  fetchProjectMembers,
+  fetchStates,
+  fetchTicketTypes,
+} from '../../store/slices/projectsSlice';
 import { showToast } from '../../store/slices/uiSlice';
 import { HttpMethod, StateEnum, ToastType } from '../../types/enums';
+import type { CycleItem, EstimatePoint, IssueItem } from '../../types/models';
 import { stripHtml, wrapHtml } from '../../utils/htmlUtils';
 import { getMemberDisplayLabel } from '../../utils/issueNormalizer';
-import { formatTimeAgo } from '../../utils/timeManager';
+import { formatShortDate, formatTimeAgo } from '../../utils/timeManager';
 import { addLinkSchema } from '../../validation/schemas';
 import type { RootStackParamList } from '../../navigation/types';
 
 type Route = RouteProp<RootStackParamList, 'IssueDetail'>;
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'];
+type SheetType =
+  | 'ticketType'
+  | 'state'
+  | 'priority'
+  | 'assignees'
+  | 'labels'
+  | 'startDate'
+  | 'dueDate'
+  | 'sprint'
+  | 'modules'
+  | 'estimate'
+  | 'parent'
+  | 'addLink'
+  | null;
 
 export const IssueDetailScreen: React.FC = () => {
   const navigation = useNavigation<Nav>();
@@ -70,53 +113,134 @@ export const IssueDetailScreen: React.FC = () => {
 
   const dispatch = useAppDispatch();
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const slug = useAppSelector(s => s.workspace.selectedWorkspace.slug);
-  const userId = useAppSelector(s => s.profile.userProfile.id);
+  const currentUser = useAppSelector(s => s.profile.userProfile);
+  const userId = currentUser.id;
   const issue = useAppSelector(s => s.issues.issueDetail);
   const status = useAppSelector(s => s.issues.issueDetailStatus);
   const activity = useAppSelector(s => s.issues.issueActivity);
   const comments = useAppSelector(s => s.issues.issueComments);
   const subIssues = useAppSelector(s => s.issues.subIssues);
+  const searchIssuesResults = useAppSelector(s => s.issues.searchIssuesResults);
+  const projects = useAppSelector(s => s.projects.projects);
+  const currentProject = useAppSelector(s => s.projects.currentProject);
   const statesMap = useAppSelector(s => s.projects.statesMap);
   const projectMembers = useAppSelector(s => s.projects.projectMembers);
   const labels = useAppSelector(s => s.projects.labels);
+  const estimates = useAppSelector(s => s.projects.estimates);
+  const ticketTypes = useAppSelector(s => s.projects.ticketTypes);
+  const ticketTypesStatus = useAppSelector(s => s.projects.ticketTypesStatus);
+  const favoriteCycles = useAppSelector(s => s.cycles.favoriteCycles);
+  const allCycles = useAppSelector(s => s.cycles.allCycles);
+  const modules = useAppSelector(s => s.modules.modules);
 
   const [editTitle, setEditTitle] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [commentText, setCommentText] = useState('');
-  const [sheet, setSheet] = useState<
-    'state' | 'priority' | 'assignees' | 'labels' | 'addLink' | null
-  >(null);
+  const [sheet, setSheet] = useState<SheetType>(null);
+  const [memberQuery, setMemberQuery] = useState('');
+  const [labelQuery, setLabelQuery] = useState('');
+  const [parentQuery, setParentQuery] = useState('');
+  const [parentSearching, setParentSearching] = useState(false);
 
   const linkForm = useForm<{ url: string; title: string }>({
     resolver: yupResolver(addLinkSchema as any),
     defaultValues: { url: '', title: '' },
   });
 
+  const activeProject = useMemo(
+    () =>
+      projects.find(p => p.id === projectId) ??
+      (currentProject?.id === projectId ? currentProject : null),
+    [projects, projectId, currentProject],
+  );
+
+  // Hydrate issue details + project metadata on mount or issue change
   useEffect(() => {
-    if (slug && projectId && issueId) {
-      dispatch(fetchIssueDetail({ slug, projectId, issueId }));
-      dispatch(fetchIssueActivityAndComments({ slug, projectId, issueId }));
-      dispatch(fetchSubIssues({ slug, projectId, issueId }));
-      if (projectMembers.length === 0) {
-        dispatch(
-          fetchProjectMembers({ slug, projectId, currentUserId: userId }),
-        );
-      }
-    }
-  }, [slug, projectId, issueId, projectMembers.length, userId, dispatch]);
+    if (!slug || !projectId || !issueId) return;
+    dispatch(fetchIssueDetail({ slug, projectId, issueId }));
+    dispatch(fetchIssueActivityAndComments({ slug, projectId, issueId }));
+    dispatch(fetchSubIssues({ slug, projectId, issueId }));
+    dispatch(fetchStates({ slug, projectId }));
+    dispatch(fetchProjectMembers({ slug, projectId, currentUserId: userId }));
+    dispatch(fetchLabels({ slug, projectId }));
+    dispatch(fetchTicketTypes({ slug, projectId }));
+    dispatch(fetchEstimates({ slug, projectId }));
+    dispatch(fetchModules({ slug, projectId }));
+    dispatch(fetchCyclesByView({ slug, projectId, query: 'all' }));
+  }, [slug, projectId, issueId, userId, dispatch]);
+
+  const loadedIssueId = issue?.id;
+  const loadedIssueName = issue?.name;
+  const loadedIssueDescHtml = issue?.description_html;
 
   useEffect(() => {
-    if (issue) {
-      setEditTitle(issue.name ?? '');
-      setEditDesc(stripHtml(issue.description_html));
+    if (loadedIssueId === issueId) {
+      setEditTitle(loadedIssueName ?? '');
+      setEditDesc(stripHtml(loadedIssueDescHtml));
     }
-  }, [issue]);
+  }, [loadedIssueId, loadedIssueName, loadedIssueDescHtml, issueId]);
+
+  // Search parent candidates when parent sheet opens or search query changes
+  useEffect(() => {
+    if (sheet !== 'parent' || !slug || !projectId) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      setParentSearching(true);
+      try {
+        await dispatch(
+          searchProjectIssues({
+            slug,
+            projectId,
+            query: parentQuery.trim(),
+          }),
+        );
+      } finally {
+        if (active) {
+          setParentSearching(false);
+        }
+      }
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [sheet, parentQuery, slug, projectId, dispatch]);
+
+  const closeSheet = useCallback(() => {
+    setSheet(null);
+    setMemberQuery('');
+    setLabelQuery('');
+  }, []);
+
+  const refreshIssueAndLists = useCallback(async () => {
+    if (!slug) return;
+    await dispatch(fetchIssueDetail({ slug, projectId, issueId }));
+    dispatch(fetchIssues({ slug, projectId }));
+    dispatch(fetchIssueActivityAndComments({ slug, projectId, issueId }));
+    if (userId) {
+      dispatch(fetchMyIssues({ slug, userId }));
+    }
+  }, [slug, projectId, issueId, userId, dispatch]);
 
   const patchIssue = async (data: Record<string, any>) => {
     if (!slug) return;
-    await dispatch(updateIssue({ slug, projectId, issueId, data }));
-    dispatch(fetchIssues({ slug, projectId }));
+    try {
+      await dispatch(updateIssue({ slug, projectId, issueId, data })).unwrap();
+      dispatch(fetchIssues({ slug, projectId }));
+      dispatch(fetchIssueActivityAndComments({ slug, projectId, issueId }));
+      if (userId) {
+        dispatch(fetchMyIssues({ slug, userId }));
+      }
+    } catch (err: any) {
+      dispatch(
+        showToast({
+          message: typeof err === 'string' ? err : 'Failed to update ticket',
+          type: ToastType.failure,
+        }),
+      );
+    }
   };
 
   const handleUploadAttachment = async () => {
@@ -144,34 +268,210 @@ export const IssueDetailScreen: React.FC = () => {
   };
 
   const handleDelete = () => {
-    Alert.alert('Delete Issue', 'Are you sure you want to delete this issue?', [
+    Alert.alert('Delete Ticket', 'Are you sure you want to delete this ticket?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
           if (!slug) return;
-          await dispatch(deleteIssue({ slug, projectId, issueId }));
-          navigation.goBack();
+          try {
+            await dispatch(deleteIssue({ slug, projectId, issueId })).unwrap();
+            dispatch(fetchIssues({ slug, projectId }));
+            if (userId) {
+              dispatch(fetchMyIssues({ slug, userId }));
+            }
+            navigation.goBack();
+          } catch (err: any) {
+            dispatch(
+              showToast({
+                message:
+                  typeof err === 'string' ? err : 'Failed to delete ticket',
+                type: ToastType.failure,
+              }),
+            );
+          }
         },
       },
     ]);
   };
 
-  const appBarTitle =
-    issue?.project_detail?.identifier && issue?.sequence_id
-      ? `${issue.project_detail.identifier}-${issue.sequence_id}`
-      : initialTitle ?? 'Issue';
+  const activeTicketTypes = useMemo(() => {
+    const active = ticketTypes.filter(t => t.is_active !== false);
+    return active.length > 0 ? active : ticketTypes;
+  }, [ticketTypes]);
 
-  const statesList = Object.values(statesMap);
+  const currentTicketType = useMemo(() => {
+    const typeId = issue?.ticket_type_id ?? issue?.type_id;
+    if (!typeId) {
+      return (
+        activeTicketTypes.find(t => t.is_default) ??
+        activeTicketTypes.find(t => t.name?.toLowerCase() === 'task') ??
+        null
+      );
+    }
+    return activeTicketTypes.find(t => t.id === typeId) ?? null;
+  }, [issue?.ticket_type_id, issue?.type_id, activeTicketTypes]);
+
+  const statesList = useMemo(
+    () =>
+      Object.values(statesMap).sort(
+        (a, b) => (a.sequence ?? 0) - (b.sequence ?? 0),
+      ),
+    [statesMap],
+  );
+
+  const cyclesList = useMemo<CycleItem[]>(() => {
+    const map = new Map<string, CycleItem>();
+    [...favoriteCycles, ...allCycles].forEach(c => {
+      if (c?.id && !map.has(c.id)) {
+        map.set(c.id, c);
+      }
+    });
+    return Array.from(map.values());
+  }, [favoriteCycles, allCycles]);
+
+  const currentCycle = useMemo(() => {
+    if (!issue?.cycle_id) return null;
+    return cyclesList.find(c => c.id === issue.cycle_id) ?? null;
+  }, [cyclesList, issue?.cycle_id]);
+
+  const currentModuleIds = useMemo(
+    () => issue?.module_ids ?? [],
+    [issue?.module_ids],
+  );
+
+  const currentModules = useMemo(
+    () => modules.filter(m => currentModuleIds.includes(m.id)),
+    [modules, currentModuleIds],
+  );
+
+  const estimatePoints = useMemo<EstimatePoint[]>(() => {
+    if (!activeProject?.estimate || estimates.length === 0) return [];
+    const activeEstimate =
+      estimates.find(e => e.id === activeProject.estimate) ?? estimates[0];
+    return [...(activeEstimate?.points ?? [])].sort((a, b) => a.key - b.key);
+  }, [activeProject?.estimate, estimates]);
+
+  const currentEstimatePoint = useMemo(() => {
+    if (issue?.estimate_point == null) return null;
+    const target = String(issue.estimate_point);
+    return (
+      estimatePoints.find(p => (p.id ?? String(p.key)) === target) ?? null
+    );
+  }, [estimatePoints, issue?.estimate_point]);
+
+  const isCurrentUserMember = useCallback(
+    (memberObj?: { id?: string; email?: string } | null) => {
+      if (!memberObj) return false;
+      if (currentUser?.id && memberObj.id === currentUser.id) return true;
+      if (
+        currentUser?.email &&
+        memberObj.email &&
+        memberObj.email.toLowerCase() === currentUser.email.toLowerCase()
+      ) {
+        return true;
+      }
+      return false;
+    },
+    [currentUser?.id, currentUser?.email],
+  );
+
+  const filteredMembers = useMemo(() => {
+    const q = memberQuery.trim().toLowerCase();
+    const list = !q
+      ? [...projectMembers]
+      : projectMembers.filter(m => {
+          const name = (m.member?.display_name || '').toLowerCase();
+          const email = (m.member?.email || '').toLowerCase();
+          const isMe = isCurrentUserMember(m.member);
+          return (
+            name.includes(q) ||
+            email.includes(q) ||
+            (isMe && 'you'.includes(q))
+          );
+        });
+    return list.sort((a, b) => {
+      const aMe = isCurrentUserMember(a.member) ? 1 : 0;
+      const bMe = isCurrentUserMember(b.member) ? 1 : 0;
+      return bMe - aMe;
+    });
+  }, [projectMembers, memberQuery, isCurrentUserMember]);
+
+  const filteredLabels = useMemo(() => {
+    const q = labelQuery.trim().toLowerCase();
+    if (!q) return labels;
+    return labels.filter(l => l.name.toLowerCase().includes(q));
+  }, [labels, labelQuery]);
+
+  const parentCandidates = useMemo(
+    () => searchIssuesResults.filter(item => item.id !== issueId),
+    [searchIssuesResults, issueId],
+  );
+
+  const resolvedState =
+    (issue?.state ? statesMap[issue.state] : undefined) ?? issue?.state_detail;
+
+  const resolvedAssignees = useMemo(() => {
+    if ((issue?.assignee_details ?? []).length > 0) {
+      return issue!.assignee_details!;
+    }
+    const ids = issue?.assignees ?? issue?.assignee_ids ?? [];
+    if (ids.length === 0) return [];
+    return projectMembers
+      .map(m => m.member)
+      .filter(m => Boolean(m?.id && ids.includes(m.id)));
+  }, [issue, projectMembers]);
+
+  const resolvedLabels = useMemo(() => {
+    if ((issue?.label_details ?? []).length > 0) {
+      return issue!.label_details!;
+    }
+    const ids = issue?.labels ?? issue?.label_ids ?? [];
+    if (ids.length === 0) return [];
+    return labels.filter(l => ids.includes(l.id));
+  }, [issue, labels]);
+
+  const parentIdentifier = useMemo(() => {
+    const pd = issue?.parent_detail;
+    if (!issue?.parent_id && !pd?.id) {
+      return null;
+    }
+    if (!pd || (!pd.id && !pd.sequence_id)) {
+      return 'Parent ticket';
+    }
+    const projIdent =
+      pd.project_detail?.identifier || activeProject?.identifier || 'TICKET';
+    return pd.sequence_id ? `${projIdent}-${pd.sequence_id}` : 'Parent ticket';
+  }, [issue?.parent_detail, issue?.parent_id, activeProject?.identifier]);
+
+  const appBarTitle =
+    (issue?.project_detail?.identifier || activeProject?.identifier) &&
+    issue?.sequence_id
+      ? `${issue?.project_detail?.identifier || activeProject?.identifier}-${issue.sequence_id}`
+      : initialTitle ?? 'Ticket';
+
   const issueLinks: any[] = issue?.issue_link ?? issue?.links ?? [];
-  const attachments: any[] = issue?.issue_attachment ?? [];
+  const attachments: any[] =
+    issue?.issue_attachments ?? issue?.issue_attachment ?? [];
+
+  const startDateOnly = issue?.start_date ? issue.start_date.slice(0, 10) : '';
+  const targetDateOnly = issue?.target_date ? issue.target_date.slice(0, 10) : '';
+
+  const showCycleRow = activeProject?.cycle_view !== false;
+  const showModuleRow = activeProject?.module_view !== false;
+  const showEstimateRow =
+    Boolean(activeProject?.estimate) && estimatePoints.length > 0;
 
   return (
-    <SafeAreaView
+    <View
       style={[
         styles.root,
-        { backgroundColor: theme.primaryBackgroundDefaultColor },
+        {
+          paddingTop: insets.top,
+          paddingBottom: insets.bottom,
+          backgroundColor: theme.primaryBackgroundDefaultColor,
+        },
       ]}>
       <CustomAppBar
         title={appBarTitle}
@@ -183,323 +483,416 @@ export const IssueDetailScreen: React.FC = () => {
         }
       />
 
-      {status === StateEnum.loading && !issue ? (
-        <ShimmerCardList count={5} />
+      {status === StateEnum.loading && (!issue || issue.id !== issueId) ? (
+        <IssueDetailSkeleton />
+      ) : status === StateEnum.error && !issue ? (
+        <EmptyState
+          title="Ticket unavailable"
+          description="This ticket may have been deleted."
+        />
       ) : (
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled">
-          <TextInput
-            value={editTitle}
-            onChangeText={setEditTitle}
-            onEndEditing={() => {
-              if (editTitle.trim() && editTitle.trim() !== issue?.name) {
-                patchIssue({ name: editTitle.trim() });
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView
+            style={styles.flex}
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}>
+            {/* Synced Project > Ticket Type breadcrumb row */}
+            <TicketContextRow
+              project={activeProject ?? issue?.project_detail}
+              projectFallbackName={
+                issue?.project_detail?.name || issue?.project_detail?.identifier
               }
-            }}
-            multiline
-            style={[styles.titleInput, { color: theme.primaryTextColor }]}
-            placeholder="Issue title"
-            placeholderTextColor={theme.placeholderTextColor}
-          />
+              ticketType={currentTicketType}
+              ticketTypeLoading={ticketTypesStatus === StateEnum.loading}
+              ticketTypeSelectable={activeTicketTypes.length > 0}
+              onTicketTypePress={() => setSheet('ticketType')}
+            />
 
-          <TextInput
-            value={editDesc}
-            onChangeText={setEditDesc}
-            onEndEditing={() => {
-              patchIssue({ description_html: wrapHtml(editDesc) });
-            }}
-            multiline
-            style={[
-              styles.descInput,
-              {
-                color: theme.secondaryTextColor,
-                borderColor: theme.borderSubtle01Color,
-              },
-            ]}
-            placeholder="Add description..."
-            placeholderTextColor={theme.placeholderTextColor}
-          />
-
-          {/* Properties */}
-          <CustomText variant="Small" weight="Semibold" style={styles.sectionTitle}>
-            Properties
-          </CustomText>
-          <View style={styles.propsBox}>
-            <TouchableOpacity
-              onPress={() => setSheet('state')}
-              style={[styles.propRow, { borderBottomColor: theme.borderSubtle01Color }]}>
-              <CustomText variant="Small" color={theme.placeholderTextColor}>
-                State
-              </CustomText>
-              <View style={styles.rowStart}>
-                <StateGroupIcon
-                  group={issue?.state_detail?.group}
-                  color={issue?.state_detail?.color}
-                  size={15}
-                />
-                <CustomText variant="Small" weight="Medium" style={styles.ml6}>
-                  {issue?.state_detail?.name ?? 'Backlog'}
-                </CustomText>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => setSheet('priority')}
-              style={[styles.propRow, { borderBottomColor: theme.borderSubtle01Color }]}>
-              <CustomText variant="Small" color={theme.placeholderTextColor}>
-                Priority
-              </CustomText>
-              <View style={styles.rowStart}>
-                <PriorityBadge priority={issue?.priority} size={22} />
-                <CustomText variant="Small" weight="Medium" style={styles.ml6}>
-                  {issue?.priority ?? 'none'}
-                </CustomText>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => {
-                if (projectMembers.length === 0 && slug && projectId) {
-                  dispatch(
-                    fetchProjectMembers({
-                      slug,
-                      projectId,
-                      currentUserId: userId,
-                    }),
-                  );
+            {/* Synced Parent Tag pill */}
+            {issue?.parent_id ? (
+              <TicketParentTag
+                label={parentIdentifier || 'Parent ticket'}
+                name={issue.parent_detail?.name}
+                onPress={
+                  issue.parent_detail?.id
+                    ? () =>
+                        navigation.push('IssueDetail', {
+                          projectId:
+                            issue.parent_detail?.project_id ??
+                            issue.parent_detail?.project ??
+                            projectId,
+                          issueId: issue.parent_detail!.id!,
+                          title: parentIdentifier ?? 'Parent',
+                        })
+                    : () => setSheet('parent')
                 }
-                setSheet('assignees');
-              }}
-              style={[styles.propRow, { borderBottomColor: theme.borderSubtle01Color }]}>
-              <CustomText variant="Small" color={theme.placeholderTextColor}>
-                Assignees
-              </CustomText>
-              <CustomText variant="Small" weight="Medium">
-                {(issue?.assignee_details ?? []).length > 0
-                  ? issue!.assignee_details!
-                      .map(a => getMemberDisplayLabel(a))
-                      .join(', ')
-                  : 'Empty'}
-              </CustomText>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => setSheet('labels')}
-              style={[styles.propRow, { borderBottomColor: theme.borderSubtle01Color }]}>
-              <CustomText variant="Small" color={theme.placeholderTextColor}>
-                Labels
-              </CustomText>
-              <CustomText variant="Small" weight="Medium">
-                {(issue?.label_details ?? []).length > 0
-                  ? issue!.label_details!.map(l => l.name).join(', ')
-                  : 'Empty'}
-              </CustomText>
-            </TouchableOpacity>
-          </View>
-
-          {/* Sub-Issues */}
-          <View style={styles.subHeader}>
-            <View style={styles.rowStart}>
-              <GitBranch size={16} color={theme.primaryTextColor} />
-              <CustomText variant="Small" weight="Semibold" style={styles.ml6}>
-                {`Sub-issues (${subIssues.length})`}
-              </CustomText>
-            </View>
-            <TouchableOpacity
-              onPress={() =>
-                navigation.navigate('CreateIssue', {
-                  projectId,
-                  parentId: issueId,
-                })
-              }>
-              <Plus size={18} color={theme.primaryColour} />
-            </TouchableOpacity>
-          </View>
-          {subIssues.map(sub => (
-            <TouchableOpacity
-              key={sub.id}
-              onPress={() =>
-                navigation.push('IssueDetail', {
-                  projectId,
-                  issueId: sub.id,
-                  title: `${sub.project_detail?.identifier ?? ''}-${sub.sequence_id}`,
-                })
-              }
-              style={[
-                styles.subRow,
-                { borderColor: theme.borderSubtle01Color },
-              ]}>
-              <StateGroupIcon
-                group={sub.state_detail?.group}
-                color={sub.state_detail?.color}
-                size={15}
+                onRemove={() => patchIssue({ parent_id: null })}
               />
-              <CustomText variant="Small" style={styles.ml8} numberOfLines={1}>
-                {sub.name}
-              </CustomText>
-            </TouchableOpacity>
-          ))}
+            ) : null}
 
-          {/* Links */}
-          <View style={styles.subHeader}>
-            <View style={styles.rowStart}>
-              <Link2 size={16} color={theme.primaryTextColor} />
-              <CustomText variant="Small" weight="Semibold" style={styles.ml6}>
-                {`Links (${issueLinks.length})`}
-              </CustomText>
-            </View>
-            <TouchableOpacity onPress={() => setSheet('addLink')}>
-              <Plus size={18} color={theme.primaryColour} />
-            </TouchableOpacity>
-          </View>
-          {issueLinks.map((lnk: any) => (
+            {/* Synced Title Box */}
             <View
-              key={lnk.id}
               style={[
-                styles.subRow,
-                styles.rowBetween,
-                { borderColor: theme.borderSubtle01Color },
+                styles.titleBox,
+                {
+                  borderColor: theme.borderSubtle01Color,
+                  backgroundColor: theme.primaryBackgroundDefaultColor,
+                },
               ]}>
-              <TouchableOpacity
-                onPress={() => lnk.url && Linking.openURL(lnk.url)}
-                style={styles.rowStart}>
-                <ExternalLink size={15} color={theme.primaryColour} />
-                <CustomText variant="Small" style={styles.ml8}>
-                  {lnk.title || lnk.url}
+              <TextInput
+                value={editTitle}
+                onChangeText={setEditTitle}
+                onEndEditing={() => {
+                  if (editTitle.trim() && editTitle.trim() !== issue?.name) {
+                    patchIssue({ name: editTitle.trim() });
+                  }
+                }}
+                multiline
+                style={[styles.titleInput, { color: theme.primaryTextColor }]}
+                placeholder="Title"
+                placeholderTextColor={theme.placeholderTextColor}
+              />
+            </View>
+
+            {/* Synced Description Box */}
+            <View
+              style={[
+                styles.descBox,
+                {
+                  borderColor: theme.borderSubtle01Color,
+                  backgroundColor: theme.primaryBackgroundDefaultColor,
+                },
+              ]}>
+              <TextInput
+                value={editDesc}
+                onChangeText={setEditDesc}
+                onEndEditing={() => {
+                  const trimmed = editDesc.trim();
+                  const prevDesc = stripHtml(issue?.description_html).trim();
+                  if (trimmed !== prevDesc) {
+                    patchIssue({ description_html: wrapHtml(editDesc) });
+                  }
+                }}
+                multiline
+                textAlignVertical="top"
+                style={[styles.descInput, { color: theme.primaryTextColor }]}
+                placeholder="Add description..."
+                placeholderTextColor={theme.placeholderTextColor}
+              />
+            </View>
+
+            {/* Synced Property Chips Row */}
+            <View style={styles.chipsSection}>
+              <TicketPropertyChips
+                selectedState={resolvedState}
+                priority={issue?.priority || 'none'}
+                selectedAssignees={resolvedAssignees}
+                selectedLabels={resolvedLabels}
+                startDate={issue?.start_date}
+                targetDate={issue?.target_date}
+                showCycle={showCycleRow}
+                selectedCycle={currentCycle}
+                hasCycleId={Boolean(issue?.cycle_id)}
+                showModules={showModuleRow}
+                selectedModules={currentModules}
+                showEstimate={showEstimateRow}
+                selectedEstimate={currentEstimatePoint}
+                parentLabel={parentIdentifier}
+                onPressState={() => setSheet('state')}
+                onPressPriority={() => setSheet('priority')}
+                onPressAssignees={() => setSheet('assignees')}
+                onPressLabels={() => setSheet('labels')}
+                onPressStartDate={() => setSheet('startDate')}
+                onPressDueDate={() => setSheet('dueDate')}
+                onPressSprint={() => setSheet('sprint')}
+                onPressModules={() => setSheet('modules')}
+                onPressEstimate={() => setSheet('estimate')}
+                onPressParent={() => setSheet('parent')}
+              />
+            </View>
+
+            {/* Sub-Issues */}
+            <View
+              style={[
+                styles.divider,
+                { borderTopColor: theme.borderSubtle01Color },
+              ]}
+            />
+            <View style={styles.subHeader}>
+              <View style={styles.rowStart}>
+                <GitBranch size={16} color={theme.primaryTextColor} />
+                <CustomText variant="Small" weight="Semibold" style={styles.ml6}>
+                  {`Sub-issues (${subIssues.length})`}
                 </CustomText>
-              </TouchableOpacity>
+              </View>
               <TouchableOpacity
                 onPress={() =>
-                  slug &&
-                  dispatch(
-                    deleteIssueLink({
+                  navigation.navigate('CreateIssue', {
+                    projectId,
+                    parentId: issueId,
+                  })
+                }>
+                <Plus size={18} color={theme.primaryColour} />
+              </TouchableOpacity>
+            </View>
+            {subIssues.map(sub => (
+              <TouchableOpacity
+                key={sub.id}
+                onPress={() =>
+                  navigation.push('IssueDetail', {
+                    projectId,
+                    issueId: sub.id,
+                    title: `${sub.project_detail?.identifier ?? activeProject?.identifier ?? ''}-${sub.sequence_id}`,
+                  })
+                }
+                style={[
+                  styles.subRow,
+                  { borderColor: theme.borderSubtle01Color },
+                ]}>
+                <StateGroupIcon
+                  group={sub.state_detail?.group}
+                  color={sub.state_detail?.color}
+                  size={15}
+                />
+                <CustomText
+                  variant="Small"
+                  style={[styles.ml8, styles.flex]}
+                  numberOfLines={1}>
+                  {sub.name}
+                </CustomText>
+              </TouchableOpacity>
+            ))}
+
+            {/* Links */}
+            <View style={styles.subHeader}>
+              <View style={styles.rowStart}>
+                <Link2 size={16} color={theme.primaryTextColor} />
+                <CustomText variant="Small" weight="Semibold" style={styles.ml6}>
+                  {`Links (${issueLinks.length})`}
+                </CustomText>
+              </View>
+              <TouchableOpacity onPress={() => setSheet('addLink')}>
+                <Plus size={18} color={theme.primaryColour} />
+              </TouchableOpacity>
+            </View>
+            {issueLinks.map((lnk: any) => (
+              <View
+                key={lnk.id}
+                style={[
+                  styles.subRow,
+                  styles.rowBetween,
+                  { borderColor: theme.borderSubtle01Color },
+                ]}>
+                <TouchableOpacity
+                  onPress={() => lnk.url && Linking.openURL(lnk.url)}
+                  style={[styles.rowStart, styles.flex]}>
+                  <ExternalLink size={15} color={theme.primaryColour} />
+                  <CustomText
+                    variant="Small"
+                    style={[styles.ml8, styles.flex]}
+                    numberOfLines={1}>
+                    {lnk.title || lnk.url}
+                  </CustomText>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() =>
+                    slug &&
+                    dispatch(
+                      deleteIssueLink({
+                        slug,
+                        projectId,
+                        issueId,
+                        linkId: lnk.id,
+                      }),
+                    )
+                  }>
+                  <Trash2 size={15} color={theme.textErrorColor} />
+                </TouchableOpacity>
+              </View>
+            ))}
+
+            {/* Attachments */}
+            <View style={styles.subHeader}>
+              <View style={styles.rowStart}>
+                <Paperclip size={16} color={theme.primaryTextColor} />
+                <CustomText variant="Small" weight="Semibold" style={styles.ml6}>
+                  {`Attachments (${attachments.length})`}
+                </CustomText>
+              </View>
+              <TouchableOpacity onPress={handleUploadAttachment}>
+                <Plus size={18} color={theme.primaryColour} />
+              </TouchableOpacity>
+            </View>
+            {attachments.map((att: any) => (
+              <TouchableOpacity
+                key={att.id}
+                onPress={() => att.asset && Linking.openURL(att.asset)}
+                style={[
+                  styles.subRow,
+                  { borderColor: theme.borderSubtle01Color },
+                ]}>
+                <CustomText variant="XSmall" color={theme.primaryColour}>
+                  {att.attributes?.name ?? att.asset?.split('/').pop() ?? 'File'}
+                </CustomText>
+              </TouchableOpacity>
+            ))}
+
+            {/* Comments & Activity */}
+            <CustomText
+              variant="Small"
+              weight="Semibold"
+              style={styles.sectionTitle}>
+              Activity & Comments
+            </CustomText>
+            <View
+              style={[
+                styles.commentBox,
+                { borderColor: theme.borderSubtle01Color },
+              ]}>
+              <TextInput
+                value={commentText}
+                onChangeText={setCommentText}
+                placeholder="Add comment..."
+                placeholderTextColor={theme.placeholderTextColor}
+                style={[styles.commentInput, { color: theme.primaryTextColor }]}
+              />
+              <TouchableOpacity
+                onPress={async () => {
+                  if (!slug || !commentText.trim()) return;
+                  await dispatch(
+                    addIssueComment({
                       slug,
                       projectId,
                       issueId,
-                      linkId: lnk.id,
+                      comment_html: wrapHtml(commentText),
                     }),
-                  )
-                }>
-                <Trash2 size={15} color={theme.textErrorColor} />
+                  );
+                  setCommentText('');
+                }}>
+                <Send size={18} color={theme.primaryColour} />
               </TouchableOpacity>
             </View>
-          ))}
 
-          {/* Attachments */}
-          <View style={styles.subHeader}>
-            <View style={styles.rowStart}>
-              <Paperclip size={16} color={theme.primaryTextColor} />
-              <CustomText variant="Small" weight="Semibold" style={styles.ml6}>
-                {`Attachments (${attachments.length})`}
-              </CustomText>
-            </View>
-            <TouchableOpacity onPress={handleUploadAttachment}>
-              <Plus size={18} color={theme.primaryColour} />
-            </TouchableOpacity>
-          </View>
-          {attachments.map((att: any) => (
-            <TouchableOpacity
-              key={att.id}
-              onPress={() => att.asset && Linking.openURL(att.asset)}
-              style={[
-                styles.subRow,
-                { borderColor: theme.borderSubtle01Color },
-              ]}>
-              <CustomText variant="XSmall" color={theme.primaryColour}>
-                {att.attributes?.name ?? att.asset?.split('/').pop() ?? 'File'}
-              </CustomText>
-            </TouchableOpacity>
-          ))}
-
-          {/* Comments & Activity */}
-          <CustomText variant="Small" weight="Semibold" style={styles.sectionTitle}>
-            Activity & Comments
-          </CustomText>
-          <View
-            style={[
-              styles.commentBox,
-              { borderColor: theme.borderSubtle01Color },
-            ]}>
-            <TextInput
-              value={commentText}
-              onChangeText={setCommentText}
-              placeholder="Add comment..."
-              placeholderTextColor={theme.placeholderTextColor}
-              style={[styles.commentInput, { color: theme.primaryTextColor }]}
-            />
-            <TouchableOpacity
-              onPress={async () => {
-                if (!slug || !commentText.trim()) return;
-                await dispatch(
-                  addIssueComment({
-                    slug,
-                    projectId,
-                    issueId,
-                    comment_html: wrapHtml(commentText),
-                  }),
-                );
-                setCommentText('');
-              }}>
-              <Send size={18} color={theme.primaryColour} />
-            </TouchableOpacity>
-          </View>
-
-          {comments.map((c: any) => (
-            <View
-              key={c.id}
-              style={[
-                styles.commentItem,
-                { borderColor: theme.borderSubtle01Color },
-              ]}>
-              <View style={styles.rowStart}>
-                <MemberAvatar
-                  avatar={c.actor_detail?.avatar}
-                  name={c.actor_detail?.display_name || c.actor_detail?.first_name}
-                  size={24}
-                  rounded
-                />
-                <CustomText variant="XSmall" weight="Semibold" style={styles.ml8}>
-                  {c.actor_detail?.display_name ?? 'Member'}
-                </CustomText>
-                <CustomText
-                  variant="XSmall"
-                  color={theme.placeholderTextColor}
-                  style={styles.ml8}>
-                  {formatTimeAgo(c.created_at)}
+            {comments.map((c: any) => (
+              <View
+                key={c.id}
+                style={[
+                  styles.commentItem,
+                  { borderColor: theme.borderSubtle01Color },
+                ]}>
+                <View style={styles.rowStart}>
+                  <MemberAvatar
+                    avatar={c.actor_detail?.avatar}
+                    name={
+                      c.actor_detail?.display_name || c.actor_detail?.first_name
+                    }
+                    size={24}
+                    rounded
+                  />
+                  <CustomText
+                    variant="XSmall"
+                    weight="Semibold"
+                    style={styles.ml8}>
+                    {c.actor_detail?.display_name ?? 'Member'}
+                  </CustomText>
+                  <CustomText
+                    variant="XSmall"
+                    color={theme.placeholderTextColor}
+                    style={styles.ml8}>
+                    {formatTimeAgo(c.created_at)}
+                  </CustomText>
+                </View>
+                <CustomText variant="Small" style={styles.mt6}>
+                  {stripHtml(c.comment_html)}
                 </CustomText>
               </View>
-              <CustomText variant="Small" style={styles.mt6}>
-                {stripHtml(c.comment_html)}
-              </CustomText>
-            </View>
-          ))}
+            ))}
 
-          {activity.slice(0, 10).map((act: any) => (
-            <View key={act.id} style={styles.activityRow}>
-              <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-                {`${act.actor_detail?.display_name ?? 'Someone'} ${act.verb ?? 'updated'} ${act.field ?? ''} · ${formatTimeAgo(act.created_at)}`}
-              </CustomText>
-            </View>
-          ))}
-        </ScrollView>
+            {activity.slice(0, 10).map((act: any) => (
+              <View key={act.id} style={styles.activityRow}>
+                <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+                  {`${act.actor_detail?.display_name ?? 'Someone'} ${act.verb ?? 'updated'} ${act.field ?? ''} · ${formatTimeAgo(act.created_at)}`}
+                </CustomText>
+              </View>
+            ))}
+          </ScrollView>
+        </KeyboardAvoidingView>
       )}
 
+      {/* Ticket Type Bottom Sheet */}
+      <AppBottomSheet
+        visible={sheet === 'ticketType'}
+        onClose={closeSheet}
+        title="Ticket type"
+        snapPoints={['45%']}>
+        {activeTicketTypes.map(typeItem => {
+          const isSelected = currentTicketType?.id === typeItem.id;
+          return (
+            <TouchableOpacity
+              key={typeItem.id}
+              onPress={() => {
+                patchIssue({ ticket_type_id: typeItem.id });
+                closeSheet();
+              }}
+              style={[
+                styles.sheetRow,
+                styles.ticketTypeRow,
+                { borderBottomColor: theme.borderSubtle01Color },
+                isSelected && {
+                  backgroundColor: theme.secondaryBackgroundDefaultColor,
+                },
+              ]}>
+              <View style={styles.sheetRowLeft}>
+                <TicketTypeIcon
+                  ticketType={typeItem}
+                  size={14}
+                  boxSize={24}
+                />
+                <View style={styles.flex}>
+                  <CustomText variant="Small" weight="Medium">
+                    {typeItem.name}
+                  </CustomText>
+                  {typeItem.description ? (
+                    <CustomText
+                      variant="XSmall"
+                      color={theme.tertiaryTextColor}
+                      numberOfLines={1}>
+                      {typeItem.description}
+                    </CustomText>
+                  ) : null}
+                </View>
+              </View>
+              {isSelected ? (
+                <Check size={16} color={theme.primaryTextColor} />
+              ) : null}
+            </TouchableOpacity>
+          );
+        })}
+      </AppBottomSheet>
+
+      {/* State Bottom Sheet */}
       <AppBottomSheet
         visible={sheet === 'state'}
-        onClose={() => setSheet(null)}
-        title="State">
+        onClose={closeSheet}
+        title="Select state"
+        snapPoints={['50%']}>
         {statesList.map(st => (
           <TouchableOpacity
             key={st.id}
             onPress={() => {
-              patchIssue({ state: st.id });
-              setSheet(null);
+              patchIssue({ state: st.id, state_id: st.id });
+              closeSheet();
             }}
-            style={styles.sheetRow}>
+            style={[
+              styles.sheetRow,
+              { borderBottomColor: theme.borderSubtle01Color },
+            ]}>
             <View style={styles.rowStart}>
-              <StateGroupIcon group={st.group} color={st.color} size={16} />
-              <CustomText variant="Small" style={styles.ml8}>
+              <StateGroupIcon group={st.group} color={st.color} size={17} />
+              <CustomText variant="Small" weight="Medium" style={styles.ml8}>
                 {st.name}
               </CustomText>
             </View>
@@ -510,38 +903,69 @@ export const IssueDetailScreen: React.FC = () => {
         ))}
       </AppBottomSheet>
 
+      {/* Priority Bottom Sheet */}
       <AppBottomSheet
         visible={sheet === 'priority'}
-        onClose={() => setSheet(null)}
-        title="Priority">
-        {PRIORITIES.map(p => (
+        onClose={closeSheet}
+        title="Select priority"
+        snapPoints={['42%']}>
+        {TICKET_PRIORITIES.map(p => (
           <TouchableOpacity
-            key={p}
+            key={p.key}
             onPress={() => {
-              patchIssue({ priority: p });
-              setSheet(null);
+              patchIssue({ priority: p.key });
+              closeSheet();
             }}
-            style={styles.sheetRow}>
+            style={[
+              styles.sheetRow,
+              { borderBottomColor: theme.borderSubtle01Color },
+            ]}>
             <View style={styles.rowStart}>
-              <PriorityBadge priority={p} size={22} />
-              <CustomText variant="Small" style={styles.ml8}>
-                {p.charAt(0).toUpperCase() + p.slice(1)}
+              {renderTicketPriorityIcon(p.key, theme.tertiaryTextColor)}
+              <CustomText variant="Small" weight="Medium" style={styles.ml8}>
+                {p.label}
               </CustomText>
             </View>
-            {issue?.priority === p ? (
+            {(issue?.priority || 'none') === p.key ? (
               <Check size={18} color={theme.primaryColour} />
             ) : null}
           </TouchableOpacity>
         ))}
       </AppBottomSheet>
 
+      {/* Assignees Bottom Sheet */}
       <AppBottomSheet
         visible={sheet === 'assignees'}
-        onClose={() => setSheet(null)}
-        title="Assignees">
-        {projectMembers.map(m => {
+        onClose={closeSheet}
+        title="Assignees"
+        snapPoints={['65%']}>
+        <View
+          style={[
+            styles.sheetSearchBox,
+            {
+              borderColor: theme.borderSubtle01Color,
+              backgroundColor: theme.secondaryBackgroundDefaultColor,
+            },
+          ]}>
+          <Search size={15} color={theme.tertiaryTextColor} />
+          <TextInput
+            value={memberQuery}
+            onChangeText={setMemberQuery}
+            placeholder="Search members..."
+            placeholderTextColor={theme.placeholderTextColor}
+            style={[styles.sheetSearchInput, { color: theme.primaryTextColor }]}
+          />
+          {memberQuery ? (
+            <TouchableOpacity onPress={() => setMemberQuery('')}>
+              <X size={15} color={theme.tertiaryTextColor} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        {filteredMembers.map(m => {
           const memberId = String(m.member?.id || m.id || '');
           const label = getMemberDisplayLabel(m.member);
+          const isMe = isCurrentUserMember(m.member);
           const currentIds = issue?.assignees ?? [];
           const active = currentIds.includes(memberId);
           return (
@@ -551,21 +975,37 @@ export const IssueDetailScreen: React.FC = () => {
                 const next = active
                   ? currentIds.filter(x => x !== memberId)
                   : [...currentIds, memberId];
-                patchIssue({ assignees: next });
+                patchIssue({ assignees: next, assignee_ids: next });
               }}
-              style={styles.sheetRow}>
+              style={[
+                styles.sheetRow,
+                { borderBottomColor: theme.borderSubtle01Color },
+              ]}>
               <View style={[styles.rowStart, styles.memberRowLeft]}>
                 <MemberAvatar
                   avatar={m.member?.avatar_url || m.member?.avatar}
                   name={label}
-                  size={28}
+                  size={30}
+                  rounded
                 />
-                <CustomText
-                  variant="Small"
-                  numberOfLines={1}
-                  style={styles.memberLabel}>
-                  {label}
-                </CustomText>
+                <View style={styles.memberTextCol}>
+                  <CustomText
+                    variant="Small"
+                    weight="Medium"
+                    numberOfLines={1}
+                    color={theme.primaryTextColor}>
+                    {label}
+                    {isMe ? ' (You)' : ''}
+                  </CustomText>
+                  {m.member?.email && m.member?.display_name ? (
+                    <CustomText
+                      variant="XSmall"
+                      color={theme.tertiaryTextColor}
+                      numberOfLines={1}>
+                      {m.member.email}
+                    </CustomText>
+                  ) : null}
+                </View>
               </View>
               {active ? <Check size={18} color={theme.primaryColour} /> : null}
             </TouchableOpacity>
@@ -573,11 +1013,36 @@ export const IssueDetailScreen: React.FC = () => {
         })}
       </AppBottomSheet>
 
+      {/* Labels Bottom Sheet */}
       <AppBottomSheet
         visible={sheet === 'labels'}
-        onClose={() => setSheet(null)}
-        title="Labels">
-        {labels.map(l => {
+        onClose={closeSheet}
+        title="Labels"
+        snapPoints={['60%']}>
+        <View
+          style={[
+            styles.sheetSearchBox,
+            {
+              borderColor: theme.borderSubtle01Color,
+              backgroundColor: theme.secondaryBackgroundDefaultColor,
+            },
+          ]}>
+          <Search size={15} color={theme.tertiaryTextColor} />
+          <TextInput
+            value={labelQuery}
+            onChangeText={setLabelQuery}
+            placeholder="Search labels..."
+            placeholderTextColor={theme.placeholderTextColor}
+            style={[styles.sheetSearchInput, { color: theme.primaryTextColor }]}
+          />
+          {labelQuery ? (
+            <TouchableOpacity onPress={() => setLabelQuery('')}>
+              <X size={15} color={theme.tertiaryTextColor} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        {filteredLabels.map(l => {
           const currentIds = issue?.labels ?? [];
           const active = currentIds.includes(l.id);
           return (
@@ -587,19 +1052,444 @@ export const IssueDetailScreen: React.FC = () => {
                 const next = active
                   ? currentIds.filter(x => x !== l.id)
                   : [...currentIds, l.id];
-                patchIssue({ labels: next });
+                patchIssue({ labels: next, label_ids: next });
               }}
-              style={styles.sheetRow}>
-              <CustomText variant="Small">{l.name}</CustomText>
+              style={[
+                styles.sheetRow,
+                { borderBottomColor: theme.borderSubtle01Color },
+              ]}>
+              <View style={styles.rowStart}>
+                <View
+                  style={[
+                    styles.labelDot,
+                    { backgroundColor: l.color || theme.primaryColour },
+                  ]}
+                />
+                <CustomText variant="Small" weight="Medium" style={styles.ml8}>
+                  {l.name}
+                </CustomText>
+              </View>
               {active ? <Check size={18} color={theme.primaryColour} /> : null}
             </TouchableOpacity>
           );
         })}
       </AppBottomSheet>
 
+      {/* Start Date Calendar Sheet */}
+      <AppBottomSheet
+        visible={sheet === 'startDate'}
+        onClose={closeSheet}
+        title="Start date"
+        snapPoints={['62%']}>
+        <Calendar
+          current={startDateOnly || undefined}
+          maxDate={targetDateOnly || undefined}
+          markedDates={
+            startDateOnly
+              ? {
+                  [startDateOnly]: {
+                    selected: true,
+                    selectedColor: theme.primaryColour,
+                  },
+                }
+              : undefined
+          }
+          onDayPress={day => {
+            patchIssue({ start_date: day.dateString });
+            closeSheet();
+          }}
+          theme={{
+            backgroundColor: theme.primaryBackgroundDefaultColor,
+            calendarBackground: theme.primaryBackgroundDefaultColor,
+            textSectionTitleColor: theme.placeholderTextColor,
+            dayTextColor: theme.primaryTextColor,
+            todayTextColor: theme.primaryColour,
+            monthTextColor: theme.primaryTextColor,
+            arrowColor: theme.primaryColour,
+          }}
+        />
+        {startDateOnly ? (
+          <TouchableOpacity
+            onPress={() => {
+              patchIssue({ start_date: null });
+              closeSheet();
+            }}
+            style={[
+              styles.clearDateBtn,
+              { borderColor: theme.borderSubtle01Color },
+            ]}>
+            <CustomText
+              variant="Small"
+              weight="Medium"
+              color={theme.textErrorColor}>
+              Clear start date
+            </CustomText>
+          </TouchableOpacity>
+        ) : null}
+      </AppBottomSheet>
+
+      {/* Due Date Calendar Sheet */}
+      <AppBottomSheet
+        visible={sheet === 'dueDate'}
+        onClose={closeSheet}
+        title="Due date"
+        snapPoints={['62%']}>
+        <Calendar
+          current={targetDateOnly || startDateOnly || undefined}
+          minDate={startDateOnly || undefined}
+          markedDates={
+            targetDateOnly
+              ? {
+                  [targetDateOnly]: {
+                    selected: true,
+                    selectedColor: theme.primaryColour,
+                  },
+                }
+              : undefined
+          }
+          onDayPress={day => {
+            patchIssue({ target_date: day.dateString });
+            closeSheet();
+          }}
+          theme={{
+            backgroundColor: theme.primaryBackgroundDefaultColor,
+            calendarBackground: theme.primaryBackgroundDefaultColor,
+            textSectionTitleColor: theme.placeholderTextColor,
+            dayTextColor: theme.primaryTextColor,
+            todayTextColor: theme.primaryColour,
+            monthTextColor: theme.primaryTextColor,
+            arrowColor: theme.primaryColour,
+          }}
+        />
+        {targetDateOnly ? (
+          <TouchableOpacity
+            onPress={() => {
+              patchIssue({ target_date: null });
+              closeSheet();
+            }}
+            style={[
+              styles.clearDateBtn,
+              { borderColor: theme.borderSubtle01Color },
+            ]}>
+            <CustomText
+              variant="Small"
+              weight="Medium"
+              color={theme.textErrorColor}>
+              Clear due date
+            </CustomText>
+          </TouchableOpacity>
+        ) : null}
+      </AppBottomSheet>
+
+      {/* Sprint (Cycle) Bottom Sheet */}
+      <AppBottomSheet
+        visible={sheet === 'sprint'}
+        onClose={closeSheet}
+        title="Sprint"
+        snapPoints={['55%']}>
+        {issue?.cycle_id ? (
+          <TouchableOpacity
+            onPress={async () => {
+              if (!slug || !issue.cycle_id) return;
+              closeSheet();
+              await dispatch(
+                removeIssueFromCycle({
+                  slug,
+                  projectId,
+                  cycleId: issue.cycle_id,
+                  issueId,
+                }),
+              );
+              await refreshIssueAndLists();
+            }}
+            style={[
+              styles.sheetRow,
+              { borderBottomColor: theme.borderSubtle01Color },
+            ]}>
+            <CustomText
+              variant="Small"
+              weight="Medium"
+              color={theme.textErrorColor}>
+              Clear sprint
+            </CustomText>
+          </TouchableOpacity>
+        ) : null}
+
+        {cyclesList.length === 0 ? (
+          <View style={styles.emptySheet}>
+            <CustomText variant="Small" color={theme.tertiaryTextColor}>
+              No sprints in this project
+            </CustomText>
+          </View>
+        ) : (
+          cyclesList.map(c => {
+            const active = issue?.cycle_id === c.id;
+            return (
+              <TouchableOpacity
+                key={c.id}
+                onPress={async () => {
+                  if (!slug) return;
+                  closeSheet();
+                  if (active) return;
+                  await dispatch(
+                    addIssuesToCycle({
+                      slug,
+                      projectId,
+                      cycleId: c.id,
+                      issues: [issueId],
+                    }),
+                  );
+                  await refreshIssueAndLists();
+                }}
+                style={[
+                  styles.sheetRow,
+                  { borderBottomColor: theme.borderSubtle01Color },
+                ]}>
+                <View style={styles.sheetRowLeft}>
+                  <Contrast size={16} color={theme.primaryColour} />
+                  <View style={styles.flex}>
+                    <CustomText
+                      variant="Small"
+                      weight="Medium"
+                      color={theme.primaryTextColor}
+                      numberOfLines={1}>
+                      {c.name}
+                    </CustomText>
+                    {c.start_date || c.end_date ? (
+                      <CustomText variant="XSmall" color={theme.tertiaryTextColor}>
+                        {`${c.start_date ? formatShortDate(c.start_date) : '—'} → ${
+                          c.end_date ? formatShortDate(c.end_date) : '—'
+                        }`}
+                      </CustomText>
+                    ) : null}
+                  </View>
+                </View>
+                {active ? <Check size={18} color={theme.primaryColour} /> : null}
+              </TouchableOpacity>
+            );
+          })
+        )}
+      </AppBottomSheet>
+
+      {/* Modules Bottom Sheet */}
+      <AppBottomSheet
+        visible={sheet === 'modules'}
+        onClose={closeSheet}
+        title="Modules"
+        snapPoints={['55%']}>
+        {modules.length === 0 ? (
+          <View style={styles.emptySheet}>
+            <CustomText variant="Small" color={theme.tertiaryTextColor}>
+              No modules in this project
+            </CustomText>
+          </View>
+        ) : (
+          modules.map(mod => {
+            const active = currentModuleIds.includes(mod.id);
+            return (
+              <TouchableOpacity
+                key={mod.id}
+                onPress={async () => {
+                  if (!slug) return;
+                  const nextModules = active
+                    ? currentModuleIds.filter(id => id !== mod.id)
+                    : [...currentModuleIds, mod.id];
+                  const removed = active ? [mod.id] : [];
+                  await dispatch(
+                    changeIssueModules({
+                      slug,
+                      projectId,
+                      issueId,
+                      modules: nextModules,
+                      removedModules: removed,
+                    }),
+                  );
+                  await refreshIssueAndLists();
+                }}
+                style={[
+                  styles.sheetRow,
+                  { borderBottomColor: theme.borderSubtle01Color },
+                ]}>
+                <View style={styles.sheetRowLeft}>
+                  <LayoutGrid size={16} color={theme.primaryColour} />
+                  <CustomText
+                    variant="Small"
+                    weight="Medium"
+                    color={theme.primaryTextColor}
+                    numberOfLines={1}>
+                    {mod.name}
+                  </CustomText>
+                </View>
+                {active ? <Check size={18} color={theme.primaryColour} /> : null}
+              </TouchableOpacity>
+            );
+          })
+        )}
+      </AppBottomSheet>
+
+      {/* Estimate Bottom Sheet */}
+      <AppBottomSheet
+        visible={sheet === 'estimate'}
+        onClose={closeSheet}
+        title="Estimate"
+        snapPoints={['48%']}>
+        {issue?.estimate_point != null ? (
+          <TouchableOpacity
+            onPress={() => {
+              patchIssue({ estimate_point: null });
+              closeSheet();
+            }}
+            style={[
+              styles.sheetRow,
+              { borderBottomColor: theme.borderSubtle01Color },
+            ]}>
+            <CustomText
+              variant="Small"
+              weight="Medium"
+              color={theme.textErrorColor}>
+              Clear estimate
+            </CustomText>
+          </TouchableOpacity>
+        ) : null}
+
+        {estimatePoints.map(pt => {
+          const pointKey = pt.id ?? String(pt.key);
+          const active = String(issue?.estimate_point ?? '') === pointKey;
+          return (
+            <TouchableOpacity
+              key={pointKey}
+              onPress={() => {
+                patchIssue({ estimate_point: pointKey });
+                closeSheet();
+              }}
+              style={[
+                styles.sheetRow,
+                { borderBottomColor: theme.borderSubtle01Color },
+              ]}>
+              <View style={styles.sheetRowLeft}>
+                <Triangle size={15} color={theme.primaryColour} />
+                <CustomText variant="Small" weight="Medium">
+                  {pt.value}
+                </CustomText>
+              </View>
+              {active ? <Check size={18} color={theme.primaryColour} /> : null}
+            </TouchableOpacity>
+          );
+        })}
+      </AppBottomSheet>
+
+      {/* Parent Ticket Bottom Sheet */}
+      <AppBottomSheet
+        visible={sheet === 'parent'}
+        onClose={closeSheet}
+        title="Add parent ticket"
+        snapPoints={['65%']}>
+        <View
+          style={[
+            styles.sheetSearchBox,
+            {
+              borderColor: theme.borderSubtle01Color,
+              backgroundColor: theme.secondaryBackgroundDefaultColor,
+            },
+          ]}>
+          <Search size={15} color={theme.tertiaryTextColor} />
+          <TextInput
+            value={parentQuery}
+            onChangeText={setParentQuery}
+            placeholder="Search tickets in project..."
+            placeholderTextColor={theme.placeholderTextColor}
+            style={[styles.sheetSearchInput, { color: theme.primaryTextColor }]}
+          />
+          {parentQuery ? (
+            <TouchableOpacity onPress={() => setParentQuery('')}>
+              <X size={15} color={theme.tertiaryTextColor} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        {issue?.parent_id ? (
+          <TouchableOpacity
+            onPress={() => {
+              patchIssue({ parent_id: null });
+              closeSheet();
+            }}
+            style={[
+              styles.sheetRow,
+              { borderBottomColor: theme.borderSubtle01Color },
+            ]}>
+            <CustomText
+              variant="Small"
+              weight="Medium"
+              color={theme.textErrorColor}>
+              Remove parent ticket
+            </CustomText>
+          </TouchableOpacity>
+        ) : null}
+
+        {parentSearching ? (
+          <View style={styles.emptySheet}>
+            <ActivityIndicator size="small" color={theme.primaryColour} />
+          </View>
+        ) : parentCandidates.length === 0 ? (
+          <View style={styles.emptySheet}>
+            <CustomText variant="Small" color={theme.tertiaryTextColor}>
+              No matching tickets found
+            </CustomText>
+          </View>
+        ) : (
+          parentCandidates.map((candidate: IssueItem) => {
+            const active = issue?.parent_id === candidate.id;
+            const projIdent =
+              candidate.project_detail?.identifier ||
+              activeProject?.identifier ||
+              'TICKET';
+            const issueKey = `${projIdent}-${candidate.sequence_id}`;
+            return (
+              <TouchableOpacity
+                key={candidate.id}
+                onPress={() => {
+                  patchIssue({ parent_id: candidate.id });
+                  closeSheet();
+                }}
+                style={[
+                  styles.sheetRow,
+                  { borderBottomColor: theme.borderSubtle01Color },
+                ]}>
+                <View style={[styles.rowStart, styles.memberRowLeft]}>
+                  <StateGroupIcon
+                    group={candidate.state_detail?.group ?? 'backlog'}
+                    color={candidate.state_detail?.color}
+                    size={15}
+                  />
+                  <View style={[styles.memberTextCol, styles.ml8]}>
+                    <CustomText
+                      variant="XSmall"
+                      weight="Medium"
+                      color={theme.tertiaryTextColor}>
+                      {issueKey}
+                    </CustomText>
+                    <CustomText
+                      variant="Small"
+                      weight="Medium"
+                      color={theme.primaryTextColor}
+                      numberOfLines={1}>
+                      {candidate.name}
+                    </CustomText>
+                  </View>
+                </View>
+                {active ? (
+                  <Check size={18} color={theme.primaryColour} />
+                ) : null}
+              </TouchableOpacity>
+            );
+          })
+        )}
+      </AppBottomSheet>
+
+      {/* Add Link Bottom Sheet */}
       <AppBottomSheet
         visible={sheet === 'addLink'}
-        onClose={() => setSheet(null)}
+        onClose={closeSheet}
         title="Add Link">
         <FormInput
           control={linkForm.control}
@@ -630,58 +1520,78 @@ export const IssueDetailScreen: React.FC = () => {
               }),
             );
             linkForm.reset();
-            setSheet(null);
+            closeSheet();
           })}
         />
       </AppBottomSheet>
-    </SafeAreaView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  flex: { flex: 1 },
   deleteBtn: { padding: 6 },
-  scroll: { padding: 16, paddingBottom: 40 },
-  titleInput: {
-    fontSize: 20,
-    fontWeight: '600',
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 36,
+  },
+  titleBox: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 46,
+    justifyContent: 'center',
     marginBottom: 12,
   },
-  descInput: {
+  titleInput: {
+    fontSize: 16,
+    fontWeight: '600',
+    paddingVertical: 0,
+  },
+  descBox: {
     borderWidth: 1,
-    borderRadius: 6,
-    padding: 12,
-    minHeight: 84,
-    textAlignVertical: 'top',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 130,
+    marginBottom: 16,
+  },
+  descInput: {
     fontSize: 14,
+    lineHeight: 20,
+    minHeight: 110,
+    paddingVertical: 0,
   },
-  sectionTitle: { marginTop: 22, marginBottom: 10 },
-  propsBox: { marginBottom: 8 },
-  propRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
+  chipsSection: {
+    marginTop: 2,
+    marginBottom: 18,
   },
+  divider: {
+    borderTopWidth: 1,
+    marginBottom: 4,
+  },
+  sectionTitle: { marginTop: 20, marginBottom: 10 },
   subHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 22,
+    marginTop: 18,
     marginBottom: 10,
   },
   subRow: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderRadius: 6,
+    borderRadius: 8,
     padding: 10,
     marginBottom: 8,
   },
   rowStart: { flexDirection: 'row', alignItems: 'center' },
   memberRowLeft: { flex: 1, marginRight: 10 },
-  memberLabel: { marginLeft: 10, flex: 1 },
+  memberTextCol: { flex: 1, marginLeft: 10 },
   rowBetween: { justifyContent: 'space-between' },
   ml6: { marginLeft: 6 },
   ml8: { marginLeft: 8 },
@@ -690,7 +1600,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderRadius: 6,
+    borderRadius: 10,
     paddingHorizontal: 12,
     height: 46,
     marginBottom: 12,
@@ -698,7 +1608,7 @@ const styles = StyleSheet.create({
   commentInput: { flex: 1, fontSize: 14, marginRight: 8 },
   commentItem: {
     borderWidth: 1,
-    borderRadius: 6,
+    borderRadius: 10,
     padding: 12,
     marginBottom: 10,
   },
@@ -707,6 +1617,50 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    height: 48,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+  },
+  ticketTypeRow: {
+    paddingHorizontal: 8,
+    borderRadius: 8,
+  },
+  sheetRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+    paddingRight: 10,
+  },
+  sheetSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    height: 40,
+    marginBottom: 8,
+  },
+  sheetSearchInput: {
+    flex: 1,
+    fontSize: 14,
+    paddingVertical: 0,
+  },
+  labelDot: {
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+  },
+  clearDateBtn: {
+    marginTop: 10,
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  emptySheet: {
+    paddingVertical: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

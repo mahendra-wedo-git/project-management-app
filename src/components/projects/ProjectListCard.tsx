@@ -30,6 +30,7 @@ import type {
   StateItem,
   WorkspaceMember,
 } from '../../types/models';
+import { formatReactionEmoji } from '../../utils/htmlUtils';
 import { formatShortDate } from '../../utils/timeManager';
 import { MemberAvatar, MemberAvatarStack } from '../Avatar';
 import { CustomButton } from '../CustomButton';
@@ -173,18 +174,13 @@ export const ProjectListCard: React.FC<ProjectListCardProps> = ({
   const coverSource = coverSources[coverAttemptIdx] ?? null;
 
   const emojiChar = useMemo(() => {
-    const emojiRaw = project.emoji;
+    const emojiRaw =
+      project.logo_props?.in_use === 'emoji'
+        ? project.logo_props?.emoji?.value || project.emoji
+        : project.emoji || project.logo_props?.emoji?.value;
     if (!emojiRaw) return '';
-    const code = Number(emojiRaw);
-    if (!Number.isNaN(code) && code > 127) {
-      try {
-        return String.fromCodePoint(code);
-      } catch {
-        return String(emojiRaw);
-      }
-    }
-    return String(emojiRaw);
-  }, [project.emoji]);
+    return formatReactionEmoji(String(emojiRaw));
+  }, [project.emoji, project.logo_props]);
 
   const memberLookup = useMemo(() => {
     const map = new Map<string, MemberUser>();

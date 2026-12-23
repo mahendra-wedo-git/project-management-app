@@ -424,7 +424,7 @@ export const fetchIssueDetail = createAsyncThunk<
     try {
       const state = getState() as any;
       const res = await apiRequest({
-        url: APIs.issueDetails(slug, projectId, issueId),
+        url: `${APIs.issueDetails(slug, projectId, issueId)}?expand=issue_reactions,issue_attachments,issue_link,parent`,
         method: HttpMethod.get,
         hasAuth: true,
         hasBody: false,
@@ -458,12 +458,71 @@ export const updateIssue = createAsyncThunk<
     try {
       const state = getState() as any;
       const res = await apiRequest({
-        url: APIs.issueDetails(slug, projectId, issueId),
+        url: `${APIs.issueDetails(slug, projectId, issueId)}?expand=issue_reactions,issue_attachments,issue_link,parent`,
         method: HttpMethod.patch,
         hasAuth: true,
         data,
       });
-      return normalizeIssue(res.data, {
+
+      const currentDetail =
+        state.issues.issueDetail?.id === issueId
+          ? state.issues.issueDetail
+          : state.issues.rawIssues?.find((i: any) => i.id === issueId) ??
+            state.issues.myIssuesRaw?.find((i: any) => i.id === issueId) ??
+            {};
+
+      const rawResp =
+        res.data && typeof res.data === 'object' ? { ...res.data } : {};
+
+      // Merge existing issue fields + explicit patch payload so a partial PATCH
+      // response never clears unrelated fields (description, assignees, dates, etc.)
+      const merged: Record<string, any> = {
+        ...currentDetail,
+        updated_at: rawResp.updated_at ?? currentDetail.updated_at,
+        completed_at: rawResp.completed_at ?? currentDetail.completed_at,
+        ...data,
+      };
+
+      if ('state' in data || 'state_id' in data) {
+        const nextState = data.state ?? data.state_id;
+        merged.state = nextState;
+        merged.state_id = nextState;
+        delete merged.state_detail;
+      }
+      if ('assignees' in data || 'assignee_ids' in data) {
+        const nextAssignees = data.assignees ?? data.assignee_ids ?? [];
+        merged.assignees = nextAssignees;
+        merged.assignee_ids = nextAssignees;
+        delete merged.assignee_details;
+      }
+      if ('labels' in data || 'label_ids' in data) {
+        const nextLabels = data.labels ?? data.label_ids ?? [];
+        merged.labels = nextLabels;
+        merged.label_ids = nextLabels;
+        delete merged.label_details;
+      }
+      if ('parent_id' in data || 'parent' in data) {
+        const nextParentId =
+          data.parent_id !== undefined ? data.parent_id : data.parent;
+        merged.parent = nextParentId ?? null;
+        merged.parent_id = nextParentId ?? null;
+        if (!nextParentId) {
+          merged.parent_detail = null;
+        } else if (rawResp.parent && typeof rawResp.parent === 'object') {
+          merged.parent_detail = rawResp.parent;
+        } else {
+          const candidate =
+            state.issues.searchIssuesResults?.find(
+              (c: any) => c.id === nextParentId,
+            ) ??
+            state.issues.rawIssues?.find((c: any) => c.id === nextParentId);
+          if (candidate) {
+            merged.parent_detail = candidate;
+          }
+        }
+      }
+
+      return normalizeIssue(merged, {
         statesMap: state.projects.statesMap,
         membersList: state.projects.projectMembers,
         labelsList: state.projects.labels,
@@ -727,7 +786,10 @@ const issuesSlice = createSlice({
       .addCase(fetchMyIssues.rejected, state => {
         state.myIssuesStatus = StateEnum.error;
       })
-      .addCase(fetchIssueDetail.pending, state => {
+      .addCase(fetchIssueDetail.pending, (state, action) => {
+        if (state.issueDetail?.id !== action.meta.arg.issueId) {
+          state.issueDetail = null;
+        }
         state.issueDetailStatus = StateEnum.loading;
       })
       .addCase(fetchIssueDetail.fulfilled, (state, action) => {
@@ -738,14 +800,81 @@ const issuesSlice = createSlice({
         state.issueDetailStatus = StateEnum.error;
       })
       .addCase(updateIssue.fulfilled, (state, action) => {
-        state.issueDetail = action.payload;
+        const patchKeys = action.meta.arg?.data ?? {};
+        const prev = state.issueDetail;
+        if (prev && prev.id === action.payload.id) {
+          const next: any = { ...prev };
+          if ('name' in patchKeys) next.name = action.payload.name;
+          if ('description_html' in patchKeys) {
+            next.description_html = action.payload.description_html;
+            next.description_stripped = action.payload.description_stripped;
+          }
+          if ('priority' in patchKeys) next.priority = action.payload.priority;
+          if ('state' in patchKeys || 'state_id' in patchKeys) {
+            next.state = action.payload.state;
+            next.state_id = action.payload.state_id;
+            next.state_detail = action.payload.state_detail;
+          }
+          if ('assignees' in patchKeys || 'assignee_ids' in patchKeys) {
+            next.assignees = action.payload.assignees;
+            next.assignee_ids = action.payload.assignee_ids;
+            next.assignee_details = action.payload.assignee_details;
+          }
+          if ('labels' in patchKeys || 'label_ids' in patchKeys) {
+            next.labels = action.payload.labels;
+            next.label_ids = action.payload.label_ids;
+            next.label_details = action.payload.label_details;
+          }
+          if ('start_date' in patchKeys) next.start_date = action.payload.start_date;
+          if ('target_date' in patchKeys) next.target_date = action.payload.target_date;
+          if ('estimate_point' in patchKeys) next.estimate_point = action.payload.estimate_point;
+          if ('ticket_type_id' in patchKeys || 'type_id' in patchKeys) {
+            next.ticket_type_id = action.payload.ticket_type_id;
+            next.type_id = action.payload.type_id;
+          }
+          if ('parent_id' in patchKeys || 'parent' in patchKeys) {
+            next.parent = action.payload.parent;
+            next.parent_id = action.payload.parent_id;
+            next.parent_detail = action.payload.parent_detail;
+          }
+          if (action.payload.updated_at) next.updated_at = action.payload.updated_at;
+          state.issueDetail = next;
+        } else {
+          state.issueDetail = action.payload;
+        }
+        const latestDetail = state.issueDetail ?? action.payload;
         state.rawIssues = state.rawIssues.map(i =>
-          i.id === action.payload.id ? action.payload : i,
+          i.id === action.payload.id ? { ...i, ...latestDetail } : i,
         );
+        state.myIssuesRaw = state.myIssuesRaw.map(i =>
+          i.id === action.payload.id ? { ...i, ...latestDetail } : i,
+        );
+        Object.keys(state.groupedIssues).forEach(k => {
+          state.groupedIssues[k] = state.groupedIssues[k].map(i =>
+            i.id === action.payload.id ? { ...i, ...latestDetail } : i,
+          );
+        });
+        Object.keys(state.myIssuesGrouped).forEach(k => {
+          state.myIssuesGrouped[k] = state.myIssuesGrouped[k].map(i =>
+            i.id === action.payload.id ? { ...i, ...latestDetail } : i,
+          );
+        });
       })
       .addCase(deleteIssue.fulfilled, (state, action) => {
-        state.rawIssues = state.rawIssues.filter(i => i.id !== action.payload);
-        if (state.issueDetail?.id === action.payload) {
+        const deletedId = action.payload;
+        state.rawIssues = state.rawIssues.filter(i => i.id !== deletedId);
+        state.myIssuesRaw = state.myIssuesRaw.filter(i => i.id !== deletedId);
+        Object.keys(state.groupedIssues).forEach(k => {
+          state.groupedIssues[k] = state.groupedIssues[k].filter(
+            i => i.id !== deletedId,
+          );
+        });
+        Object.keys(state.myIssuesGrouped).forEach(k => {
+          state.myIssuesGrouped[k] = state.myIssuesGrouped[k].filter(
+            i => i.id !== deletedId,
+          );
+        });
+        if (state.issueDetail?.id === deletedId) {
           state.issueDetail = null;
         }
       })

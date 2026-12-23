@@ -58,11 +58,181 @@ export const ShimmerCardList: React.FC<{ count?: number }> = ({
   );
 };
 
+const DETAIL_CHIP_WIDTHS = [92, 78, 96, 76, 102, 98, 72, 86, 104];
+
+export const IssueDetailSkeleton: React.FC = () => {
+  const theme = useTheme();
+  const cardBorder = {
+    borderColor: theme.borderSubtle01Color,
+    backgroundColor: theme.primaryBackgroundDefaultColor,
+  };
+
+  return (
+    <View style={styles.detailContainer}>
+      {/* Context Breadcrumb Row: [Project] > [Type] */}
+      <View style={styles.detailBreadcrumb}>
+        <ShimmerBox height={32} width={118} borderRadius={8} />
+        <ShimmerBox height={10} width={10} borderRadius={5} />
+        <ShimmerBox height={32} width={92} borderRadius={8} />
+      </View>
+
+      {/* Title Box */}
+      <View style={[styles.detailTitleBox, cardBorder]}>
+        <ShimmerBox height={16} width="78%" borderRadius={4} />
+      </View>
+
+      {/* Description Box */}
+      <View style={[styles.detailDescBox, cardBorder]}>
+        <ShimmerBox height={13} width="95%" borderRadius={4} />
+        <ShimmerBox height={13} width="88%" borderRadius={4} />
+        <ShimmerBox height={13} width="92%" borderRadius={4} />
+        <ShimmerBox height={13} width="56%" borderRadius={4} />
+      </View>
+
+      {/* Property Chips Row */}
+      <View style={styles.detailChipsWrap}>
+        {DETAIL_CHIP_WIDTHS.map((w, idx) => (
+          <ShimmerBox key={idx} height={31} width={w} borderRadius={8} />
+        ))}
+      </View>
+
+      {/* Divider */}
+      <View
+        style={[
+          styles.detailDivider,
+          { borderTopColor: theme.borderSubtle01Color },
+        ]}
+      />
+
+      {/* Sub-issues Section */}
+      <View style={styles.detailSectionHeader}>
+        <ShimmerBox height={15} width={116} borderRadius={4} />
+        <ShimmerBox height={18} width={18} borderRadius={4} />
+      </View>
+      <View style={[styles.detailSubRow, cardBorder]}>
+        <ShimmerBox height={15} width={15} borderRadius={8} />
+        <ShimmerBox height={13} width="65%" borderRadius={4} />
+      </View>
+
+      {/* Links Section */}
+      <View style={styles.detailSectionHeader}>
+        <ShimmerBox height={15} width={88} borderRadius={4} />
+        <ShimmerBox height={18} width={18} borderRadius={4} />
+      </View>
+
+      {/* Attachments Section */}
+      <View style={styles.detailSectionHeader}>
+        <ShimmerBox height={15} width={128} borderRadius={4} />
+        <ShimmerBox height={18} width={18} borderRadius={4} />
+      </View>
+
+      {/* Activity & Comments */}
+      <ShimmerBox
+        height={15}
+        width={136}
+        borderRadius={4}
+        style={styles.detailCommentsTitle}
+      />
+      <View style={[styles.detailCommentInputBox, cardBorder]}>
+        <ShimmerBox height={13} width="45%" borderRadius={4} />
+        <ShimmerBox height={18} width={18} borderRadius={4} />
+      </View>
+      <View style={[styles.detailCommentCard, cardBorder]}>
+        <View style={styles.detailCommentTop}>
+          <ShimmerBox height={24} width={24} borderRadius={12} />
+          <ShimmerBox height={12} width={96} borderRadius={4} />
+          <ShimmerBox height={11} width={52} borderRadius={4} />
+        </View>
+        <ShimmerBox height={13} width="82%" borderRadius={4} />
+      </View>
+    </View>
+  );
+};
+
 const styles = StyleSheet.create({
   list: {
     padding: 16,
   },
   item: {
     marginBottom: 12,
+  },
+  detailContainer: {
+    flex: 1,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+  },
+  detailBreadcrumb: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 14,
+  },
+  detailTitleBox: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    height: 46,
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  detailDescBox: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 14,
+    minHeight: 130,
+    gap: 11,
+    marginBottom: 18,
+  },
+  detailChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 18,
+  },
+  detailDivider: {
+    borderTopWidth: 1,
+    marginBottom: 4,
+  },
+  detailSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 18,
+    marginBottom: 10,
+  },
+  detailSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 4,
+  },
+  detailCommentsTitle: {
+    marginTop: 20,
+    marginBottom: 10,
+  },
+  detailCommentInputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    height: 46,
+    marginBottom: 12,
+  },
+  detailCommentCard: {
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+    gap: 10,
+  },
+  detailCommentTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
 });

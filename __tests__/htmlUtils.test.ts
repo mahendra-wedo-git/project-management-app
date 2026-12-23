@@ -18,6 +18,7 @@ describe('htmlUtils', () => {
 
   it('converts reaction codepoints and emojis symmetrically', () => {
     expect(formatReactionEmoji('128077')).toBe('👍');
+    expect(formatReactionEmoji('127956-65039')).toBe('🏔️');
     expect(toReactionCodepoint('👍')).toBe('128077');
   });
 });
