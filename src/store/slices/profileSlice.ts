@@ -84,6 +84,7 @@ interface ProfileState {
   userStatsState: StateEnum;
   userActivity: any[];
   userActivityState: StateEnum;
+  userActivityUserId: string | null;
   userIssues: any[];
   userIssuesState: StateEnum;
   assignedIssues: IssueItem[];
@@ -109,6 +110,7 @@ const initialState: ProfileState = {
   userStatsState: StateEnum.empty,
   userActivity: [],
   userActivityState: StateEnum.empty,
+  userActivityUserId: null,
   userIssues: [],
   userIssuesState: StateEnum.empty,
   assignedIssues: [],
@@ -456,6 +458,8 @@ const profileSlice = createSlice({
       state.userStats = null;
       state.userStatsState = StateEnum.empty;
       state.userActivity = [];
+      state.userActivityState = StateEnum.empty;
+      state.userActivityUserId = null;
       state.userIssues = [];
       state.assignedIssues = [];
       state.assignedIssuesState = StateEnum.empty;
@@ -538,11 +542,18 @@ const profileSlice = createSlice({
       .addCase(fetchUserStats.rejected, state => {
         state.userStatsState = StateEnum.error;
       })
-      .addCase(fetchUserActivity.pending, state => {
+      .addCase(fetchUserActivity.pending, (state, action) => {
+        if (
+          state.userActivityUserId &&
+          state.userActivityUserId !== action.meta.arg.userId
+        ) {
+          state.userActivity = [];
+        }
         state.userActivityState = StateEnum.loading;
       })
       .addCase(fetchUserActivity.fulfilled, (state, action) => {
         state.userActivity = action.payload;
+        state.userActivityUserId = action.meta.arg.userId;
         state.userActivityState = StateEnum.success;
       })
       .addCase(fetchUserActivity.rejected, state => {

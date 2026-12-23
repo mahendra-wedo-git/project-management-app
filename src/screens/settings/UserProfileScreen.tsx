@@ -11,8 +11,6 @@ import {
   Animated,
   Easing,
   FlatList,
-  Image,
-  Linking,
   NativeScrollEvent,
   NativeSyntheticEvent,
   RefreshControl,
@@ -33,7 +31,6 @@ import Svg, { Circle, G, Line, Path, Text as SvgText } from 'react-native-svg';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
 import { SvgAssets } from '../../assets';
-import { resolveAssetUrl } from '../../api/endpoints';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import {
   fetchMemberProfile,
@@ -48,6 +45,7 @@ import { MemberAvatar } from '../../components/Avatar';
 import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomText } from '../../components/CustomText';
 import { ShimmerBox } from '../../components/ShimmerLoader';
+import { RecentActivitySection } from '../../components/RecentActivitySection';
 import { PriorityBadge } from '../../components/StateAndPriorityIcons';
 import { MemberProfilePanel } from './MemberProfileScreen';
 
@@ -92,30 +90,6 @@ function capitalizeFirst(value: string): string {
     return 'None';
   }
   return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
-function formatActivityAgo(dateStr?: string | null): string {
-  if (!dateStr) {
-    return '';
-  }
-  const date = new Date(dateStr);
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-  const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
-  const diffMin = Math.floor(diffSec / 60);
-  const diffHr = Math.floor(diffMin / 60);
-  const diffDay = Math.floor(diffHr / 24);
-  if (diffDay > 0) {
-    return `${diffDay} days ago`;
-  }
-  if (diffHr > 0) {
-    return `${diffHr} hours ago`;
-  }
-  if (diffMin > 0) {
-    return `${diffMin} minutes ago`;
-  }
-  return `${diffSec} seconds ago`;
 }
 
 function roundedTopBarPath(
@@ -471,6 +445,7 @@ export const UserProfileScreen: React.FC<Props> = ({ navigation, route }) => {
     userStatsState,
     userActivity,
     userActivityState,
+    userActivityUserId,
     assignedIssues,
     assignedIssuesState,
     createdIssues,
@@ -726,10 +701,13 @@ export const UserProfileScreen: React.FC<Props> = ({ navigation, route }) => {
       (userStatsState === StateEnum.loading ||
         userStatsState === StateEnum.empty) &&
       !refreshingOverview;
+    const isActivityForTarget = Boolean(userId && userActivityUserId === userId);
     const isActivityLoading =
-      (userActivityState === StateEnum.loading ||
-        userActivityState === StateEnum.empty) &&
-      !refreshingOverview;
+      !refreshingOverview &&
+      userActivityState !== StateEnum.error &&
+      (!isActivityForTarget ||
+        userActivityState === StateEnum.loading ||
+        userActivityState === StateEnum.empty);
 
     const summaryCards = [
       {
@@ -1006,129 +984,20 @@ export const UserProfileScreen: React.FC<Props> = ({ navigation, route }) => {
         </View>
 
         {/* Recent Activity */}
-        <CustomText
-          variant="Medium"
-          weight="Regular"
-          style={styles.sectionTitle}>
-          Recent Activity
-        </CustomText>
-        {isActivityLoading ? (
-          <View
-            style={[
-              styles.activityCard,
-              { borderColor: theme.borderSubtle01Color },
-            ]}>
-            {Array.from({ length: 5 }).map((_, idx) => (
-              <View key={`activity-skeleton-${idx}`} style={styles.activityItem}>
-                <ShimmerBox height={20} width={20} borderRadius={4} />
-                <View style={styles.activityTextCol}>
-                  <ShimmerBox height={13} width="86%" borderRadius={4} />
-                  <ShimmerBox
-                    height={11}
-                    width="34%"
-                    borderRadius={4}
-                    style={styles.activitySkeletonTime}
-                  />
-                </View>
-              </View>
-            ))}
-          </View>
-        ) : userActivity.length === 0 ? (
-          <View
-            style={[
-              styles.emptyActivityBox,
-              { borderColor: theme.borderSubtle01Color },
-            ]}>
-            <CustomText variant="Medium" color={theme.secondaryTextColor}>
-              No recent activity yet
-            </CustomText>
-          </View>
-        ) : (
-          <View
-            style={[
-              styles.activityCard,
-              { borderColor: theme.borderSubtle01Color },
-            ]}>
-            {userActivity.slice(0, 20).map((act: any, idx: number) => {
-              const actorName = String(
-                act.actor_detail?.display_name ||
-                  act.actor_detail?.first_name ||
-                  'Member',
-              );
-              const actorAvatar = resolveAssetUrl(
-                act.actor_detail?.avatar || act.actor_detail?.avatar_url,
-              );
-              const projIdent = act.project_detail?.identifier;
-              const seqId = act.issue_detail?.sequence_id;
-              const issueRef =
-                projIdent && seqId != null ? `${projIdent}-${seqId}` : '';
-              const summary =
-                act.field === 'description'
-                  ? `${actorName} ${act.verb || 'updated'} the description${issueRef ? ` for ${issueRef}` : ''}`
-                  : `${actorName} ${act.comment || act.verb || 'updated'}${issueRef ? ` for ${issueRef}` : ''}`;
-
-              return (
-                <TouchableOpacity
-                  key={act.id || String(idx)}
-                  activeOpacity={0.75}
-                  onPress={() => {
-                    const linkUrl = act.new_value || act.old_value;
-                    if (
-                      (act.field === 'link' ||
-                        (act.field === 'attachment' && act.verb === 'created')) &&
-                      typeof linkUrl === 'string' &&
-                      linkUrl.startsWith('http')
-                    ) {
-                      Linking.openURL(linkUrl).catch(() => {});
-                      return;
-                    }
-                    const pid = act.project_detail?.id || act.project;
-                    const iid = act.issue_detail?.id || act.issue;
-                    if (pid && iid) {
-                      navigation.navigate('IssueDetail', {
-                        projectId: pid,
-                        issueId: iid,
-                        title: act.issue_detail?.name || issueRef,
-                      });
-                    }
-                  }}
-                  style={styles.activityItem}>
-                  {actorAvatar ? (
-                    <Image
-                      source={{ uri: actorAvatar }}
-                      style={styles.activityAvatarImg}
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <View
-                      style={[
-                        styles.activityAvatarBox,
-                        {
-                          backgroundColor: theme.tertiaryBackgroundDefaultColor,
-                          borderColor: theme.primaryTextColor,
-                        },
-                      ]}>
-                      <CustomText variant="XSmall" weight="Medium">
-                        {actorName.charAt(0).toUpperCase()}
-                      </CustomText>
-                    </View>
-                  )}
-                  <View style={styles.activityTextCol}>
-                    <CustomText variant="Small" numberOfLines={2}>
-                      {summary}
-                    </CustomText>
-                    <CustomText
-                      variant="XSmall"
-                      color={theme.placeholderTextColor}
-                      style={styles.activityTime}>
-                      {formatActivityAgo(act.created_at)}
-                    </CustomText>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        )}
+        <RecentActivitySection
+          activities={isActivityForTarget ? userActivity : []}
+          loading={isActivityLoading}
+          titleWeight="Regular"
+          cardBorderRadius={10}
+          containerStyle={styles.recentActivitySection}
+          onPressIssue={({ projectId, issueId, title }) =>
+            navigation.navigate('IssueDetail', {
+              projectId,
+              issueId,
+              title,
+            })
+          }
+        />
       </ScrollView>
     );
   };
@@ -1545,47 +1414,8 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 2,
   },
-  activityCard: {
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 15,
-    gap: 14,
-  },
-  emptyActivityBox: {
-    height: 140,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  activitySkeletonTime: {
-    marginTop: 6,
-  },
-  activityItem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  activityAvatarImg: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    marginTop: 3,
-  },
-  activityAvatarBox: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 3,
-  },
-  activityTextCol: {
-    flex: 1,
-    marginLeft: 10,
-  },
-  activityTime: {
-    marginTop: 2,
+  recentActivitySection: {
+    marginTop: 22,
   },
   issuesTabWrap: {
     flex: 1,

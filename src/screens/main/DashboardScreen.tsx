@@ -12,7 +12,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -25,6 +25,7 @@ import { AppBottomSheet } from '../../components/AppBottomSheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
 import { ShimmerBox } from '../../components/ShimmerLoader';
+import { RecentActivitySection } from '../../components/RecentActivitySection';
 import { GlobalSearchSheet } from '../../sheets/GlobalSearchSheet';
 import { WorkspaceSwitcherSheet } from '../../sheets/WorkspaceSwitcherSheet';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
@@ -35,6 +36,7 @@ import {
   fetchWorkspaces,
 } from '../../store/slices/workspaceSlice';
 import { fetchProjects } from '../../store/slices/projectsSlice';
+import { fetchUserActivity } from '../../store/slices/profileSlice';
 import { Role, StateEnum } from '../../types/enums';
 import { MONTH_LIST, formatMonthDay } from '../../utils/timeManager';
 import type { HomeTabParamList, RootStackParamList } from '../../navigation/types';
@@ -432,6 +434,9 @@ export const DashboardScreen: React.FC = () => {
   const { width: windowWidth } = useWindowDimensions();
 
   const profile = useAppSelector(s => s.profile.userProfile);
+  const userActivity = useAppSelector(s => s.profile.userActivity);
+  const userActivityState = useAppSelector(s => s.profile.userActivityState);
+  const userActivityUserId = useAppSelector(s => s.profile.userActivityUserId);
   const selectedWorkspace = useAppSelector(s => s.workspace.selectedWorkspace);
   const role = useAppSelector(s => s.workspace.role);
   const dashboardData = useAppSelector(s => s.workspace.dashboardData);
@@ -500,8 +505,30 @@ export const DashboardScreen: React.FC = () => {
           month: selectedMonth,
         }),
       );
+      if (userId) {
+        dispatch(fetchUserActivity({ slug: selectedWorkspace.slug, userId }));
+      }
     }
   }, [selectedWorkspace.slug, selectedMonth, userId, dispatch]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (
+        selectedWorkspace.slug &&
+        userId &&
+        userActivityUserId !== userId &&
+        userActivityState !== StateEnum.loading
+      ) {
+        dispatch(fetchUserActivity({ slug: selectedWorkspace.slug, userId }));
+      }
+    }, [
+      dispatch,
+      selectedWorkspace.slug,
+      userId,
+      userActivityUserId,
+      userActivityState,
+    ]),
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -523,6 +550,9 @@ export const DashboardScreen: React.FC = () => {
                 month: selectedMonth,
               }),
             )
+          : Promise.resolve(),
+        selectedWorkspace.slug && userId
+          ? dispatch(fetchUserActivity({ slug: selectedWorkspace.slug, userId }))
           : Promise.resolve(),
       ]);
     } finally {
@@ -597,6 +627,15 @@ export const DashboardScreen: React.FC = () => {
     dashboardState === StateEnum.loading && !refreshing;
   const isClosedLoading =
     issuesClosedMonthState === StateEnum.loading && !refreshing;
+  const isActivityForMe = Boolean(userId && userActivityUserId === userId);
+  const visibleUserActivity = isActivityForMe ? userActivity : [];
+  const isActivityLoading =
+    !refreshing &&
+    userActivityState !== StateEnum.error &&
+    Boolean(selectedWorkspace.slug && userId) &&
+    (!isActivityForMe ||
+      userActivityState === StateEnum.loading ||
+      userActivityState === StateEnum.empty);
 
   return (
     <SafeAreaView
@@ -807,110 +846,6 @@ export const DashboardScreen: React.FC = () => {
           ))}
         </View>
 
-        {/* Overdue Tickets */}
-        <View style={styles.section}>
-          <CustomText variant="Medium" weight="Semibold" style={styles.mb10}>
-            Overdue Tickets
-          </CustomText>
-          <View
-            style={[
-              styles.box,
-              {
-                backgroundColor: theme.primaryBackgroundDefaultColor,
-                borderColor: theme.borderSubtle01Color,
-              },
-            ]}>
-            <View
-              style={[
-                styles.overdueHeaderRow,
-                { backgroundColor: overdueHeaderBg },
-              ]}>
-              <CustomText
-                variant="Small"
-                weight="Semibold"
-                style={styles.overdueColDays}>
-                Overdue
-              </CustomText>
-              <CustomText
-                variant="Small"
-                weight="Semibold"
-                style={styles.overdueColIssue}>
-                Ticket
-              </CustomText>
-              <CustomText
-                variant="Small"
-                weight="Semibold"
-                textAlign="right"
-                style={styles.overdueColDate}>
-                Due Date
-              </CustomText>
-            </View>
-
-            {isDashboardLoading ? (
-              Array.from({ length: 4 }).map((_, idx) => (
-                <View key={`overdue-skeleton-${idx}`} style={styles.overdueRow}>
-                  <View style={styles.overdueColDays}>
-                    <ShimmerBox height={14} width={38} borderRadius={4} />
-                  </View>
-                  <View style={styles.overdueColIssue}>
-                    <ShimmerBox height={14} width="84%" borderRadius={4} />
-                  </View>
-                  <View style={[styles.overdueColDate, styles.overdueSkeletonDate]}>
-                    <ShimmerBox height={14} width={48} borderRadius={4} />
-                  </View>
-                </View>
-              ))
-            ) : overdueIssues.length === 0 ? (
-              <View style={styles.emptyCardContent}>
-                <CustomText variant="Small" color={theme.placeholderTextColor}>
-                  No overdue tickets
-                </CustomText>
-              </View>
-            ) : (
-              overdueIssues.slice(0, 5).map((issue, idx) => (
-                <TouchableOpacity
-                  key={`${issue.id}-${idx}`}
-                  activeOpacity={0.7}
-                  onPress={() =>
-                    navigation.navigate('IssueDetail', {
-                      projectId:
-                        issue.project_id ??
-                        issue.project ??
-                        issue.project_detail?.id,
-                      issueId: issue.id,
-                      title: `${
-                        issue.project__identifier ??
-                        issue.project_detail?.identifier ??
-                        ''
-                      }-${issue.sequence_id ?? ''}`,
-                    })
-                  }
-                  style={styles.overdueRow}>
-                  <CustomText
-                    variant="Small"
-                    weight="Medium"
-                    color={theme.textErrorColor}
-                    style={styles.overdueColDays}>
-                    {getOverdueDaysLabel(issue.target_date)}
-                  </CustomText>
-                  <CustomText
-                    variant="Small"
-                    numberOfLines={1}
-                    style={styles.overdueColIssue}>
-                    {issue.name}
-                  </CustomText>
-                  <CustomText
-                    variant="Small"
-                    textAlign="right"
-                    style={styles.overdueColDate}>
-                    {formatMonthDay(issue.target_date)}
-                  </CustomText>
-                </TouchableOpacity>
-              ))
-            )}
-          </View>
-        </View>
-
         {/* Tickets by states */}
         <View
           style={styles.section}
@@ -1063,6 +998,127 @@ export const DashboardScreen: React.FC = () => {
                   animationKey={`${selectedMonth}-${weeklyClosedCounts.join(',')}`}
                 />
               </>
+            )}
+          </View>
+        </View>
+
+        {/* Recent Activity */}
+        <RecentActivitySection
+          activities={visibleUserActivity}
+          loading={isActivityLoading}
+          titleWeight="Semibold"
+          cardBackgroundColor={theme.primaryBackgroundDefaultColor}
+          cardBorderRadius={8}
+          containerStyle={styles.section}
+          onPressIssue={({ projectId, issueId, title }) =>
+            navigation.navigate('IssueDetail', {
+              projectId,
+              issueId,
+              title,
+            })
+          }
+        />
+
+        {/* Overdue Tickets */}
+        <View style={styles.section}>
+          <CustomText variant="Medium" weight="Semibold" style={styles.mb10}>
+            Overdue Tickets
+          </CustomText>
+          <View
+            style={[
+              styles.box,
+              {
+                backgroundColor: theme.primaryBackgroundDefaultColor,
+                borderColor: theme.borderSubtle01Color,
+              },
+            ]}>
+            <View
+              style={[
+                styles.overdueHeaderRow,
+                { backgroundColor: overdueHeaderBg },
+              ]}>
+              <CustomText
+                variant="Small"
+                weight="Semibold"
+                style={styles.overdueColDays}>
+                Overdue
+              </CustomText>
+              <CustomText
+                variant="Small"
+                weight="Semibold"
+                style={styles.overdueColIssue}>
+                Ticket
+              </CustomText>
+              <CustomText
+                variant="Small"
+                weight="Semibold"
+                textAlign="right"
+                style={styles.overdueColDate}>
+                Due Date
+              </CustomText>
+            </View>
+
+            {isDashboardLoading ? (
+              Array.from({ length: 4 }).map((_, idx) => (
+                <View key={`overdue-skeleton-${idx}`} style={styles.overdueRow}>
+                  <View style={styles.overdueColDays}>
+                    <ShimmerBox height={14} width={38} borderRadius={4} />
+                  </View>
+                  <View style={styles.overdueColIssue}>
+                    <ShimmerBox height={14} width="84%" borderRadius={4} />
+                  </View>
+                  <View style={[styles.overdueColDate, styles.overdueSkeletonDate]}>
+                    <ShimmerBox height={14} width={48} borderRadius={4} />
+                  </View>
+                </View>
+              ))
+            ) : overdueIssues.length === 0 ? (
+              <View style={styles.emptyCardContent}>
+                <CustomText variant="Small" color={theme.placeholderTextColor}>
+                  No overdue tickets
+                </CustomText>
+              </View>
+            ) : (
+              overdueIssues.slice(0, 5).map((issue, idx) => (
+                <TouchableOpacity
+                  key={`${issue.id}-${idx}`}
+                  activeOpacity={0.7}
+                  onPress={() =>
+                    navigation.navigate('IssueDetail', {
+                      projectId:
+                        issue.project_id ??
+                        issue.project ??
+                        issue.project_detail?.id,
+                      issueId: issue.id,
+                      title: `${
+                        issue.project__identifier ??
+                        issue.project_detail?.identifier ??
+                        ''
+                      }-${issue.sequence_id ?? ''}`,
+                    })
+                  }
+                  style={styles.overdueRow}>
+                  <CustomText
+                    variant="Small"
+                    weight="Medium"
+                    color={theme.textErrorColor}
+                    style={styles.overdueColDays}>
+                    {getOverdueDaysLabel(issue.target_date)}
+                  </CustomText>
+                  <CustomText
+                    variant="Small"
+                    numberOfLines={1}
+                    style={styles.overdueColIssue}>
+                    {issue.name}
+                  </CustomText>
+                  <CustomText
+                    variant="Small"
+                    textAlign="right"
+                    style={styles.overdueColDate}>
+                    {formatMonthDay(issue.target_date)}
+                  </CustomText>
+                </TouchableOpacity>
+              ))
             )}
           </View>
         </View>
