@@ -623,6 +623,15 @@ export function normalizeProject(
   proj.is_member = proj.is_member ?? true;
   proj.archive_in = proj.archive_in ?? 0;
   proj.close_in = proj.close_in ?? 0;
+  proj.cover_image = proj.cover_image_url || proj.cover_image || null;
+  proj.cover_image_url = proj.cover_image_url || proj.cover_image || null;
+  proj.members = Array.isArray(proj.members) ? proj.members : [];
+  proj.label_ids = Array.isArray(proj.label_ids)
+    ? proj.label_ids
+    : Array.isArray(proj.labels)
+    ? proj.labels
+    : [];
+  proj.labels = proj.label_ids;
   if (favoriteIds && proj.id) {
     proj.is_favorite = favoriteIds.has(String(proj.id));
   } else {

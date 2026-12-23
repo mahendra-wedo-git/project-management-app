@@ -27,6 +27,8 @@ interface ProjectsState {
   statesMap: Record<string, StateItem>;
   stateOrdering: string[];
   labels: LabelItem[];
+  workspaceProjectStates: StateItem[];
+  workspaceProjectLabels: LabelItem[];
   estimates: EstimateItem[];
   projectGithubSync: any;
   projectSlackSync: any;
@@ -55,6 +57,8 @@ const initialState: ProjectsState = {
   statesMap: {},
   stateOrdering: [],
   labels: [],
+  workspaceProjectStates: [],
+  workspaceProjectLabels: [],
   estimates: [],
   projectGithubSync: null,
   projectSlackSync: null,
@@ -87,11 +91,18 @@ export const fetchProjects = createAsyncThunk<
     let starred = state.projects.starredProjects;
     const [projRes, favRes] = await Promise.all([
       apiRequest({
-        url: APIs.listProjects(slug),
+        url: APIs.listProjectDetails(slug),
         method: HttpMethod.get,
         hasAuth: true,
         hasBody: false,
-      }),
+      }).catch(() =>
+        apiRequest({
+          url: APIs.listProjects(slug),
+          method: HttpMethod.get,
+          hasAuth: true,
+          hasBody: false,
+        }),
+      ),
       starred.length === 0
         ? apiRequest({
             url: `${APIs.favouriteProjects(slug)}?all=true`,
@@ -543,6 +554,40 @@ export const mutateEstimate = createAsyncThunk<
   },
 );
 
+export const fetchWorkspaceProjectStates = createAsyncThunk<StateItem[], string>(
+  'projects/fetchWorkspaceProjectStates',
+  async (slug, { rejectWithValue }) => {
+    try {
+      const res = await apiRequest({
+        url: APIs.workspaceProjectStates(slug),
+        method: HttpMethod.get,
+        hasAuth: true,
+        hasBody: false,
+      });
+      return extractList<StateItem>(res.data);
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
+export const fetchWorkspaceProjectLabels = createAsyncThunk<LabelItem[], string>(
+  'projects/fetchWorkspaceProjectLabels',
+  async (slug, { rejectWithValue }) => {
+    try {
+      const res = await apiRequest({
+        url: APIs.workspaceProjectLabels(slug),
+        method: HttpMethod.get,
+        hasAuth: true,
+        hasBody: false,
+      });
+      return extractList<LabelItem>(res.data);
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
 export const checkProjectIdentifier = createAsyncThunk<
   boolean,
   { slug: string; identifier: string }
@@ -602,7 +647,9 @@ const projectsSlice = createSlice({
         state.error = String(action.payload ?? 'Failed to create project');
       })
       .addCase(updateProject.fulfilled, (state, action) => {
-        state.currentProject = action.payload;
+        if (state.currentProject?.id === action.payload.id) {
+          state.currentProject = { ...state.currentProject, ...action.payload };
+        }
         state.projects = state.projects.map(p =>
           p.id === action.payload.id ? { ...p, ...action.payload } : p,
         );
@@ -668,6 +715,12 @@ const projectsSlice = createSlice({
       })
       .addCase(fetchEstimates.rejected, state => {
         state.estimatesStatus = StateEnum.error;
+      })
+      .addCase(fetchWorkspaceProjectStates.fulfilled, (state, action) => {
+        state.workspaceProjectStates = action.payload;
+      })
+      .addCase(fetchWorkspaceProjectLabels.fulfilled, (state, action) => {
+        state.workspaceProjectLabels = action.payload;
       });
   },
 });

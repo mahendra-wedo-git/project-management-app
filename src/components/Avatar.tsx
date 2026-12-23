@@ -127,10 +127,12 @@ export const MemberAvatarStack: React.FC<{
   members: Array<Partial<MemberUser>>;
   size?: number;
   maxVisible?: number;
-}> = ({ members, size = 24, maxVisible = 3 }) => {
+  rounded?: boolean;
+}> = ({ members, size = 24, maxVisible = 3, rounded = false }) => {
   const theme = useTheme();
   const visible = members.slice(0, maxVisible);
   const extra = Math.max(0, members.length - maxVisible);
+  const badgeRadius = rounded ? size / 2 : 6;
 
   if (members.length === 0) return null;
 
@@ -139,12 +141,21 @@ export const MemberAvatarStack: React.FC<{
       {visible.map((m, idx) => (
         <View
           key={`${m.id ?? 'member'}-${idx}`}
-          style={{ marginLeft: idx === 0 ? 0 : -(size * 0.35), zIndex: visible.length - idx }}>
+          style={[
+            styles.stackAvatarWrap,
+            {
+              marginLeft: idx === 0 ? 0 : -(size * 0.3),
+              zIndex: idx + 1,
+              borderRadius: badgeRadius,
+              borderColor: theme.primaryBackgroundDefaultColor,
+            },
+          ]}>
           <MemberAvatar
-            avatar={m.avatar}
+            avatar={m.avatar_url || m.avatar}
             name={m.display_name || m.first_name || m.email}
             size={size}
             index={idx}
+            rounded={rounded}
           />
         </View>
       ))}
@@ -155,12 +166,21 @@ export const MemberAvatarStack: React.FC<{
             {
               width: size,
               height: size,
+              borderRadius: badgeRadius,
               marginLeft: -(size * 0.3),
-              backgroundColor: theme.tertiaryBackgroundDefaultColor,
-              borderColor: theme.borderSubtle01Color,
+              zIndex: visible.length + 1,
+              backgroundColor: theme.isDark
+                ? theme.tertiaryBackgroundDefaultColor
+                : theme.primaryBackgroundSelectedColour,
+              borderColor: theme.primaryBackgroundDefaultColor,
             },
           ]}>
-          <CustomText variant="XSmall" weight="Medium" fontSize={10}>
+          <CustomText
+            variant="XSmall"
+            weight="Semibold"
+            overrideColor
+            color={theme.isDark ? theme.primaryTextColor : theme.primaryColour}
+            fontSize={9}>
             {`+${extra}`}
           </CustomText>
         </View>
@@ -233,9 +253,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  stackAvatarWrap: {
+    borderWidth: 1.5,
+    overflow: 'hidden',
+  },
   extraBadge: {
     borderRadius: 6,
-    borderWidth: 1,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },

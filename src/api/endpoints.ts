@@ -190,6 +190,15 @@ export const APIs = {
   listProjects(slug: string) {
     return `${getBaseApi()}/api/workspaces/${slug}/projects/`;
   },
+  listProjectDetails(slug: string) {
+    return `${getBaseApi()}/api/workspaces/${slug}/projects/details/`;
+  },
+  workspaceProjectStates(slug: string) {
+    return `${getBaseApi()}/api/workspaces/${slug}/project-states/`;
+  },
+  workspaceProjectLabels(slug: string) {
+    return `${getBaseApi()}/api/workspaces/${slug}/project-labels/`;
+  },
   projectDetail(slug: string, projectId: string) {
     return `${getBaseApi()}/api/workspaces/${slug}/projects/${projectId}/`;
   },
