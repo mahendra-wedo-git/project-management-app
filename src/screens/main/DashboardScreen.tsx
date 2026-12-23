@@ -15,7 +15,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronDown, Plus, Search } from 'lucide-react-native';
 import { ImageAssets, SvgAssets } from '../../assets';
 import { MemberAvatar } from '../../components/Avatar';
-import { ActivityGraphWidget } from '../../components/ActivityGraphWidget';
 import { AppBottomSheet } from '../../components/AppBottomSheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
@@ -326,9 +325,6 @@ export const DashboardScreen: React.FC = () => {
             ))}
           </View>
         ) : null}
-
-        {/* Activity Heatmap */}
-        <ActivityGraphWidget activityData={dashboardData.user_activity} />
 
         {/* Overdue Issues */}
         {overdueIssues.length > 0 ? (
