@@ -2,7 +2,11 @@ import axios from 'axios';
 import { APIs, getBaseApi } from './endpoints';
 import { apiRequest, parseSetCookies } from './httpClient';
 import { HttpMethod } from '../types/enums';
-import { StorageService } from '../utils/storage';
+import {
+  NATIVE_COOKIE_SESSION,
+  sessionCache,
+  StorageService,
+} from '../utils/storage';
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   '5000': 'Instance not configured. Please contact your administrator.',
@@ -44,7 +48,10 @@ async function fetchCsrfToken(): Promise<{
   formToken: string;
   cookieToken: string;
 }> {
-  const response = await axios.get(APIs.getCsrfToken, { timeout: 15000 });
+  const response = await axios.get(APIs.getCsrfToken, {
+    timeout: 15000,
+    withCredentials: true,
+  });
   const cookies = parseSetCookies(response.headers?.['set-cookie']);
   const formToken =
     response.data && typeof response.data === 'object' && response.data.csrf_token
@@ -55,6 +62,15 @@ async function fetchCsrfToken(): Promise<{
     throw new Error('Failed to obtain CSRF token.');
   }
   return { formToken, cookieToken };
+}
+
+function extractRedirectErrorCode(urlStr?: string): string | null {
+  if (!urlStr) return null;
+  const queryIdx = urlStr.indexOf('?');
+  if (queryIdx === -1) return null;
+  const qs = urlStr.slice(queryIdx + 1);
+  const match = qs.match(/(?:^|&)error_code=([^&]+)/);
+  return match?.[1] ? decodeURIComponent(match[1]) : null;
 }
 
 async function submitCsrfAuthForm(
@@ -72,6 +88,7 @@ async function submitCsrfAuthForm(
     {
       timeout: 15000,
       maxRedirects: 0,
+      withCredentials: true,
       validateStatus: status => status >= 200 && status < 400,
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
@@ -82,23 +99,20 @@ async function submitCsrfAuthForm(
     },
   );
 
-  const location = response.headers?.location as string | undefined;
-  if (location) {
-    const queryIdx = location.indexOf('?');
-    if (queryIdx !== -1) {
-      const qs = location.slice(queryIdx + 1);
-      const match = qs.match(/(?:^|&)error_code=([^&]+)/);
-      if (match?.[1]) {
-        const code = decodeURIComponent(match[1]);
-        throw new Error(
-          AUTH_ERROR_MESSAGES[code] ?? `Authentication failed (code ${code}).`,
-        );
-      }
-    }
+  const location =
+    (response.headers?.location as string | undefined) ||
+    ((response.request as any)?.responseURL as string | undefined);
+  const errorCode = extractRedirectErrorCode(location);
+  if (errorCode) {
+    throw new Error(
+      AUTH_ERROR_MESSAGES[errorCode] ?? `Authentication failed (code ${errorCode}).`,
+    );
   }
 
   const cookies = parseSetCookies(response.headers?.['set-cookie']);
   const sessionId = cookies['session-id'] ?? cookies.sessionid;
+  const latestCsrf = cookies.csrftoken ?? cookieToken;
+
   if (!sessionId) {
     if (response.data && typeof response.data === 'object' && response.data.access_token) {
       await StorageService.setTokens({
@@ -107,11 +121,48 @@ async function submitCsrfAuthForm(
       });
       return;
     }
+
+    // React Native XHR may follow 302 redirects and store HttpOnly cookies natively
+    const profileCheck = await axios.get(APIs.profile, {
+      timeout: 15000,
+      withCredentials: true,
+      validateStatus: () => true,
+    });
+    if (
+      profileCheck.status >= 200 &&
+      profileCheck.status < 300 &&
+      profileCheck.data &&
+      typeof profileCheck.data === 'object' &&
+      profileCheck.data.id
+    ) {
+      const checkCookies = parseSetCookies(profileCheck.headers?.['set-cookie']);
+      const checkSessionId =
+        checkCookies['session-id'] ?? checkCookies.sessionid;
+      const checkCsrf = checkCookies.csrftoken ?? latestCsrf;
+      if (checkSessionId) {
+        const cookieName =
+          'session-id' in checkCookies ? 'session-id' : 'sessionid';
+        await StorageService.setSession({
+          sessionCookie: checkCsrf
+            ? `${cookieName}=${checkSessionId}; csrftoken=${checkCsrf}`
+            : `${cookieName}=${checkSessionId}`,
+          csrfToken: checkCsrf,
+          accessToken: checkSessionId,
+        });
+      } else {
+        await StorageService.setSession({
+          sessionCookie: NATIVE_COOKIE_SESSION,
+          csrfToken: checkCsrf,
+          accessToken: 'session',
+        });
+      }
+      return;
+    }
+
     throw new Error('Authentication failed. Please check your credentials.');
   }
 
   const sessionCookieName = 'session-id' in cookies ? 'session-id' : 'sessionid';
-  const latestCsrf = cookies.csrftoken ?? cookieToken;
   const sessionCookie = latestCsrf
     ? `${sessionCookieName}=${sessionId}; csrftoken=${latestCsrf}`
     : `${sessionCookieName}=${sessionId}`;
@@ -173,7 +224,8 @@ export const AuthApi = {
         loggedInWithJwt = true;
       }
     } catch (jwtErr: any) {
-      if (jwtErr?.response?.status !== 404) {
+      const status = jwtErr?.response?.status;
+      if (status !== 404 && status !== 405) {
         throw jwtErr;
       }
     }
@@ -239,12 +291,25 @@ export const AuthApi = {
   },
 
   async signOut(): Promise<void> {
+    if (!sessionCache.accessToken && !sessionCache.sessionCookie) {
+      return;
+    }
     try {
+      let csrfToken = sessionCache.csrfToken;
+      if (!csrfToken && sessionCache.sessionCookie) {
+        try {
+          const csrf = await fetchCsrfToken();
+          csrfToken = csrf.formToken;
+        } catch {}
+      }
       await apiRequest({
         url: APIs.signOut,
         method: HttpMethod.post,
         hasAuth: true,
-        data: {},
+        skipAuthHandling: true,
+        retries: 0,
+        headers: csrfToken ? { 'X-CSRFToken': csrfToken } : undefined,
+        data: csrfToken ? { csrfmiddlewaretoken: csrfToken } : {},
       });
     } catch {}
   },

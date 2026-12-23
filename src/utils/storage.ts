@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { CustomThemeColors } from '../types/models';
 import { DEFAULT_CUSTOM_THEME, THEME_KEYS } from '../theme/themeManager';
 
+export const NATIVE_COOKIE_SESSION = '__native_cookie__';
+
 export const STORAGE_KEYS = {
   ACCESS_TOKEN: 'access_token',
   REFRESH_TOKEN: 'refresh_token',
@@ -81,12 +83,14 @@ export const StorageService = {
     sessionCache.sessionCookie = params.sessionCookie;
     sessionCache.csrfToken = nextCsrf ?? null;
     sessionCache.accessToken = nextAccess;
+    sessionCache.refreshToken = null;
 
     const entries: Record<string, string> = {
       [STORAGE_KEYS.SESSION_COOKIE]: params.sessionCookie,
     };
     if (nextCsrf) entries[STORAGE_KEYS.CSRF_TOKEN] = nextCsrf;
     if (nextAccess) entries[STORAGE_KEYS.ACCESS_TOKEN] = nextAccess;
+    await AsyncStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
     await AsyncStorage.setMany(entries);
   },
 

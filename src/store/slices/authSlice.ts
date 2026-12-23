@@ -1,5 +1,6 @@
 import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { AuthApi } from '../../api/authApi';
+import { chatSocketService } from '../../api/chatSocketService';
 import { extractErrorMessage } from '../../api/httpClient';
 import { StateEnum } from '../../types/enums';
 import { StorageService } from '../../utils/storage';
@@ -122,8 +123,14 @@ export const resetPassword = createAsyncThunk<
   }
 });
 
-export const signOutUser = createAsyncThunk('auth/signOutUser', async () => {
-  await AuthApi.signOut();
+export const signOutUser = createAsyncThunk<
+  void,
+  { skipRemote?: boolean } | undefined
+>('auth/signOutUser', async opts => {
+  chatSocketService.disconnect();
+  if (!opts?.skipRemote) {
+    await AuthApi.signOut();
+  }
   await googleSignOut();
   await StorageService.clearAuth();
 });

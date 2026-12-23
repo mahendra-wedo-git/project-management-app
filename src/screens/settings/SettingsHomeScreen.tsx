@@ -32,7 +32,6 @@ import type { RootStackParamList } from '../../navigation/types';
 import { resolveAssetUrl } from '../../api/endpoints';
 import { clearAllAppState } from '../../store/bootstrap';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
-import { signOutUser } from '../../store/slices/authSlice';
 import { Role } from '../../types/enums';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
@@ -69,7 +68,6 @@ export const SettingsHomeScreen: React.FC = () => {
     setLoggingOut(true);
     try {
       setLogoutSheetVisible(false);
-      await dispatch(signOutUser());
       await clearAllAppState(dispatch);
       navigation.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
     } finally {

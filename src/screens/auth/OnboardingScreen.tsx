@@ -47,7 +47,7 @@ export const OnboardingScreen: React.FC = () => {
   const [currentIndex, setCurrentIndex] = useState(0);
 
   useEffect(() => {
-    clearAllAppState(dispatch);
+    clearAllAppState(dispatch, { skipRemoteSignOut: true });
   }, [dispatch]);
 
   const handleGetStarted = () => {

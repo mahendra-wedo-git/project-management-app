@@ -1,4 +1,4 @@
-import { sessionCache } from '../utils/storage';
+import { NATIVE_COOKIE_SESSION, sessionCache } from '../utils/storage';
 import { APIs } from './endpoints';
 
 export type ChatEventListener = (payload: Record<string, any>) => void;
@@ -70,10 +70,13 @@ class ChatSocketService {
       const token = sessionCache.accessToken;
       const url = APIs.chatWebSocketUrl(this.workspaceSlug, token);
       const headers: Record<string, string> = {};
-      if (sessionCache.sessionCookie) {
+      if (
+        sessionCache.sessionCookie &&
+        sessionCache.sessionCookie !== NATIVE_COOKIE_SESSION
+      ) {
         headers.Cookie = sessionCache.sessionCookie;
       }
-      if (token && token !== 'session') {
+      if (token && token !== 'session' && !sessionCache.sessionCookie) {
         headers.Authorization = `Bearer ${token}`;
       }
 
@@ -166,6 +169,15 @@ class ChatSocketService {
     } catch {
       return false;
     }
+  }
+
+  refreshConnection(): void {
+    if (this.manuallyClosed || !this.workspaceSlug) return;
+    const slug = this.workspaceSlug;
+    this.disconnect();
+    this.workspaceSlug = slug;
+    this.manuallyClosed = false;
+    this.openConnection();
   }
 
   disconnect(): void {

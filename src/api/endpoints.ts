@@ -44,6 +44,12 @@ export const APIs = {
   get jwtLogin() {
     return `${getBaseApi()}/auth/jwt/login/`;
   },
+  get jwtRefresh() {
+    return `${getBaseApi()}/auth/jwt/refresh/`;
+  },
+  get tokenRefresh() {
+    return `${getBaseApi()}/api/token/refresh/`;
+  },
   get getCsrfToken() {
     return `${getBaseApi()}/auth/get-csrf-token/`;
   },

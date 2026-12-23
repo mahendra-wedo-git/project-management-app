@@ -1,4 +1,5 @@
 import type { AppDispatch, RootState } from './store';
+import { chatSocketService } from '../api/chatSocketService';
 import { fetchConfig, fetchReleaseNotes } from './slices/configSlice';
 import { bootstrapAuth, signOutUser } from './slices/authSlice';
 import {
@@ -95,7 +96,11 @@ export async function resolveAppDependencies(
   dispatch(fetchReleaseNotes());
 }
 
-export async function clearAllAppState(dispatch: AppDispatch): Promise<void> {
+export async function clearAllAppState(
+  dispatch: AppDispatch,
+  options?: { skipSignOut?: boolean; skipRemoteSignOut?: boolean },
+): Promise<void> {
+  chatSocketService.disconnect();
   dispatch(clearChatState());
   dispatch(clearIssuesState());
   dispatch(clearCyclesState());
@@ -107,5 +112,11 @@ export async function clearAllAppState(dispatch: AppDispatch): Promise<void> {
   dispatch(clearWorkspaceState());
   dispatch(clearProfile());
   dispatch(resetUi());
-  await dispatch(signOutUser());
+  if (!options?.skipSignOut) {
+    await dispatch(
+      signOutUser(
+        options?.skipRemoteSignOut ? { skipRemote: true } : undefined,
+      ),
+    );
+  }
 }

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Appearance, StatusBar, StyleSheet } from 'react-native';
+import { Appearance, AppState, StatusBar, StyleSheet } from 'react-native';
 import { Provider } from 'react-redux';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -11,18 +11,21 @@ import {
 } from '@react-navigation/native';
 import NetInfo from '@react-native-community/netinfo';
 import { chatSocketService } from './src/api/chatSocketService';
-import { setOnUnauthorizedHandler } from './src/api/httpClient';
+import {
+  ensureValidSession,
+  setOnTokenRefreshedHandler,
+  setOnUnauthorizedHandler,
+} from './src/api/httpClient';
 import { ToastBanner } from './src/components/ToastBanner';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import type { RootStackParamList } from './src/navigation/types';
 import { clearAllAppState } from './src/store/bootstrap';
-import { useAppDispatch, useAppSelector, useTheme } from './src/store/hooks';
+import { useAppDispatch, useTheme } from './src/store/hooks';
 import {
   parseChatMessage,
   processChatSocketEvent,
   setSocketConnected,
 } from './src/store/slices/chatSlice';
-import { signOutUser } from './src/store/slices/authSlice';
 import { setSystemIsDark } from './src/store/slices/themeSlice';
 import { setOnlineStatus } from './src/store/slices/uiSlice';
 import { store } from './src/store/store';
@@ -97,7 +100,6 @@ function notifyIncomingChatMessage(
 const AppShell: React.FC = () => {
   const dispatch = useAppDispatch();
   const theme = useTheme();
-  const currentUserId = useAppSelector(s => s.profile.userProfile?.id || '');
 
   useEffect(() => {
     initSentry();
@@ -119,6 +121,21 @@ const AppShell: React.FC = () => {
       dispatch(setSystemIsDark(colorScheme === 'dark'));
     });
 
+    const subAppState = AppState.addEventListener('change', nextState => {
+      if (nextState !== 'active') return;
+      const currentState = store.getState();
+      if (!currentState.auth.isAuthenticated) return;
+      ensureValidSession()
+        .then(valid => {
+          if (!valid) return;
+          const slug = store.getState().workspace.selectedWorkspace?.slug;
+          if (slug && !chatSocketService.isConnected) {
+            chatSocketService.connect(slug);
+          }
+        })
+        .catch(() => {});
+    });
+
     const unsubConn = chatSocketService.onConnectionChange(connected => {
       dispatch(setSocketConnected(connected));
     });
@@ -129,22 +146,30 @@ const AppShell: React.FC = () => {
       dispatch(processChatSocketEvent({ event, currentUserId: userId }));
     });
 
+    setOnTokenRefreshedHandler(() => {
+      chatSocketService.refreshConnection();
+    });
+
     setOnUnauthorizedHandler(async () => {
-      await dispatch(signOutUser());
-      await clearAllAppState(dispatch);
+      await clearAllAppState(dispatch, { skipRemoteSignOut: true });
       if (navigationRef.isReady()) {
-        navigationRef.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
+        const currentRoute = navigationRef.getCurrentRoute()?.name;
+        if (currentRoute !== 'Onboarding') {
+          navigationRef.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
+        }
       }
     });
 
     return () => {
       unsubNet();
       subAppearance.remove();
+      subAppState.remove();
       unsubConn();
       unsubEvents();
+      setOnTokenRefreshedHandler(null);
       setOnUnauthorizedHandler(null);
     };
-  }, [dispatch, currentUserId]);
+  }, [dispatch]);
 
   const navTheme = {
     ...DefaultTheme,

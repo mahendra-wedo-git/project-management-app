@@ -23,15 +23,6 @@ export const magicSignInVerifySchema = yup.object({
 export const selfHostedSignInSchema = yup.object({
   email: emailRule,
   password: yup.string().required('*Enter your password'),
-  serverUrl: yup
-    .string()
-    .trim()
-    .optional()
-    .test(
-      'valid-url-if-provided',
-      'Enter a valid https:// or http:// server URL',
-      val => !val || /^https?:\/\/.+/i.test(val),
-    ),
 });
 
 export const signUpSchema = yup.object({

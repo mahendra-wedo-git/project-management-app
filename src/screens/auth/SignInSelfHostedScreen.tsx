@@ -21,7 +21,6 @@ import { signInWithPassword } from '../../store/slices/authSlice';
 import { showToast } from '../../store/slices/uiSlice';
 import { store } from '../../store/store';
 import { StateEnum, ToastType } from '../../types/enums';
-import { StorageService } from '../../utils/storage';
 import { selfHostedSignInSchema } from '../../validation/schemas';
 import type { RootStackParamList } from '../../navigation/types';
 
@@ -30,7 +29,6 @@ type Nav = NativeStackNavigationProp<RootStackParamList, 'SignInSelfHosted'>;
 interface FormValues {
   email: string;
   password: string;
-  serverUrl?: string;
 }
 
 export const SignInSelfHostedScreen: React.FC = () => {
@@ -41,13 +39,10 @@ export const SignInSelfHostedScreen: React.FC = () => {
 
   const { control, handleSubmit } = useForm<FormValues>({
     resolver: yupResolver(selfHostedSignInSchema as any),
-    defaultValues: { email: '', password: '', serverUrl: '' },
+    defaultValues: { email: '', password: '' },
   });
 
   const onSubmit = async (values: FormValues) => {
-    if (values.serverUrl && values.serverUrl.trim().length > 0) {
-      await StorageService.setBaseApiOverride(values.serverUrl.trim());
-    }
     const res = await dispatch(
       signInWithPassword({
         email: values.email.trim(),
@@ -95,15 +90,6 @@ export const SignInSelfHostedScreen: React.FC = () => {
             {' Timely'}
           </CustomText>
         </View>
-
-        <FormInput
-          control={control}
-          name="serverUrl"
-          label="Self-Hosted Server URL (optional)"
-          autoCapitalize="none"
-          keyboardType="url"
-          placeholder="https://timely.example.com"
-        />
 
         <FormInput
           control={control}
