@@ -12,6 +12,7 @@ import {
   normalizeMembers,
   parseRole,
 } from '../../utils/issueNormalizer';
+import { toIsoDateOnly } from '../../utils/timeManager';
 
 export const emptyWorkspace: WorkspaceModel = {
   id: '',
@@ -44,6 +45,7 @@ interface WorkspaceState {
   slackIntegration: any;
   role: Role;
   urlAvailable: boolean;
+  homeDashboardId: string | null;
   dashboardData: Record<string, any>;
   issuesClosedByMonth: Record<string, any>;
   selectedMonth: number;
@@ -71,6 +73,7 @@ const initialState: WorkspaceState = {
   slackIntegration: null,
   role: Role.none,
   urlAvailable: false,
+  homeDashboardId: null,
   dashboardData: {},
   issuesClosedByMonth: {},
   selectedMonth: new Date().getMonth() + 1,
@@ -399,18 +402,260 @@ export const updateWorkspaceMember = createAsyncThunk<
   },
 );
 
+function getWeekDateRange(): { start: string; end: string; today: string } {
+  const now = new Date();
+  const start = new Date(now);
+  start.setDate(now.getDate() - now.getDay());
+  const end = new Date(start);
+  end.setDate(start.getDate() + 6);
+  return {
+    start: toIsoDateOnly(start),
+    end: toIsoDateOnly(end),
+    today: toIsoDateOnly(now),
+  };
+}
+
+function getIssueStateGroup(issue: any): string {
+  return String(
+    issue?.state_detail?.group ?? issue?.state_group ?? '',
+  ).toLowerCase();
+}
+
+function extractDateOnly(value?: string | null): string {
+  if (!value) {
+    return '';
+  }
+  const match = String(value).match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : '';
+}
+
+function buildWeeklyCompletedCounts(issues: any[], month: number): Array<{
+  week_in_month: number;
+  completed_count: number;
+}> {
+  const counts = [0, 0, 0, 0, 0];
+  const currentYear = new Date().getFullYear();
+
+  for (const issue of issues) {
+    const group = getIssueStateGroup(issue);
+    const completedRaw = issue?.completed_at;
+    const isCompleted =
+      Boolean(completedRaw) || group === 'completed' || group === 'done';
+    if (!isCompleted) {
+      continue;
+    }
+    const dateVal = completedRaw || issue?.updated_at;
+    if (!dateVal) {
+      continue;
+    }
+    const parsed = new Date(dateVal);
+    if (Number.isNaN(parsed.getTime())) {
+      continue;
+    }
+    if (parsed.getFullYear() !== currentYear || parsed.getMonth() + 1 !== month) {
+      continue;
+    }
+    const weekIdx = Math.min(4, Math.floor((parsed.getDate() - 1) / 7));
+    counts[weekIdx] += 1;
+  }
+
+  return counts.map((completed_count, idx) => ({
+    week_in_month: idx + 1,
+    completed_count,
+  }));
+}
+
+function deduplicateIssues(issues: any[]): any[] {
+  const seen = new Set<string>();
+  const result: any[] = [];
+  for (const issue of issues) {
+    if (!issue || typeof issue !== 'object') {
+      continue;
+    }
+    const key = issue.id
+      ? String(issue.id)
+      : `${issue.project_id ?? issue.project ?? ''}-${issue.sequence_id ?? ''}-${issue.name ?? ''}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    result.push(issue);
+  }
+  return result;
+}
+
 export const fetchDashboard = createAsyncThunk<
   Record<string, any>,
   { slug: string }
->('workspace/fetchDashboard', async ({ slug }, { rejectWithValue }) => {
+>('workspace/fetchDashboard', async ({ slug }, { getState, rejectWithValue }) => {
   try {
-    const res = await apiRequest({
-      url: APIs.dashboard(slug),
-      method: HttpMethod.get,
-      hasAuth: true,
-      hasBody: false,
-    });
-    return res.data ?? {};
+    const state = getState() as any;
+    const userId = String(state?.profile?.userProfile?.id ?? '');
+    const { start: weekStart, end: weekEnd, today } = getWeekDateRange();
+
+    const safeGet = async (url: string) => {
+      try {
+        const res = await apiRequest({
+          url,
+          method: HttpMethod.get,
+          hasAuth: true,
+          hasBody: false,
+        });
+        return res.data;
+      } catch {
+        return null;
+      }
+    };
+
+    const [homeRes, userStatsRes, userIssuesRes, legacyRes] = await Promise.all([
+      safeGet(APIs.homeDashboard(slug)),
+      userId ? safeGet(APIs.userStats(slug, userId)) : Promise.resolve(null),
+      userId
+        ? safeGet(
+            `${APIs.userIssues(slug, userId)}?assignees=${encodeURIComponent(userId)}&per_page=200`,
+          )
+        : Promise.resolve(null),
+      safeGet(APIs.dashboard(slug)),
+    ]);
+
+    const dashboardId = homeRes?.dashboard?.id
+      ? String(homeRes.dashboard.id)
+      : null;
+
+    let overviewRes: any = null;
+    let overdueRes: any = null;
+    let dueWeekRes: any = null;
+    let stateGroupRes: any = null;
+
+    if (dashboardId) {
+      [overviewRes, overdueRes, dueWeekRes, stateGroupRes] = await Promise.all([
+        safeGet(
+          APIs.dashboardWidgetStats(slug, dashboardId, {
+            widget_key: 'overview_stats',
+          }),
+        ),
+        safeGet(
+          APIs.dashboardWidgetStats(slug, dashboardId, {
+            widget_key: 'assigned_issues',
+            issue_type: 'overdue',
+          }),
+        ),
+        safeGet(
+          APIs.dashboardWidgetStats(slug, dashboardId, {
+            widget_key: 'assigned_issues',
+            issue_type: 'upcoming',
+            target_date: `${weekStart};after,${weekEnd};before`,
+          }),
+        ),
+        safeGet(
+          APIs.dashboardWidgetStats(slug, dashboardId, {
+            widget_key: 'issues_by_state_groups',
+          }),
+        ),
+      ]);
+    }
+
+    const assignedIssues = extractList<any>(userIssuesRes);
+    const derivedOverdue = assignedIssues
+      .filter(issue => {
+        const due = extractDateOnly(issue?.target_date);
+        const grp = getIssueStateGroup(issue);
+        return (
+          Boolean(due) &&
+          due < today &&
+          grp !== 'completed' &&
+          grp !== 'done' &&
+          grp !== 'cancelled'
+        );
+      })
+      .sort((a, b) =>
+        extractDateOnly(a?.target_date).localeCompare(
+          extractDateOnly(b?.target_date),
+        ),
+      );
+
+    const derivedDueThisWeek = assignedIssues.filter(issue => {
+      const due = extractDateOnly(issue?.target_date);
+      const grp = getIssueStateGroup(issue);
+      return (
+        Boolean(due) &&
+        due >= weekStart &&
+        due <= weekEnd &&
+        grp !== 'completed' &&
+        grp !== 'done' &&
+        grp !== 'cancelled'
+      );
+    }).length;
+
+    const widgetOverdue = Array.isArray(overdueRes?.issues)
+      ? overdueRes.issues
+      : null;
+    const rawOverdueIssues =
+      widgetOverdue && widgetOverdue.length > 0
+        ? widgetOverdue
+        : Array.isArray(legacyRes?.overdue_issues) &&
+          legacyRes.overdue_issues.length > 0
+        ? legacyRes.overdue_issues
+        : derivedOverdue;
+    const overdueIssues = deduplicateIssues(rawOverdueIssues);
+
+    const widgetStateDist = Array.isArray(stateGroupRes)
+      ? stateGroupRes.map((item: any) => ({
+          state_group: item?.state ?? item?.state_group ?? 'state',
+          name: item?.state ?? item?.state_group ?? 'State',
+          state_count: Number(item?.count ?? item?.state_count ?? 0),
+        }))
+      : null;
+    const userStatsDist = Array.isArray(userStatsRes?.state_distribution)
+      ? userStatsRes.state_distribution
+      : null;
+    const legacyDist = Array.isArray(legacyRes?.state_distribution)
+      ? legacyRes.state_distribution
+      : [];
+
+    const stateDistribution =
+      widgetStateDist && widgetStateDist.some((s: any) => s.state_count > 0)
+        ? widgetStateDist
+        : userStatsDist && userStatsDist.length > 0
+        ? userStatsDist
+        : widgetStateDist ?? legacyDist;
+
+    const assignedIssuesCount =
+      overviewRes?.assigned_issues_count ??
+      userStatsRes?.assigned_issues ??
+      legacyRes?.assigned_issues_count ??
+      assignedIssues.length;
+
+    const pendingIssuesCount =
+      userStatsRes?.pending_issues ??
+      overviewRes?.pending_issues_count ??
+      legacyRes?.pending_issues_count ??
+      0;
+
+    const completedIssuesCount =
+      userStatsRes?.completed_issues ??
+      overviewRes?.completed_issues_count ??
+      legacyRes?.completed_issues_count ??
+      0;
+
+    const dueWeekCount =
+      dueWeekRes?.count ??
+      (Array.isArray(dueWeekRes?.issues)
+        ? dueWeekRes.issues.length
+        : undefined) ??
+      legacyRes?.issues_due_week_count ??
+      derivedDueThisWeek;
+
+    return {
+      ...(legacyRes ?? {}),
+      home_dashboard_id: dashboardId,
+      assigned_issues_count: Number(assignedIssuesCount ?? 0),
+      pending_issues_count: Number(pendingIssuesCount ?? 0),
+      completed_issues_count: Number(completedIssuesCount ?? 0),
+      issues_due_week_count: Number(dueWeekCount ?? 0),
+      overdue_issues: overdueIssues,
+      state_distribution: stateDistribution,
+    };
   } catch (err) {
     return rejectWithValue(extractErrorMessage(err));
   }
@@ -421,15 +666,70 @@ export const fetchIssuesClosedByMonth = createAsyncThunk<
   { slug: string; month: number }
 >(
   'workspace/fetchIssuesClosedByMonth',
-  async ({ slug, month }, { rejectWithValue }) => {
+  async ({ slug, month }, { getState, rejectWithValue }) => {
     try {
-      const res = await apiRequest({
-        url: APIs.dashboard(slug, month),
-        method: HttpMethod.get,
-        hasAuth: true,
-        hasBody: false,
-      });
-      return { data: res.data ?? {}, month };
+      const state = getState() as any;
+      const userId = String(state?.profile?.userProfile?.id ?? '');
+      const homeDashboardId = state?.workspace?.homeDashboardId ?? null;
+
+      const safeGet = async (url: string) => {
+        try {
+          const res = await apiRequest({
+            url,
+            method: HttpMethod.get,
+            hasAuth: true,
+            hasBody: false,
+          });
+          return res.data;
+        } catch {
+          return null;
+        }
+      };
+
+      const [legacyRes, userIssuesRes, widgetCompletedRes] = await Promise.all([
+        safeGet(APIs.dashboard(slug, month)),
+        userId
+          ? safeGet(
+              `${APIs.userIssues(slug, userId)}?assignees=${encodeURIComponent(userId)}&state_group=completed&per_page=200`,
+            )
+          : Promise.resolve(null),
+        homeDashboardId
+          ? safeGet(
+              APIs.dashboardWidgetStats(slug, homeDashboardId, {
+                widget_key: 'assigned_issues',
+                issue_type: 'completed',
+              }),
+            )
+          : Promise.resolve(null),
+      ]);
+
+      const legacyCompleted = legacyRes?.completed_issues;
+      if (Array.isArray(legacyCompleted) && legacyCompleted.length > 0) {
+        return { data: legacyRes, month };
+      }
+
+      const mergedMap = new Map<string, any>();
+      for (const issue of [
+        ...extractList<any>(userIssuesRes),
+        ...(Array.isArray(widgetCompletedRes?.issues)
+          ? widgetCompletedRes.issues
+          : []),
+      ]) {
+        const key = String(issue?.id ?? mergedMap.size);
+        if (!mergedMap.has(key)) {
+          mergedMap.set(key, issue);
+        }
+      }
+
+      const weeklyCounts = buildWeeklyCompletedCounts(
+        Array.from(mergedMap.values()),
+        month,
+      );
+
+      return {
+        data: { completed_issues: weeklyCounts },
+        month,
+      };
     } catch (err) {
       return rejectWithValue(extractErrorMessage(err));
     }
@@ -629,6 +929,9 @@ const workspaceSlice = createSlice({
       })
       .addCase(fetchDashboard.fulfilled, (state, action) => {
         state.dashboardData = action.payload;
+        if (action.payload?.home_dashboard_id) {
+          state.homeDashboardId = String(action.payload.home_dashboard_id);
+        }
         state.dashboardState = StateEnum.success;
       })
       .addCase(fetchDashboard.rejected, state => {

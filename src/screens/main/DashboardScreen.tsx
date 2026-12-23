@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Image,
   RefreshControl,
@@ -6,6 +6,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { CompositeNavigationProp } from '@react-navigation/native';
@@ -13,7 +14,8 @@ import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronDown, Plus, Search } from 'lucide-react-native';
-import { ImageAssets, SvgAssets } from '../../assets';
+import Svg, { Circle, G, Line, Polyline, Text as SvgText } from 'react-native-svg';
+import { ImageAssets } from '../../assets';
 import { MemberAvatar } from '../../components/Avatar';
 import { AppBottomSheet } from '../../components/AppBottomSheet';
 import { CustomButton } from '../../components/CustomButton';
@@ -27,9 +29,8 @@ import {
   fetchIssuesClosedByMonth,
   fetchWorkspaces,
 } from '../../store/slices/workspaceSlice';
-import { fetchProjects } from '../../store/slices/projectsSlice';
 import { Role, StateEnum } from '../../types/enums';
-import { MONTH_LIST, formatShortDate } from '../../utils/timeManager';
+import { MONTH_LIST, formatMonthDay } from '../../utils/timeManager';
 import type { HomeTabParamList, RootStackParamList } from '../../navigation/types';
 
 type Nav = CompositeNavigationProp<
@@ -37,17 +38,261 @@ type Nav = CompositeNavigationProp<
   NativeStackNavigationProp<RootStackParamList>
 >;
 
-const GRID_CARDS = [
-  { label: 'Issues assigned to you', key: 'assigned_issues_count' },
-  { label: 'Pending Issues', key: 'pending_issues_count' },
-  { label: 'Completed Issues', key: 'completed_issues_count' },
-  { label: 'Due by this week', key: 'issues_due_week_count' },
-];
+const STAT_ROWS = [
+  [
+    { label: 'Tickets assigned to you', key: 'assigned_issues_count' },
+    { label: 'Pending Tickets', key: 'pending_issues_count' },
+  ],
+  [
+    { label: 'Completed Tickets', key: 'completed_issues_count' },
+    { label: 'Due by this week', key: 'issues_due_week_count' },
+  ],
+] as const;
+
+const STATE_GROUP_COLORS: Record<string, string> = {
+  backlog: '#D4D4D8',
+  unstarted: '#3F76FF',
+  started: '#F59E0B',
+  completed: '#09A953',
+  done: '#16A34A',
+  testing: '#1E64A2',
+  cancelled: '#EF4444',
+};
+
+const CLOSED_LINE_COLOR = '#E879F9';
+const WEEK_LABELS = ['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Week 5'];
+
+function capitalizeLabel(value?: string | null): string {
+  const s = String(value ?? '').trim();
+  if (!s) {
+    return 'State';
+  }
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function getOverdueDaysLabel(dateStr?: string | null): string {
+  if (!dateStr) {
+    return '0d';
+  }
+  const dateOnlyMatch = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const target = dateOnlyMatch
+    ? new Date(
+        Number(dateOnlyMatch[1]),
+        Number(dateOnlyMatch[2]) - 1,
+        Number(dateOnlyMatch[3]),
+      )
+    : new Date(dateStr);
+  if (Number.isNaN(target.getTime())) {
+    return '0d';
+  }
+  target.setHours(0, 0, 0, 0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diffDays = Math.max(
+    0,
+    Math.round((today.getTime() - target.getTime()) / (1000 * 60 * 60 * 24)),
+  );
+  return `${diffDays}d`;
+}
+
+function extractWeeklyClosedCounts(completedIssues: any[]): number[] {
+  const counts = [0, 0, 0, 0, 0];
+  if (!Array.isArray(completedIssues) || completedIssues.length === 0) {
+    return counts;
+  }
+
+  const hasExplicitWeek = completedIssues.some(
+    item =>
+      item &&
+      typeof item === 'object' &&
+      (item.week_in_month != null || item.week != null),
+  );
+  if (hasExplicitWeek) {
+    const usesZeroIndex = completedIssues.some(
+      item => Number(item?.week_in_month ?? item?.week) === 0,
+    );
+    for (const item of completedIssues) {
+      const rawWeek = Number(item?.week_in_month ?? item?.week);
+      if (Number.isNaN(rawWeek)) {
+        continue;
+      }
+      const idx = usesZeroIndex ? rawWeek : rawWeek - 1;
+      if (idx >= 0 && idx < counts.length) {
+        counts[idx] = Number(
+          item?.completed_count ?? item?.count ?? item?.total ?? 0,
+        );
+      }
+    }
+    return counts;
+  }
+
+  for (const item of completedIssues) {
+    const dateVal = item?.completed_at ?? item?.updated_at ?? item?.created_at;
+    if (!dateVal) {
+      continue;
+    }
+    const parsed = new Date(dateVal);
+    if (!Number.isNaN(parsed.getTime())) {
+      const weekIdx = Math.min(4, Math.floor((parsed.getDate() - 1) / 7));
+      counts[weekIdx] += 1;
+    }
+  }
+  return counts;
+}
+
+interface StateSegment {
+  label: string;
+  count: number;
+  color: string;
+}
+
+const IssuesByStateDonut: React.FC<{
+  segments: StateSegment[];
+  emptyTrackColor: string;
+}> = ({ segments, emptyTrackColor }) => {
+  const size = 124;
+  const cx = size / 2;
+  const cy = size / 2;
+  const radius = 46;
+  const strokeWidth = 18;
+  const circumference = 2 * Math.PI * radius;
+
+  const nonZero = segments.filter(s => s.count > 0);
+  const total = nonZero.reduce((sum, s) => sum + s.count, 0);
+
+  if (total === 0) {
+    return (
+      <Svg width={size} height={size}>
+        <Circle
+          cx={cx}
+          cy={cy}
+          r={radius}
+          fill="none"
+          stroke={emptyTrackColor}
+          strokeWidth={strokeWidth}
+        />
+      </Svg>
+    );
+  }
+
+  const gap = nonZero.length > 1 ? 2 : 0;
+  let cumulative = 0;
+
+  return (
+    <Svg width={size} height={size}>
+      {nonZero.map((seg, idx) => {
+        const rawLen = (seg.count / total) * circumference;
+        const dashLen = Math.max(0, rawLen - gap);
+        const offset = -cumulative;
+        cumulative += rawLen;
+
+        return (
+          <Circle
+            key={`${seg.label}-${idx}`}
+            cx={cx}
+            cy={cy}
+            r={radius}
+            fill="none"
+            stroke={seg.color}
+            strokeWidth={strokeWidth}
+            strokeDasharray={[dashLen, circumference]}
+            strokeDashoffset={offset}
+            rotation={-90}
+            origin={`${cx}, ${cy}`}
+          />
+        );
+      })}
+    </Svg>
+  );
+};
+
+const IssuesClosedLineChart: React.FC<{
+  counts: number[];
+  chartWidth: number;
+}> = ({ counts, chartWidth }) => {
+  const theme = useTheme();
+  const height = 178;
+  const leftPad = 30;
+  const rightPad = 20;
+  const topPad = 12;
+  const bottomPad = 28;
+  const plotW = Math.max(120, chartWidth - leftPad - rightPad);
+  const plotH = height - topPad - bottomPad;
+  const baselineY = topPad + plotH;
+
+  const maxCount = Math.max(...counts, 0);
+  const step = maxCount <= 10 ? 2 : Math.ceil(maxCount / 10) * 2;
+  const yMax = step * 5;
+  const yTicks = [0, step, step * 2, step * 3, step * 4, yMax];
+
+  const xInset = 12;
+  const usableW = Math.max(60, plotW - xInset * 2);
+  const points = counts.map((count, idx) => {
+    const x =
+      leftPad +
+      xInset +
+      (counts.length > 1 ? (idx / (counts.length - 1)) * usableW : usableW / 2);
+    const y = baselineY - (Math.min(count, yMax) / yMax) * plotH;
+    return { x, y, count };
+  });
+
+  const polylinePoints = points.map(p => `${p.x},${p.y}`).join(' ');
+
+  return (
+    <Svg width={chartWidth} height={height}>
+      {yTicks.map(tick => {
+        const y = baselineY - (tick / yMax) * plotH;
+        return (
+          <G key={`y-${tick}`}>
+            <Line
+              x1={leftPad}
+              y1={y}
+              x2={chartWidth - rightPad}
+              y2={y}
+              stroke={theme.borderSubtle00Color}
+              strokeWidth={1}
+            />
+            <SvgText
+              x={leftPad - 8}
+              y={y + 4}
+              fontSize={11}
+              fill={theme.tertiaryTextColor}
+              textAnchor="end">
+              {String(tick)}
+            </SvgText>
+          </G>
+        );
+      })}
+
+      <Polyline
+        points={polylinePoints}
+        fill="none"
+        stroke={CLOSED_LINE_COLOR}
+        strokeWidth={1.6}
+      />
+
+      {points.map((pt, idx) => (
+        <G key={`pt-${idx}`}>
+          <Circle cx={pt.x} cy={pt.y} r={3.5} fill={CLOSED_LINE_COLOR} />
+          <SvgText
+            x={pt.x}
+            y={baselineY + 18}
+            fontSize={11}
+            fill={theme.tertiaryTextColor}
+            textAnchor="middle">
+            {WEEK_LABELS[idx] ?? `Week ${idx + 1}`}
+          </SvgText>
+        </G>
+      ))}
+    </Svg>
+  );
+};
 
 export const DashboardScreen: React.FC = () => {
   const navigation = useNavigation<Nav>();
   const dispatch = useAppDispatch();
   const theme = useTheme();
+  const { width: windowWidth } = useWindowDimensions();
 
   const profile = useAppSelector(s => s.profile.userProfile);
   const selectedWorkspace = useAppSelector(s => s.workspace.selectedWorkspace);
@@ -60,12 +305,16 @@ export const DashboardScreen: React.FC = () => {
   const projects = useAppSelector(s => s.projects.projects);
   const projectsStatus = useAppSelector(s => s.projects.projectsStatus);
   const webUrl = useAppSelector(s => s.config.data.webUrl);
-  const unreadInbox = useAppSelector(s => s.notifications.counts.total);
 
   const [refreshing, setRefreshing] = useState(false);
   const [wsSheetOpen, setWsSheetOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [monthSheetOpen, setMonthSheetOpen] = useState(false);
+  const [chartContainerWidth, setChartContainerWidth] = useState(
+    Math.max(240, windowWidth - 60),
+  );
+
+  const userId = profile.id;
 
   useEffect(() => {
     if (selectedWorkspace.slug) {
@@ -77,7 +326,7 @@ export const DashboardScreen: React.FC = () => {
         }),
       );
     }
-  }, [selectedWorkspace.slug, selectedMonth, dispatch]);
+  }, [selectedWorkspace.slug, selectedMonth, userId, dispatch]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -92,6 +341,14 @@ export const DashboardScreen: React.FC = () => {
         selectedWorkspace.slug
           ? dispatch(fetchDashboard({ slug: selectedWorkspace.slug }))
           : Promise.resolve(),
+        selectedWorkspace.slug
+          ? dispatch(
+              fetchIssuesClosedByMonth({
+                slug: selectedWorkspace.slug,
+                month: selectedMonth,
+              }),
+            )
+          : Promise.resolve(),
       ]);
     } finally {
       setRefreshing(false);
@@ -104,17 +361,63 @@ export const DashboardScreen: React.FC = () => {
     hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good evening';
   const isDay = hour >= 5 && hour < 19;
   const firstName = (profile.first_name || '').split(' ')[0];
+  const dateLabel = now.toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+  });
+  const timeLabel = now.toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 
-  const overdueIssues: any[] = dashboardData.overdue_issues ?? [];
-  const upcomingIssues: any[] = dashboardData.upcoming_issues ?? [];
-  const stateDistribution: any[] = dashboardData.state_distribution ?? [];
-  const completedIssues: any[] = issuesClosedByMonth.completed_issues ?? [];
+  const overdueIssues = useMemo(() => {
+    const raw: any[] = dashboardData.overdue_issues ?? [];
+    const seen = new Set<string>();
+    return raw.filter(issue => {
+      if (!issue || typeof issue !== 'object') {
+        return false;
+      }
+      const key = issue.id
+        ? String(issue.id)
+        : `${issue.project_id ?? issue.project ?? ''}-${issue.sequence_id ?? ''}-${issue.name ?? ''}`;
+      if (seen.has(key)) {
+        return false;
+      }
+      seen.add(key);
+      return true;
+    });
+  }, [dashboardData.overdue_issues]);
   const isAdminOrMember = role === Role.admin || role === Role.member;
 
-  const totalStateCount = stateDistribution.reduce(
-    (sum, s) => sum + Number(s?.state_count ?? 0),
-    0,
+  const stateSegments = useMemo<StateSegment[]>(() => {
+    const stateDistribution: any[] = dashboardData.state_distribution ?? [];
+    const mapped = stateDistribution.map((st, idx) => {
+      const label = capitalizeLabel(st?.name ?? st?.state_group ?? 'State');
+      const groupKey = String(st?.state_group ?? st?.name ?? '').toLowerCase();
+      const color =
+        st?.color ||
+        st?.state__color ||
+        STATE_GROUP_COLORS[groupKey] ||
+        getPaletteColor(idx);
+      return {
+        label,
+        count: Number(st?.state_count ?? 0),
+        color,
+      };
+    });
+    const nonZero = mapped.filter(s => s.count > 0);
+    return nonZero.length > 0 ? nonZero : mapped;
+  }, [dashboardData.state_distribution]);
+
+  const weeklyClosedCounts = useMemo(
+    () => extractWeeklyClosedCounts(issuesClosedByMonth.completed_issues ?? []),
+    [issuesClosedByMonth.completed_issues],
   );
+
+  const overdueHeaderBg = theme.isDark
+    ? 'rgba(239, 68, 68, 0.14)'
+    : '#FDF2F2';
 
   return (
     <SafeAreaView
@@ -140,51 +443,31 @@ export const DashboardScreen: React.FC = () => {
             style={styles.wsLogo}
           />
           <CustomText
-            variant="H6"
+            variant="H5"
             weight="Semibold"
             numberOfLines={1}
             style={styles.wsName}>
             {selectedWorkspace.name || 'Workspace'}
           </CustomText>
-          <ChevronDown size={18} color={theme.primaryTextColor} />
         </TouchableOpacity>
 
         <View style={styles.headerActions}>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Open inbox"
-            onPress={() => navigation.navigate('Inbox')}
+            accessibilityLabel="Create ticket"
+            onPress={() => navigation.navigate('CreateIssue', {})}
             style={[
-              styles.searchBtn,
+              styles.headerIconBtn,
               { backgroundColor: theme.tertiaryBackgroundDefaultColor },
             ]}>
-            <SvgAssets.notification
-              width={20}
-              height={20}
-              color={theme.primaryTextColor}
-            />
-            {unreadInbox > 0 ? (
-              <View
-                style={[
-                  styles.inboxBadge,
-                  { backgroundColor: theme.primaryColour },
-                ]}>
-                <CustomText
-                  fontSize={9}
-                  weight="Bold"
-                  overrideColor
-                  color="#FFFFFF">
-                  {unreadInbox > 99 ? '99+' : String(unreadInbox)}
-                </CustomText>
-              </View>
-            ) : null}
+            <Plus size={19} color={theme.primaryTextColor} />
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Search"
             onPress={() => setSearchOpen(true)}
             style={[
-              styles.searchBtn,
+              styles.headerIconBtn,
               { backgroundColor: theme.tertiaryBackgroundDefaultColor },
             ]}>
             <Search size={18} color={theme.primaryTextColor} />
@@ -204,7 +487,7 @@ export const DashboardScreen: React.FC = () => {
         {/* Greeting */}
         <View style={styles.greetingWrap}>
           <CustomText variant="H5" weight="Semibold" numberOfLines={1}>
-            {`${greeting}, ${firstName}`}
+            {firstName ? `${greeting}, ${firstName}` : greeting}
           </CustomText>
           <View style={styles.dateRow}>
             <Image
@@ -215,56 +498,10 @@ export const DashboardScreen: React.FC = () => {
               variant="XSmall"
               weight="Medium"
               color={theme.placeholderTextColor}>
-              {now.toLocaleDateString(undefined, {
-                weekday: 'long',
-                month: 'short',
-                day: 'numeric',
-              })}
+              {`${dateLabel}, ${timeLabel}`}
             </CustomText>
           </View>
         </View>
-
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Open projects"
-          onPress={() => {
-            if (selectedWorkspace.slug) {
-              dispatch(fetchProjects({ slug: selectedWorkspace.slug }));
-            }
-            navigation.navigate('Projects');
-          }}
-          style={[
-            styles.projectsShortcut,
-            {
-              backgroundColor: theme.secondaryBackgroundDefaultColor,
-              borderColor: theme.borderSubtle01Color,
-            },
-          ]}>
-          <View
-            style={[
-              styles.projectsShortcutIcon,
-              { backgroundColor: theme.primaryBackgroundSelectedColour },
-            ]}>
-            <SvgAssets.projects
-              width={20}
-              height={20}
-              color={theme.primaryColour}
-            />
-          </View>
-          <View style={styles.projectsShortcutText}>
-            <CustomText variant="Small" weight="Semibold">
-              Projects
-            </CustomText>
-            <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-              Browse and manage workspace projects
-            </CustomText>
-          </View>
-          <ChevronDown
-            size={18}
-            color={theme.placeholderTextColor}
-            style={styles.projectsShortcutChevron}
-          />
-        </TouchableOpacity>
 
         {/* Empty Projects Callout */}
         {projects.length === 0 &&
@@ -285,7 +522,7 @@ export const DashboardScreen: React.FC = () => {
               variant="Small"
               color={theme.placeholderTextColor}
               style={styles.mt6}>
-              Organize issues, cycles, and modules inside a project.
+              Organize tickets, cycles, and modules inside a project.
             </CustomText>
             <CustomButton
               text="Create Project"
@@ -297,173 +534,189 @@ export const DashboardScreen: React.FC = () => {
         ) : null}
 
         {/* 2x2 Quick Info Grid */}
-        {projects.length > 0 ? (
-          <View style={styles.grid}>
-            {GRID_CARDS.map(card => (
-              <View
-                key={card.key}
-                style={[
-                  styles.gridCard,
-                  {
-                    backgroundColor: theme.secondaryBackgroundDefaultColor,
-                    borderColor: theme.borderSubtle01Color,
-                  },
-                ]}>
-                <CustomText
-                  variant="H4"
-                  weight="Bold"
-                  color={theme.primaryTextColor}>
-                  {String(dashboardData[card.key] ?? 0)}
-                </CustomText>
-                <CustomText
-                  variant="XSmall"
-                  color={theme.placeholderTextColor}
-                  style={styles.mt4}>
-                  {card.label}
+        <View style={styles.grid}>
+          {STAT_ROWS.map((row, rowIdx) => (
+            <View key={rowIdx} style={styles.gridRow}>
+              {row.map(card => (
+                <View
+                  key={card.key}
+                  style={[
+                    styles.gridCard,
+                    {
+                      backgroundColor: theme.primaryBackgroundDefaultColor,
+                      borderColor: theme.borderSubtle01Color,
+                    },
+                  ]}>
+                  <CustomText
+                    variant="XSmall"
+                    color={theme.tertiaryTextColor}
+                    numberOfLines={1}>
+                    {card.label}
+                  </CustomText>
+                  <CustomText
+                    variant="H4"
+                    weight="Bold"
+                    color={theme.primaryTextColor}
+                    style={styles.statValue}>
+                    {String(dashboardData[card.key] ?? 0)}
+                  </CustomText>
+                </View>
+              ))}
+            </View>
+          ))}
+        </View>
+
+        {/* Overdue Tickets */}
+        <View style={styles.section}>
+          <CustomText variant="Medium" weight="Semibold" style={styles.mb10}>
+            Overdue Tickets
+          </CustomText>
+          <View
+            style={[
+              styles.box,
+              {
+                backgroundColor: theme.primaryBackgroundDefaultColor,
+                borderColor: theme.borderSubtle01Color,
+              },
+            ]}>
+            <View
+              style={[
+                styles.overdueHeaderRow,
+                { backgroundColor: overdueHeaderBg },
+              ]}>
+              <CustomText
+                variant="Small"
+                weight="Semibold"
+                style={styles.overdueColDays}>
+                Overdue
+              </CustomText>
+              <CustomText
+                variant="Small"
+                weight="Semibold"
+                style={styles.overdueColIssue}>
+                Ticket
+              </CustomText>
+              <CustomText
+                variant="Small"
+                weight="Semibold"
+                textAlign="right"
+                style={styles.overdueColDate}>
+                Due Date
+              </CustomText>
+            </View>
+
+            {overdueIssues.length === 0 ? (
+              <View style={styles.emptyCardContent}>
+                <CustomText variant="Small" color={theme.placeholderTextColor}>
+                  No overdue tickets
                 </CustomText>
               </View>
-            ))}
-          </View>
-        ) : null}
-
-        {/* Overdue Issues */}
-        {overdueIssues.length > 0 ? (
-          <View style={styles.section}>
-            <CustomText variant="Medium" weight="Semibold" style={styles.mb10}>
-              Overdue Issues
-            </CustomText>
-            <View
-              style={[
-                styles.box,
-                { borderColor: theme.borderSubtle01Color },
-              ]}>
-              {overdueIssues.slice(0, 6).map((issue, idx) => (
+            ) : (
+              overdueIssues.slice(0, 5).map((issue, idx) => (
                 <TouchableOpacity
                   key={`${issue.id}-${idx}`}
+                  activeOpacity={0.7}
                   onPress={() =>
                     navigation.navigate('IssueDetail', {
-                      projectId: issue.project_id ?? issue.project,
+                      projectId:
+                        issue.project_id ??
+                        issue.project ??
+                        issue.project_detail?.id,
                       issueId: issue.id,
-                      title: `${issue.project__identifier ?? ''}-${issue.sequence_id ?? ''}`,
+                      title: `${
+                        issue.project__identifier ??
+                        issue.project_detail?.identifier ??
+                        ''
+                      }-${issue.sequence_id ?? ''}`,
                     })
                   }
-                  style={[
-                    styles.issueRow,
-                    { borderBottomColor: theme.borderSubtle01Color },
-                  ]}>
+                  style={styles.overdueRow}>
                   <CustomText
                     variant="Small"
                     weight="Medium"
-                    numberOfLines={1}
-                    style={styles.flex1}>
-                    {issue.name}
+                    color={theme.textErrorColor}
+                    style={styles.overdueColDays}>
+                    {getOverdueDaysLabel(issue.target_date)}
                   </CustomText>
-                  <CustomText
-                    variant="XSmall"
-                    color={theme.textErrorColor}>
-                    {formatShortDate(issue.target_date)}
-                  </CustomText>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        ) : null}
-
-        {/* Upcoming Issues */}
-        {upcomingIssues.length > 0 ? (
-          <View style={styles.section}>
-            <CustomText variant="Medium" weight="Semibold" style={styles.mb10}>
-              Upcoming Issues
-            </CustomText>
-            <View
-              style={[
-                styles.box,
-                { borderColor: theme.borderSubtle01Color },
-              ]}>
-              {upcomingIssues.slice(0, 6).map((issue, idx) => (
-                <TouchableOpacity
-                  key={`${issue.id}-${idx}`}
-                  onPress={() =>
-                    navigation.navigate('IssueDetail', {
-                      projectId: issue.project_id ?? issue.project,
-                      issueId: issue.id,
-                      title: `${issue.project__identifier ?? ''}-${issue.sequence_id ?? ''}`,
-                    })
-                  }
-                  style={[
-                    styles.issueRow,
-                    { borderBottomColor: theme.borderSubtle01Color },
-                  ]}>
                   <CustomText
                     variant="Small"
-                    weight="Medium"
                     numberOfLines={1}
-                    style={styles.flex1}>
+                    style={styles.overdueColIssue}>
                     {issue.name}
                   </CustomText>
                   <CustomText
-                    variant="XSmall"
-                    color={theme.placeholderTextColor}>
-                    {formatShortDate(issue.target_date)}
+                    variant="Small"
+                    textAlign="right"
+                    style={styles.overdueColDate}>
+                    {formatMonthDay(issue.target_date)}
                   </CustomText>
                 </TouchableOpacity>
-              ))}
-            </View>
+              ))
+            )}
           </View>
-        ) : null}
+        </View>
 
-        {/* Issues by States */}
-        {stateDistribution.length > 0 ? (
-          <View style={styles.section}>
-            <CustomText variant="Medium" weight="Semibold" style={styles.mb10}>
-              Issues by State
-            </CustomText>
-            <View
-              style={[
-                styles.box,
-                { borderColor: theme.borderSubtle01Color, padding: 14 },
-              ]}>
-              {stateDistribution.map((st, idx) => {
-                const count = Number(st?.state_count ?? 0);
-                const pct =
-                  totalStateCount > 0 ? (count / totalStateCount) * 100 : 0;
-                return (
-                  <View key={idx} style={styles.stateBarRow}>
-                    <View style={styles.stateLabelRow}>
-                      <CustomText variant="Small" weight="Medium">
-                        {st.state_group ?? st.name ?? 'State'}
-                      </CustomText>
-                      <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-                        {`${count} (${Math.round(pct)}%)`}
+        {/* Tickets by states */}
+        <View style={styles.section}>
+          <CustomText variant="Medium" weight="Semibold" style={styles.mb10}>
+            Tickets by states
+          </CustomText>
+          <View
+            style={[
+              styles.box,
+              styles.stateCard,
+              {
+                backgroundColor: theme.primaryBackgroundDefaultColor,
+                borderColor: theme.borderSubtle01Color,
+              },
+            ]}>
+            {stateSegments.length === 0 ? (
+              <View style={styles.emptyCardContent}>
+                <CustomText variant="Small" color={theme.placeholderTextColor}>
+                  No state distribution data
+                </CustomText>
+              </View>
+            ) : (
+              <View style={styles.stateContentRow}>
+                <IssuesByStateDonut
+                  segments={stateSegments}
+                  emptyTrackColor={theme.tertiaryBackgroundDefaultColor}
+                />
+                <View style={styles.stateLegendList}>
+                  {stateSegments.map((seg, idx) => (
+                    <View key={`${seg.label}-${idx}`} style={styles.stateLegendRow}>
+                      <View style={styles.stateLegendLeft}>
+                        <View
+                          style={[
+                            styles.stateLegendSwatch,
+                            { backgroundColor: seg.color },
+                          ]}
+                        />
+                        <CustomText
+                          variant="Small"
+                          color={theme.primaryTextColor}
+                          numberOfLines={1}>
+                          {seg.label}
+                        </CustomText>
+                      </View>
+                      <CustomText
+                        variant="Small"
+                        color={theme.primaryTextColor}>
+                        {String(seg.count)}
                       </CustomText>
                     </View>
-                    <View
-                      style={[
-                        styles.barTrack,
-                        { backgroundColor: theme.tertiaryBackgroundDefaultColor },
-                      ]}>
-                      <View
-                        style={[
-                          styles.barFill,
-                          {
-                            width: `${Math.max(4, pct)}%`,
-                            backgroundColor: getPaletteColor(idx),
-                          },
-                        ]}
-                      />
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
+                  ))}
+                </View>
+              </View>
+            )}
           </View>
-        ) : null}
+        </View>
 
-        {/* Issues Closed This Month */}
+        {/* Tickets closed by you */}
         <View style={styles.section}>
           <View style={styles.closedHeader}>
             <CustomText variant="Medium" weight="Semibold">
-              Issues Closed by You
+              Tickets closed by you
             </CustomText>
             <TouchableOpacity
               onPress={() => setMonthSheetOpen(true)}
@@ -478,16 +731,30 @@ export const DashboardScreen: React.FC = () => {
             </TouchableOpacity>
           </View>
           <View
+            onLayout={e => {
+              const innerW = e.nativeEvent.layout.width - 28;
+              if (innerW > 0) {
+                setChartContainerWidth(innerW);
+              }
+            }}
             style={[
               styles.box,
-              { borderColor: theme.borderSubtle01Color, padding: 14 },
+              styles.closedCard,
+              {
+                backgroundColor: theme.primaryBackgroundDefaultColor,
+                borderColor: theme.borderSubtle01Color,
+              },
             ]}>
-            <CustomText variant="H4" weight="Bold" color={theme.primaryColour}>
-              {String(completedIssues.length)}
-            </CustomText>
-            <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-              {`Issues closed in ${MONTH_LIST[(selectedMonth - 1 + 12) % 12]}`}
-            </CustomText>
+            <View style={styles.closedLegendRow}>
+              <View style={styles.closedLegendSwatch} />
+              <CustomText variant="Small" color={theme.primaryTextColor}>
+                Completed tickets
+              </CustomText>
+            </View>
+            <IssuesClosedLineChart
+              counts={weeklyClosedCounts}
+              chartWidth={chartContainerWidth}
+            />
           </View>
         </View>
       </ScrollView>
@@ -573,7 +840,7 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   wsBtn: {
     flexDirection: 'row',
@@ -588,25 +855,12 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   wsName: {
-    marginRight: 6,
-    maxWidth: 200,
+    maxWidth: 210,
   },
-  searchBtn: {
-    position: 'relative',
+  headerIconBtn: {
     width: 38,
     height: 38,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  inboxBadge: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    paddingHorizontal: 3,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -617,29 +871,6 @@ const styles = StyleSheet.create({
   greetingWrap: {
     marginTop: 18,
     marginBottom: 18,
-  },
-  projectsShortcut: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 18,
-  },
-  projectsShortcutIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  projectsShortcutText: {
-    flex: 1,
-    gap: 3,
-  },
-  projectsShortcutChevron: {
-    transform: [{ rotate: '-90deg' }],
   },
   dateRow: {
     flexDirection: 'row',
@@ -657,21 +888,24 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 18,
   },
-  mt4: { marginTop: 4 },
   mt6: { marginTop: 6 },
   mt14: { marginTop: 14 },
   mb10: { marginBottom: 10 },
   grid: {
+    gap: 12,
+  },
+  gridRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    marginBottom: 18,
+    gap: 12,
   },
   gridCard: {
-    width: '48%',
+    flex: 1,
     borderWidth: 1,
     borderRadius: 8,
     padding: 14,
+  },
+  statValue: {
+    marginTop: 6,
   },
   section: {
     marginTop: 22,
@@ -681,30 +915,60 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     overflow: 'hidden',
   },
-  issueRow: {
+  overdueHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  overdueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  overdueColDays: {
+    width: 64,
+  },
+  overdueColIssue: {
+    flex: 1,
+    marginHorizontal: 8,
+  },
+  overdueColDate: {
+    width: 72,
+  },
+  emptyCardContent: {
+    paddingHorizontal: 14,
+    paddingVertical: 20,
+    alignItems: 'center',
+  },
+  stateCard: {
+    padding: 16,
+  },
+  stateContentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 20,
+  },
+  stateLegendList: {
+    flex: 1,
+    gap: 10,
+  },
+  stateLegendRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
+    gap: 8,
   },
-  flex1: { flex: 1, marginRight: 10 },
-  stateBarRow: {
-    marginBottom: 12,
-  },
-  stateLabelRow: {
+  stateLegendLeft: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 4,
+    alignItems: 'center',
+    flex: 1,
+    gap: 8,
   },
-  barTrack: {
-    height: 6,
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  barFill: {
-    height: 6,
+  stateLegendSwatch: {
+    width: 12,
+    height: 12,
     borderRadius: 3,
   },
   closedHeader: {
@@ -721,6 +985,22 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     paddingHorizontal: 10,
     paddingVertical: 6,
+  },
+  closedCard: {
+    padding: 14,
+  },
+  closedLegendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+    marginBottom: 8,
+  },
+  closedLegendSwatch: {
+    width: 14,
+    height: 14,
+    borderRadius: 3,
+    backgroundColor: CLOSED_LINE_COLOR,
   },
   monthRow: {
     height: 46,

@@ -131,6 +131,22 @@ export const APIs = {
     const base = `${getBaseApi()}/api/users/me/workspaces/${slug}/dashboard/`;
     return month !== undefined ? `${base}?month=${month}` : base;
   },
+  homeDashboard(slug: string) {
+    return `${getBaseApi()}/api/workspaces/${slug}/dashboard/?dashboard_type=home`;
+  },
+  dashboardWidgetStats(
+    slug: string,
+    dashboardId: string,
+    params: Record<string, string | undefined>,
+  ) {
+    const qs = Object.entries(params)
+      .filter(([, v]) => v !== undefined && v !== '')
+      .map(
+        ([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`,
+      )
+      .join('&');
+    return `${getBaseApi()}/api/workspaces/${slug}/dashboard/${dashboardId}/${qs ? `?${qs}` : ''}`;
+  },
   activity(slug: string) {
     return `${getBaseApi()}/api/users/workspaces/${slug}/activities/`;
   },
