@@ -9,6 +9,7 @@ import React, {
 import {
   ActivityIndicator,
   Animated,
+  Easing,
   FlatList,
   Image,
   Linking,
@@ -46,6 +47,7 @@ import type { IssueItem } from '../../types/models';
 import { MemberAvatar } from '../../components/Avatar';
 import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomText } from '../../components/CustomText';
+import { ShimmerBox } from '../../components/ShimmerLoader';
 import { PriorityBadge } from '../../components/StateAndPriorityIcons';
 import { MemberProfilePanel } from './MemberProfileScreen';
 
@@ -67,13 +69,22 @@ const WORKLOAD_GROUPS = [
   { key: 'cancelled', label: 'Cancelled', color: 'rgba(220, 38, 38, 1)' },
 ] as const;
 
-const PRIORITY_COLORS = [
-  'rgba(153, 27, 27, 1)',
-  'rgba(239, 68, 68, 1)',
-  'rgba(245, 158, 11, 1)',
-  'rgba(229, 229, 229, 1)',
-  'rgba(22, 163, 74, 1)',
-];
+const EXTRA_WORKLOAD_GROUPS = [
+  { key: 'done', label: 'Done', color: '#96CE98' },
+  { key: 'testing', label: 'Testing', color: '#1E64A2' },
+] as const;
+
+const PRIORITY_COLOR_MAP: Record<string, string> = {
+  urgent: '#991b1b',
+  high: '#ef4444',
+  medium: '#f59e0b',
+  low: '#16a34a',
+  none: '#e5e5e5',
+};
+
+const PRIORITY_ORDER = ['urgent', 'high', 'medium', 'low', 'none'];
+const PRIORITY_SKELETON_HEIGHTS = [120, 88, 146, 98, 70];
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 function capitalizeFirst(value: string): string {
   const s = value.trim();
@@ -134,11 +145,15 @@ function roundedTopBarPath(
 interface PriorityBarChartProps {
   data: Array<{ priority: string; count: number; color: string }>;
   chartWidth: number;
+  animateIn: boolean;
+  animationKey: string;
 }
 
 const PriorityBarChart: React.FC<PriorityBarChartProps> = ({
   data,
   chartWidth,
+  animateIn,
+  animationKey,
 }) => {
   const theme = useTheme();
   const height = 215;
@@ -150,6 +165,47 @@ const PriorityBarChart: React.FC<PriorityBarChartProps> = ({
   const plotH = height - topPad - bottomPad;
   const baselineY = topPad + plotH;
 
+  const progress = useRef(new Animated.Value(0)).current;
+  const fadeProgress = useRef(new Animated.Value(0)).current;
+  const [animFactor, setAnimFactor] = useState(0);
+
+  useEffect(() => {
+    if (!animateIn) {
+      progress.setValue(0);
+      fadeProgress.setValue(0);
+      setAnimFactor(0);
+      return;
+    }
+
+    progress.setValue(0);
+    fadeProgress.setValue(0);
+    setAnimFactor(0);
+
+    const listenerId = progress.addListener(({ value }) => {
+      setAnimFactor(value);
+    });
+    const anim = Animated.parallel([
+      Animated.timing(progress, {
+        toValue: 1,
+        duration: 800,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }),
+      Animated.timing(fadeProgress, {
+        toValue: 1,
+        duration: 450,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]);
+    anim.start();
+
+    return () => {
+      anim.stop();
+      progress.removeListener(listenerId);
+    };
+  }, [animateIn, animationKey, progress, fadeProgress]);
+
   const maxCount = Math.max(...data.map(d => d.count), 1);
   const yMax = maxCount <= 1 ? 1.2 : Math.ceil(maxCount * 1.2);
   const tickValues =
@@ -160,82 +216,101 @@ const PriorityBarChart: React.FC<PriorityBarChartProps> = ({
   const colW = plotW / Math.max(data.length, 1);
   const barWidthRatio = data.length === 1 ? 0.2 : data.length === 2 ? 0.3 : 0.48;
   const barW = Math.min(64, Math.max(22, colW * barWidthRatio));
+  const translateY = fadeProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [12, 0],
+  });
 
   return (
-    <Svg width={chartWidth} height={height}>
-      {tickValues.map((val, idx) => {
-        const ratio = val / yMax;
-        const y = baselineY - ratio * plotH;
-        return (
-          <G key={`tick-${idx}`}>
-            <Line
-              x1={leftPad}
-              y1={y}
-              x2={chartWidth - rightPad}
-              y2={y}
-              stroke={theme.borderSubtle01Color}
-              strokeWidth={1}
-            />
-            <SvgText
-              x={leftPad - 6}
-              y={y + 4}
-              fontSize={11}
-              fill={theme.tertiaryTextColor}
-              textAnchor="end">
-              {String(val)}
-            </SvgText>
-          </G>
-        );
-      })}
+    <Animated.View
+      style={{
+        opacity: fadeProgress,
+        transform: [{ translateY }],
+      }}>
+      <Svg width={chartWidth} height={height}>
+        {tickValues.map((val, idx) => {
+          const ratio = val / yMax;
+          const y = baselineY - ratio * plotH;
+          return (
+            <G key={`tick-${idx}`}>
+              <Line
+                x1={leftPad}
+                y1={y}
+                x2={chartWidth - rightPad}
+                y2={y}
+                stroke={theme.borderSubtle01Color}
+                strokeWidth={1}
+              />
+              <SvgText
+                x={leftPad - 6}
+                y={y + 4}
+                fontSize={11}
+                fill={theme.tertiaryTextColor}
+                textAnchor="end">
+                {String(val)}
+              </SvgText>
+            </G>
+          );
+        })}
 
-      {/* Baseline & Y Axis */}
-      <Line
-        x1={leftPad}
-        y1={topPad}
-        x2={leftPad}
-        y2={baselineY}
-        stroke={theme.borderStrong01Color}
-        strokeWidth={1}
-      />
-      <Line
-        x1={leftPad}
-        y1={baselineY}
-        x2={chartWidth - rightPad}
-        y2={baselineY}
-        stroke={theme.borderStrong01Color}
-        strokeWidth={1}
-      />
+        {/* Baseline & Y Axis */}
+        <Line
+          x1={leftPad}
+          y1={topPad}
+          x2={leftPad}
+          y2={baselineY}
+          stroke={theme.borderStrong01Color}
+          strokeWidth={1}
+        />
+        <Line
+          x1={leftPad}
+          y1={baselineY}
+          x2={chartWidth - rightPad}
+          y2={baselineY}
+          stroke={theme.borderStrong01Color}
+          strokeWidth={1}
+        />
 
-      {data.map((item, idx) => {
-        const barH = Math.max(0, (item.count / yMax) * plotH);
-        const centerX = leftPad + idx * colW + colW / 2;
-        const barX = centerX - barW / 2;
-        const barY = baselineY - barH;
-        const path = roundedTopBarPath(barX, barY, barW, barH, 10);
+        {data.map((item, idx) => {
+          const targetBarH = Math.max(0, (item.count / yMax) * plotH);
+          const barH = targetBarH * animFactor;
+          const centerX = leftPad + idx * colW + colW / 2;
+          const barX = centerX - barW / 2;
+          const barY = baselineY - barH;
+          const path = roundedTopBarPath(barX, barY, barW, barH, 10);
 
-        return (
-          <G key={`${item.priority}-${idx}`}>
-            {path ? <Path d={path} fill={item.color} /> : null}
-            <SvgText
-              x={centerX}
-              y={baselineY + 18}
-              fontSize={11}
-              fill={theme.tertiaryTextColor}
-              textAnchor="middle">
-              {item.priority}
-            </SvgText>
-          </G>
-        );
-      })}
-    </Svg>
+          return (
+            <G key={`${item.priority}-${idx}`}>
+              {path ? <Path d={path} fill={item.color} /> : null}
+              <SvgText
+                x={centerX}
+                y={baselineY + 18}
+                fontSize={11}
+                fill={theme.tertiaryTextColor}
+                textAnchor="middle">
+                {item.priority}
+              </SvgText>
+            </G>
+          );
+        })}
+      </Svg>
+    </Animated.View>
   );
 };
 
 interface StateDoughnutProps {
   segments: Array<{ label: string; count: number; color: string }>;
+  cardBackgroundColor: string;
+  animateIn: boolean;
+  animationKey: string;
 }
 
-const StateDoughnutChart: React.FC<StateDoughnutProps> = ({ segments }) => {
+const StateDoughnutChart: React.FC<StateDoughnutProps> = ({
+  segments,
+  cardBackgroundColor,
+  animateIn,
+  animationKey,
+}) => {
   const size = 120;
   const cx = size / 2;
   const cy = size / 2;
@@ -245,35 +320,92 @@ const StateDoughnutChart: React.FC<StateDoughnutProps> = ({ segments }) => {
 
   const nonZero = segments.filter(s => s.count > 0);
   const total = nonZero.reduce((sum, s) => sum + s.count, 0);
-  const gap = nonZero.length > 1 ? 3 : 0;
 
+  const sweepProgress = useRef(new Animated.Value(0)).current;
+  const entranceProgress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!animateIn || total === 0) {
+      sweepProgress.setValue(0);
+      entranceProgress.setValue(0);
+      return;
+    }
+
+    sweepProgress.setValue(0);
+    entranceProgress.setValue(0);
+    const anim = Animated.parallel([
+      Animated.timing(sweepProgress, {
+        toValue: 1,
+        duration: 850,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }),
+      Animated.timing(entranceProgress, {
+        toValue: 1,
+        duration: 500,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [animateIn, total, animationKey, sweepProgress, entranceProgress]);
+
+  const gap = nonZero.length > 1 ? 1.5 : 0;
   let cumulative = 0;
 
-  return (
-    <Svg width={size} height={size}>
-      {nonZero.map((seg, idx) => {
-        const rawLen = (seg.count / total) * circumference;
-        const dashLen = Math.max(0, rawLen - gap);
-        const offset = -cumulative;
-        cumulative += rawLen;
+  const coverDashOffset = sweepProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -circumference],
+  });
+  const chartScale = entranceProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.9, 1],
+  });
 
-        return (
-          <Circle
-            key={`${seg.label}-${idx}`}
-            cx={cx}
-            cy={cy}
-            r={radius}
-            fill="none"
-            stroke={seg.color}
-            strokeWidth={strokeWidth}
-            strokeDasharray={[dashLen, circumference]}
-            strokeDashoffset={offset}
-            rotation={-90}
-            origin={`${cx}, ${cy}`}
-          />
-        );
-      })}
-    </Svg>
+  return (
+    <Animated.View
+      style={{
+        opacity: entranceProgress,
+        transform: [{ scale: chartScale }],
+      }}>
+      <Svg width={size} height={size}>
+        {nonZero.map((seg, idx) => {
+          const rawLen = (seg.count / total) * circumference;
+          const dashLen = Math.max(1.5, rawLen - gap);
+          const offset = -cumulative;
+          cumulative += rawLen;
+
+          return (
+            <Circle
+              key={`${seg.label}-${idx}`}
+              cx={cx}
+              cy={cy}
+              r={radius}
+              fill="none"
+              stroke={seg.color}
+              strokeWidth={strokeWidth}
+              strokeDasharray={[dashLen, circumference]}
+              strokeDashoffset={offset}
+              rotation={-90}
+              origin={`${cx}, ${cy}`}
+            />
+          );
+        })}
+        <AnimatedCircle
+          cx={cx}
+          cy={cy}
+          r={radius}
+          fill="none"
+          stroke={cardBackgroundColor}
+          strokeWidth={strokeWidth + 2}
+          strokeDasharray={[circumference, circumference]}
+          strokeDashoffset={coverDashOffset}
+          rotation={-90}
+          origin={`${cx}, ${cy}`}
+        />
+      </Svg>
+    </Animated.View>
   );
 };
 
@@ -338,6 +470,7 @@ export const UserProfileScreen: React.FC<Props> = ({ navigation, route }) => {
     userStats,
     userStatsState,
     userActivity,
+    userActivityState,
     assignedIssues,
     assignedIssuesState,
     createdIssues,
@@ -347,9 +480,16 @@ export const UserProfileScreen: React.FC<Props> = ({ navigation, route }) => {
   } = useAppSelector(s => s.profile);
 
   const [tabIdx, setTabIdx] = useState(0);
+  const [refreshingOverview, setRefreshingOverview] = useState(false);
   const [refreshingCat, setRefreshingCat] = useState<ProfileIssueCategory | null>(
     null,
   );
+  const [priorityChartActive, setPriorityChartActive] = useState(false);
+  const [stateChartActive, setStateChartActive] = useState(false);
+  const overviewScrollYRef = useRef(0);
+  const overviewViewportHeightRef = useRef(0);
+  const prioritySectionYRef = useRef<number | null>(null);
+  const stateSectionYRef = useRef<number | null>(null);
   const pagerRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const tabScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollX = useRef(new Animated.Value(0)).current;
@@ -428,6 +568,51 @@ export const UserProfileScreen: React.FC<Props> = ({ navigation, route }) => {
     [screenWidth, tabIdx, scrollTabHeaderTo],
   );
 
+  const updateOverviewChartVisibility = useCallback(() => {
+    if (tabIdx !== 1 || overviewViewportHeightRef.current <= 0) {
+      return;
+    }
+    const visibleBottom =
+      overviewScrollYRef.current + overviewViewportHeightRef.current;
+    if (
+      prioritySectionYRef.current !== null &&
+      visibleBottom >= prioritySectionYRef.current + 40
+    ) {
+      setPriorityChartActive(true);
+    }
+    if (
+      stateSectionYRef.current !== null &&
+      visibleBottom >= stateSectionYRef.current + 40
+    ) {
+      setStateChartActive(true);
+    }
+  }, [tabIdx]);
+
+  useEffect(() => {
+    if (tabIdx !== 1) {
+      setPriorityChartActive(false);
+      setStateChartActive(false);
+      return;
+    }
+    updateOverviewChartVisibility();
+  }, [tabIdx, updateOverviewChartVisibility]);
+
+  const handleOverviewRefresh = useCallback(async () => {
+    if (!slug || !userId) {
+      return;
+    }
+    setRefreshingOverview(true);
+    try {
+      await Promise.all([
+        dispatch(fetchUserStats({ slug, userId })),
+        dispatch(fetchUserActivity({ slug, userId })),
+        dispatch(fetchMemberProfile({ slug, userId })),
+      ]);
+    } finally {
+      setRefreshingOverview(false);
+    }
+  }, [dispatch, slug, userId]);
+
   const handleRefreshIssues = useCallback(
     async (category: ProfileIssueCategory) => {
       if (!slug || !userId) {
@@ -457,6 +642,8 @@ export const UserProfileScreen: React.FC<Props> = ({ navigation, route }) => {
       started: 0,
       completed: 0,
       cancelled: 0,
+      done: 0,
+      testing: 0,
     };
     for (const item of dist) {
       const grp = String(item?.state_group ?? '').toLowerCase();
@@ -464,19 +651,35 @@ export const UserProfileScreen: React.FC<Props> = ({ navigation, route }) => {
         counts[grp] += Number(item?.state_count ?? 0);
       }
     }
-    return WORKLOAD_GROUPS.map(g => ({
+    const base = WORKLOAD_GROUPS.map(g => ({
       ...g,
       count: counts[g.key] ?? 0,
     }));
+    const extras = EXTRA_WORKLOAD_GROUPS.filter(g => counts[g.key] > 0).map(g => ({
+      ...g,
+      count: counts[g.key],
+    }));
+    return [...base, ...extras];
   }, [userStats?.state_distribution]);
 
   const priorityChartData = useMemo(() => {
     const dist = userStats?.priority_distribution ?? [];
-    return dist.map((item: any, idx: number) => ({
-      priority: capitalizeFirst(String(item?.priority ?? 'none')),
-      count: Number(item?.priority_count ?? item?.count ?? 0),
-      color: PRIORITY_COLORS[idx % PRIORITY_COLORS.length],
-    }));
+    return [...dist]
+      .sort((a: any, b: any) => {
+        const ka = String(a?.priority ?? 'none').toLowerCase();
+        const kb = String(b?.priority ?? 'none').toLowerCase();
+        const ia = PRIORITY_ORDER.indexOf(ka);
+        const ib = PRIORITY_ORDER.indexOf(kb);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      })
+      .map((item: any) => {
+        const key = String(item?.priority ?? 'none').toLowerCase();
+        return {
+          priority: capitalizeFirst(key),
+          count: Number(item?.priority_count ?? item?.count ?? 0),
+          color: PRIORITY_COLOR_MAP[key] ?? PRIORITY_COLOR_MAP.none,
+        };
+      });
   }, [userStats?.priority_distribution]);
 
   const hasStateData = useMemo(
@@ -519,13 +722,14 @@ export const UserProfileScreen: React.FC<Props> = ({ navigation, route }) => {
   }, [memberProfile]);
 
   const renderOverviewTab = () => {
-    if (userStatsState === StateEnum.loading && !userStats) {
-      return (
-        <View style={styles.centerLoader}>
-          <ActivityIndicator size="small" color={theme.primaryTextColor} />
-        </View>
-      );
-    }
+    const isStatsLoading =
+      (userStatsState === StateEnum.loading ||
+        userStatsState === StateEnum.empty) &&
+      !refreshingOverview;
+    const isActivityLoading =
+      (userActivityState === StateEnum.loading ||
+        userActivityState === StateEnum.empty) &&
+      !refreshingOverview;
 
     const summaryCards = [
       {
@@ -549,39 +753,75 @@ export const UserProfileScreen: React.FC<Props> = ({ navigation, route }) => {
       <ScrollView
         nestedScrollEnabled
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onLayout={e => {
+          overviewViewportHeightRef.current = e.nativeEvent.layout.height;
+          updateOverviewChartVisibility();
+        }}
+        onScroll={e => {
+          overviewScrollYRef.current = e.nativeEvent.contentOffset.y;
+          updateOverviewChartVisibility();
+        }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshingOverview}
+            onRefresh={handleOverviewRefresh}
+            tintColor={theme.primaryColour}
+          />
+        }
         contentContainerStyle={styles.overviewContent}>
         {/* Overview Summary Cards */}
         <CustomText variant="Large" weight="Medium" style={styles.sectionTitle}>
           Overview
         </CustomText>
         <View style={styles.summaryList}>
-          {summaryCards.map(card => (
-            <View
-              key={card.label}
-              style={[
-                styles.summaryCard,
-                { borderColor: theme.borderSubtle01Color },
-              ]}>
-              <View
-                style={[
-                  styles.summaryIconBox,
-                  { backgroundColor: theme.tertiaryBackgroundDefaultColor },
-                ]}>
-                {card.icon}
-              </View>
-              <View style={styles.summaryTextCol}>
-                <CustomText variant="Small" color={theme.primaryTextColor}>
-                  {card.label}
-                </CustomText>
-                <CustomText
-                  variant="Medium"
-                  weight="Medium"
-                  style={styles.summaryValue}>
-                  {card.value}
-                </CustomText>
-              </View>
-            </View>
-          ))}
+          {isStatsLoading
+            ? Array.from({ length: 3 }).map((_, idx) => (
+                <View
+                  key={`summary-skeleton-${idx}`}
+                  style={[
+                    styles.summaryCard,
+                    { borderColor: theme.borderSubtle01Color },
+                  ]}>
+                  <ShimmerBox height={50} width={50} borderRadius={10} />
+                  <View style={styles.summaryTextCol}>
+                    <ShimmerBox height={13} width={110} borderRadius={4} />
+                    <ShimmerBox
+                      height={18}
+                      width={42}
+                      borderRadius={5}
+                      style={styles.summaryValue}
+                    />
+                  </View>
+                </View>
+              ))
+            : summaryCards.map(card => (
+                <View
+                  key={card.label}
+                  style={[
+                    styles.summaryCard,
+                    { borderColor: theme.borderSubtle01Color },
+                  ]}>
+                  <View
+                    style={[
+                      styles.summaryIconBox,
+                      { backgroundColor: theme.tertiaryBackgroundDefaultColor },
+                    ]}>
+                    {card.icon}
+                  </View>
+                  <View style={styles.summaryTextCol}>
+                    <CustomText variant="Small" color={theme.primaryTextColor}>
+                      {card.label}
+                    </CustomText>
+                    <CustomText
+                      variant="Medium"
+                      weight="Medium"
+                      style={styles.summaryValue}>
+                      {card.value}
+                    </CustomText>
+                  </View>
+                </View>
+              ))}
         </View>
 
         {/* Workload 2-column Grid */}
@@ -589,187 +829,306 @@ export const UserProfileScreen: React.FC<Props> = ({ navigation, route }) => {
           Workload
         </CustomText>
         <View style={styles.workloadGrid}>
-          {workloadItems.map(item => (
-            <View
-              key={item.key}
-              style={[
-                styles.workloadCard,
-                { borderColor: theme.borderSubtle01Color },
-              ]}>
-              <View
-                style={[
-                  styles.workloadColorSquare,
-                  { backgroundColor: item.color },
-                ]}
-              />
-              <View style={styles.workloadTextCol}>
-                <CustomText variant="Small" color={theme.primaryTextColor}>
-                  {item.label}
-                </CustomText>
-                <CustomText variant="Large" weight="Medium" style={styles.workloadCount}>
-                  {item.count}
-                </CustomText>
-              </View>
-            </View>
-          ))}
+          {isStatsLoading
+            ? Array.from({ length: 5 }).map((_, idx) => (
+                <View
+                  key={`workload-skeleton-${idx}`}
+                  style={[
+                    styles.workloadCard,
+                    { borderColor: theme.borderSubtle01Color },
+                  ]}>
+                  <ShimmerBox height={20} width={20} borderRadius={5} />
+                  <View style={styles.workloadTextCol}>
+                    <ShimmerBox height={13} width="72%" borderRadius={4} />
+                    <ShimmerBox
+                      height={20}
+                      width={34}
+                      borderRadius={5}
+                      style={styles.workloadSkeletonCount}
+                    />
+                  </View>
+                </View>
+              ))
+            : workloadItems.map(item => (
+                <View
+                  key={item.key}
+                  style={[
+                    styles.workloadCard,
+                    { borderColor: theme.borderSubtle01Color },
+                  ]}>
+                  <View
+                    style={[
+                      styles.workloadColorSquare,
+                      { backgroundColor: item.color },
+                    ]}
+                  />
+                  <View style={styles.workloadTextCol}>
+                    <CustomText variant="Small" color={theme.primaryTextColor}>
+                      {item.label}
+                    </CustomText>
+                    <CustomText
+                      variant="Large"
+                      weight="Medium"
+                      style={styles.workloadCount}>
+                      {item.count}
+                    </CustomText>
+                  </View>
+                </View>
+              ))}
         </View>
 
         {/* Issues by priority */}
-        <CustomText variant="Medium" weight="Regular" style={styles.sectionTitle}>
-          Issues by priority
-        </CustomText>
-        {priorityChartData.length === 0 ? (
-          <View
-            style={[
-              styles.emptyChartBox,
-              { borderColor: theme.borderSubtle01Color },
-            ]}>
-            <CustomText variant="Medium" color={theme.secondaryTextColor}>
-              No issues by priority
-            </CustomText>
-          </View>
-        ) : (
-          <View style={styles.chartWrap}>
-            <PriorityBarChart
-              data={priorityChartData}
-              chartWidth={Math.max(240, screenWidth - 32)}
-            />
-          </View>
-        )}
-
-        {/* Issues by state */}
-        <CustomText variant="Medium" weight="Regular" style={styles.sectionTitle}>
-          Issues by state
-        </CustomText>
         <View
-          style={[
-            styles.stateChartCard,
-            { borderColor: theme.borderSubtle01Color },
-          ]}>
-          {!hasStateData ? (
-            <View style={styles.stateEmptyCenter}>
+          onLayout={e => {
+            prioritySectionYRef.current = e.nativeEvent.layout.y;
+            updateOverviewChartVisibility();
+          }}>
+          <CustomText
+            variant="Medium"
+            weight="Regular"
+            style={styles.sectionTitle}>
+            Issues by priority
+          </CustomText>
+          {isStatsLoading ? (
+            <View
+              style={[
+                styles.prioritySkeletonBox,
+                { borderColor: theme.borderSubtle01Color },
+              ]}>
+              {PRIORITY_SKELETON_HEIGHTS.map((barH, idx) => (
+                <ShimmerBox
+                  key={`priority-skeleton-${idx}`}
+                  height={barH}
+                  width={28}
+                  borderRadius={8}
+                />
+              ))}
+            </View>
+          ) : priorityChartData.length === 0 ? (
+            <View
+              style={[
+                styles.emptyChartBox,
+                { borderColor: theme.borderSubtle01Color },
+              ]}>
               <CustomText variant="Medium" color={theme.secondaryTextColor}>
-                No issues by State
+                No issues by priority
               </CustomText>
             </View>
           ) : (
-            <View style={styles.stateRow}>
-              <StateDoughnutChart segments={workloadItems} />
-              <View style={styles.stateLegendCol}>
-                {workloadItems.map(item => (
-                  <View key={item.key} style={styles.stateLegendRow}>
-                    <View style={styles.stateLegendLeft}>
-                      <View
-                        style={[
-                          styles.stateLegendDot,
-                          { backgroundColor: item.color },
-                        ]}
-                      />
-                      <CustomText variant="Small">{item.label}</CustomText>
-                    </View>
-                    <CustomText variant="Small">{item.count}</CustomText>
-                  </View>
-                ))}
-              </View>
+            <View style={styles.chartWrap}>
+              <PriorityBarChart
+                data={priorityChartData}
+                chartWidth={Math.max(240, screenWidth - 32)}
+                animateIn={priorityChartActive}
+                animationKey={priorityChartData
+                  .map(p => `${p.priority}:${p.count}`)
+                  .join('|')}
+              />
             </View>
           )}
         </View>
 
-        {/* Recent Activity */}
-        {userActivity.length > 0 ? (
-          <>
-            <CustomText
-              variant="Medium"
-              weight="Regular"
-              style={styles.sectionTitle}>
-              Recent Activity
-            </CustomText>
-            <View
-              style={[
-                styles.activityCard,
-                { borderColor: theme.borderSubtle01Color },
-              ]}>
-              {userActivity.slice(0, 20).map((act: any, idx: number) => {
-                const actorName = String(
-                  act.actor_detail?.display_name ||
-                    act.actor_detail?.first_name ||
-                    'Member',
-                );
-                const actorAvatar = resolveAssetUrl(
-                  act.actor_detail?.avatar || act.actor_detail?.avatar_url,
-                );
-                const projIdent = act.project_detail?.identifier;
-                const seqId = act.issue_detail?.sequence_id;
-                const issueRef =
-                  projIdent && seqId != null ? `${projIdent}-${seqId}` : '';
-                const summary =
-                  act.field === 'description'
-                    ? `${actorName} ${act.verb || 'updated'} the description${issueRef ? ` for ${issueRef}` : ''}`
-                    : `${actorName} ${act.comment || act.verb || 'updated'}${issueRef ? ` for ${issueRef}` : ''}`;
-
-                return (
-                  <TouchableOpacity
-                    key={act.id || String(idx)}
-                    activeOpacity={0.75}
-                    onPress={() => {
-                      const linkUrl = act.new_value || act.old_value;
-                      if (
-                        (act.field === 'link' ||
-                          (act.field === 'attachment' && act.verb === 'created')) &&
-                        typeof linkUrl === 'string' &&
-                        linkUrl.startsWith('http')
-                      ) {
-                        Linking.openURL(linkUrl).catch(() => {});
-                        return;
-                      }
-                      const pid = act.project_detail?.id || act.project;
-                      const iid = act.issue_detail?.id || act.issue;
-                      if (pid && iid) {
-                        navigation.navigate('IssueDetail', {
-                          projectId: pid,
-                          issueId: iid,
-                          title: act.issue_detail?.name || issueRef,
-                        });
-                      }
-                    }}
-                    style={styles.activityItem}>
-                    {actorAvatar ? (
-                      <Image
-                        source={{ uri: actorAvatar }}
-                        style={styles.activityAvatarImg}
-                        resizeMode="cover"
-                      />
-                    ) : (
-                      <View
-                        style={[
-                          styles.activityAvatarBox,
-                          {
-                            backgroundColor: theme.tertiaryBackgroundDefaultColor,
-                            borderColor: theme.primaryTextColor,
-                          },
-                        ]}>
-                        <CustomText variant="XSmall" weight="Medium">
-                          {actorName.charAt(0).toUpperCase()}
-                        </CustomText>
+        {/* Issues by state */}
+        <View
+          onLayout={e => {
+            stateSectionYRef.current = e.nativeEvent.layout.y;
+            updateOverviewChartVisibility();
+          }}>
+          <CustomText
+            variant="Medium"
+            weight="Regular"
+            style={styles.sectionTitle}>
+            Issues by state
+          </CustomText>
+          <View
+            style={[
+              styles.stateChartCard,
+              { borderColor: theme.borderSubtle01Color },
+            ]}>
+            {isStatsLoading ? (
+              <View style={styles.stateRow}>
+                <View style={styles.donutSkeletonWrap}>
+                  <ShimmerBox height={120} width={120} borderRadius={60} />
+                  <View
+                    style={[
+                      styles.donutSkeletonHole,
+                      { backgroundColor: theme.primaryBackgroundDefaultColor },
+                    ]}
+                  />
+                </View>
+                <View style={styles.stateLegendCol}>
+                  {Array.from({ length: 5 }).map((_, idx) => (
+                    <View key={`state-skeleton-${idx}`} style={styles.stateLegendRow}>
+                      <View style={styles.stateLegendLeft}>
+                        <ShimmerBox height={10} width={10} borderRadius={2} />
+                        <ShimmerBox height={13} width={78} borderRadius={4} />
                       </View>
-                    )}
-                    <View style={styles.activityTextCol}>
-                      <CustomText variant="Small" numberOfLines={2}>
-                        {summary}
-                      </CustomText>
-                      <CustomText
-                        variant="XSmall"
-                        color={theme.placeholderTextColor}
-                        style={styles.activityTime}>
-                        {formatActivityAgo(act.created_at)}
+                      <ShimmerBox height={13} width={22} borderRadius={4} />
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : !hasStateData ? (
+              <View style={styles.stateEmptyCenter}>
+                <CustomText variant="Medium" color={theme.secondaryTextColor}>
+                  No issues by State
+                </CustomText>
+              </View>
+            ) : (
+              <View style={styles.stateRow}>
+                <StateDoughnutChart
+                  segments={workloadItems}
+                  cardBackgroundColor={theme.primaryBackgroundDefaultColor}
+                  animateIn={stateChartActive}
+                  animationKey={workloadItems
+                    .map(w => `${w.key}:${w.count}`)
+                    .join('|')}
+                />
+                <View style={styles.stateLegendCol}>
+                  {workloadItems.map(item => (
+                    <View key={item.key} style={styles.stateLegendRow}>
+                      <View style={styles.stateLegendLeft}>
+                        <View
+                          style={[
+                            styles.stateLegendDot,
+                            { backgroundColor: item.color },
+                          ]}
+                        />
+                        <CustomText variant="Small">{item.label}</CustomText>
+                      </View>
+                      <CustomText variant="Small">{item.count}</CustomText>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+          </View>
+        </View>
+
+        {/* Recent Activity */}
+        <CustomText
+          variant="Medium"
+          weight="Regular"
+          style={styles.sectionTitle}>
+          Recent Activity
+        </CustomText>
+        {isActivityLoading ? (
+          <View
+            style={[
+              styles.activityCard,
+              { borderColor: theme.borderSubtle01Color },
+            ]}>
+            {Array.from({ length: 5 }).map((_, idx) => (
+              <View key={`activity-skeleton-${idx}`} style={styles.activityItem}>
+                <ShimmerBox height={20} width={20} borderRadius={4} />
+                <View style={styles.activityTextCol}>
+                  <ShimmerBox height={13} width="86%" borderRadius={4} />
+                  <ShimmerBox
+                    height={11}
+                    width="34%"
+                    borderRadius={4}
+                    style={styles.activitySkeletonTime}
+                  />
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : userActivity.length === 0 ? (
+          <View
+            style={[
+              styles.emptyActivityBox,
+              { borderColor: theme.borderSubtle01Color },
+            ]}>
+            <CustomText variant="Medium" color={theme.secondaryTextColor}>
+              No recent activity yet
+            </CustomText>
+          </View>
+        ) : (
+          <View
+            style={[
+              styles.activityCard,
+              { borderColor: theme.borderSubtle01Color },
+            ]}>
+            {userActivity.slice(0, 20).map((act: any, idx: number) => {
+              const actorName = String(
+                act.actor_detail?.display_name ||
+                  act.actor_detail?.first_name ||
+                  'Member',
+              );
+              const actorAvatar = resolveAssetUrl(
+                act.actor_detail?.avatar || act.actor_detail?.avatar_url,
+              );
+              const projIdent = act.project_detail?.identifier;
+              const seqId = act.issue_detail?.sequence_id;
+              const issueRef =
+                projIdent && seqId != null ? `${projIdent}-${seqId}` : '';
+              const summary =
+                act.field === 'description'
+                  ? `${actorName} ${act.verb || 'updated'} the description${issueRef ? ` for ${issueRef}` : ''}`
+                  : `${actorName} ${act.comment || act.verb || 'updated'}${issueRef ? ` for ${issueRef}` : ''}`;
+
+              return (
+                <TouchableOpacity
+                  key={act.id || String(idx)}
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    const linkUrl = act.new_value || act.old_value;
+                    if (
+                      (act.field === 'link' ||
+                        (act.field === 'attachment' && act.verb === 'created')) &&
+                      typeof linkUrl === 'string' &&
+                      linkUrl.startsWith('http')
+                    ) {
+                      Linking.openURL(linkUrl).catch(() => {});
+                      return;
+                    }
+                    const pid = act.project_detail?.id || act.project;
+                    const iid = act.issue_detail?.id || act.issue;
+                    if (pid && iid) {
+                      navigation.navigate('IssueDetail', {
+                        projectId: pid,
+                        issueId: iid,
+                        title: act.issue_detail?.name || issueRef,
+                      });
+                    }
+                  }}
+                  style={styles.activityItem}>
+                  {actorAvatar ? (
+                    <Image
+                      source={{ uri: actorAvatar }}
+                      style={styles.activityAvatarImg}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View
+                      style={[
+                        styles.activityAvatarBox,
+                        {
+                          backgroundColor: theme.tertiaryBackgroundDefaultColor,
+                          borderColor: theme.primaryTextColor,
+                        },
+                      ]}>
+                      <CustomText variant="XSmall" weight="Medium">
+                        {actorName.charAt(0).toUpperCase()}
                       </CustomText>
                     </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </>
-        ) : null}
+                  )}
+                  <View style={styles.activityTextCol}>
+                    <CustomText variant="Small" numberOfLines={2}>
+                      {summary}
+                    </CustomText>
+                    <CustomText
+                      variant="XSmall"
+                      color={theme.placeholderTextColor}
+                      style={styles.activityTime}>
+                      {formatActivityAgo(act.created_at)}
+                    </CustomText>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
     );
   };
@@ -1112,6 +1471,20 @@ const styles = StyleSheet.create({
   workloadCount: {
     marginTop: 2,
   },
+  workloadSkeletonCount: {
+    marginTop: 6,
+  },
+  prioritySkeletonBox: {
+    height: 215,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 24,
+    paddingBottom: 24,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    marginBottom: 28,
+  },
   emptyChartBox: {
     height: 200,
     borderRadius: 10,
@@ -1130,6 +1503,18 @@ const styles = StyleSheet.create({
     padding: 15,
     justifyContent: 'center',
     marginBottom: 28,
+  },
+  donutSkeletonWrap: {
+    width: 120,
+    height: 120,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  donutSkeletonHole: {
+    position: 'absolute',
+    width: 72,
+    height: 72,
+    borderRadius: 36,
   },
   stateEmptyCenter: {
     alignItems: 'center',
@@ -1165,6 +1550,16 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: 15,
     gap: 14,
+  },
+  emptyActivityBox: {
+    height: 140,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activitySkeletonTime: {
+    marginTop: 6,
   },
   activityItem: {
     flexDirection: 'row',

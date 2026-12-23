@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Search } from 'lucide-react-native';
+import { AppWindow, Funnel, List, Search } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
@@ -12,15 +12,13 @@ import {
   setMyIssuesTab,
 } from '../../store/slices/issuesSlice';
 import { fetchProjects } from '../../store/slices/projectsSlice';
-import { showToast } from '../../store/slices/uiSlice';
-import { GroupBY, ProjectView, Role, StateEnum, ToastType } from '../../types/enums';
+import { GroupBY, ProjectView, StateEnum } from '../../types/enums';
 import type { IssueFilters, IssueItem, IssueViewConfig } from '../../types/models';
 import { CustomText } from '../../components/CustomText';
 import { EmptyState } from '../../components/EmptyState';
-import { ShimmerCardList } from '../../components/ShimmerLoader';
+import { ShimmerBox } from '../../components/ShimmerLoader';
 import { SwipeableTabs } from '../../components/SwipeableTabs';
 import { CalendarIssuesView } from '../../components/issues/CalendarIssuesView';
-import { IssuesControlBar } from '../../components/issues/IssuesControlBar';
 import { KanbanBoardView } from '../../components/issues/KanbanBoardView';
 import { ListIssuesView } from '../../components/issues/ListIssuesView';
 import { SpreadsheetIssuesView } from '../../components/issues/SpreadsheetIssuesView';
@@ -37,13 +35,105 @@ const TABS: Array<{ key: 'assigned' | 'created' | 'subscribed'; label: string }>
   { key: 'subscribed', label: 'Subscribed' },
 ];
 
+const SKELETON_GROUPS = [3, 4, 5];
+
+const ListViewSkeleton: React.FC = () => {
+  const theme = useTheme();
+  const shimmerPillStyle = useMemo(
+    () => ({
+      marginLeft: 12,
+      backgroundColor: theme.isDark
+        ? theme.tertiaryBackgroundDefaultColor
+        : theme.borderSubtle01Color,
+    }),
+    [theme.isDark, theme.tertiaryBackgroundDefaultColor, theme.borderSubtle01Color],
+  );
+
+  const shimmerFillStyle = useMemo(
+    () => ({
+      backgroundColor: theme.isDark
+        ? theme.tertiaryBackgroundDefaultColor
+        : theme.borderSubtle01Color,
+    }),
+    [theme.isDark, theme.tertiaryBackgroundDefaultColor, theme.borderSubtle01Color],
+  );
+
+  return (
+    <ScrollView
+      nestedScrollEnabled
+      showsVerticalScrollIndicator={false}
+      style={styles.flex}
+      contentContainerStyle={styles.skeletonScroll}>
+      {SKELETON_GROUPS.map((rowCount, groupIdx) => (
+        <View key={`skeleton-group-${groupIdx}`} style={styles.fullWidth}>
+          <View
+            style={[
+              styles.skeletonGroupHeader,
+              {
+                backgroundColor: theme.secondaryBackgroundDefaultColor,
+                borderBottomColor: theme.borderSubtle01Color,
+              },
+            ]}>
+            <ShimmerBox
+              height={14}
+              width={88}
+              borderRadius={4}
+              style={shimmerFillStyle}
+            />
+            <ShimmerBox
+              height={22}
+              width={28}
+              borderRadius={11}
+              style={shimmerPillStyle}
+            />
+          </View>
+          {Array.from({ length: rowCount }).map((_, rowIdx) => (
+            <View
+              key={`skeleton-row-${groupIdx}-${rowIdx}`}
+              style={[
+                styles.skeletonRow,
+                { borderBottomColor: theme.borderSubtle01Color },
+              ]}>
+              <ShimmerBox
+                height={18}
+                width={18}
+                borderRadius={9}
+                style={shimmerFillStyle}
+              />
+              <ShimmerBox
+                height={13}
+                width={68}
+                borderRadius={4}
+                style={shimmerFillStyle}
+              />
+              <View style={styles.skeletonTitleWrap}>
+                <ShimmerBox
+                  height={14}
+                  width="100%"
+                  borderRadius={4}
+                  style={shimmerFillStyle}
+                />
+              </View>
+              <ShimmerBox
+                height={28}
+                width={28}
+                borderRadius={5}
+                style={shimmerFillStyle}
+              />
+            </View>
+          ))}
+        </View>
+      ))}
+    </ScrollView>
+  );
+};
+
 export const MyIssuesScreen: React.FC = () => {
   const theme = useTheme();
   const dispatch = useAppDispatch();
   const navigation = useNavigation<Nav>();
 
   const slug = useAppSelector(s => s.workspace.selectedWorkspace?.slug || '');
-  const workspaceRole = useAppSelector(s => s.workspace.role);
   const userId = useAppSelector(s => s.profile.userProfile?.id || '');
   const projects = useAppSelector(s => s.projects.projects);
   const {
@@ -59,13 +149,21 @@ export const MyIssuesScreen: React.FC = () => {
   const [layoutVisible, setLayoutVisible] = useState(false);
   const [displayVisible, setDisplayVisible] = useState(false);
   const [searchVisible, setSearchVisible] = useState(false);
-
-  const canCreate = workspaceRole === Role.admin || workspaceRole === Role.member;
+  const [manualRefreshing, setManualRefreshing] = useState(false);
 
   const loadIssues = useCallback(() => {
-    if (!slug || !userId) return;
-    dispatch(fetchMyIssues({ slug, userId, tab: myIssuesTab }));
+    if (!slug || !userId) return Promise.resolve();
+    return dispatch(fetchMyIssues({ slug, userId, tab: myIssuesTab }));
   }, [dispatch, slug, userId, myIssuesTab]);
+
+  const handleRefresh = useCallback(async () => {
+    setManualRefreshing(true);
+    try {
+      await loadIssues();
+    } finally {
+      setManualRefreshing(false);
+    }
+  }, [loadIssues]);
 
   useEffect(() => {
     if (slug && projects.length === 0) {
@@ -100,25 +198,9 @@ export const MyIssuesScreen: React.FC = () => {
     });
   };
 
-  const handleCreateIssue = () => {
-    if (projects.length === 0) {
-      dispatch(
-        showToast({
-          message: 'You do not have any projects yet. Try creating one first.',
-          type: ToastType.warning,
-        }),
-      );
-      return;
-    }
-    navigation.navigate('CreateIssue', {
-      projectId: projects[0].id,
-      fromMyIssues: true,
-    });
-  };
-
   const renderContent = () => {
-    if (myIssuesStatus === StateEnum.loading && myIssuesRaw.length === 0) {
-      return <ShimmerCardList count={5} />;
+    if (myIssuesStatus === StateEnum.loading && !manualRefreshing) {
+      return <ListViewSkeleton />;
     }
 
     if (projects.length === 0 && myIssuesRaw.length === 0) {
@@ -141,8 +223,8 @@ export const MyIssuesScreen: React.FC = () => {
             groupBy={myIssuesConfig.groupBY}
             displayProperties={myIssuesConfig.displayProperties}
             onIssuePress={openIssue}
-            refreshing={myIssuesStatus === StateEnum.loading}
-            onRefresh={loadIssues}
+            refreshing={manualRefreshing}
+            onRefresh={handleRefresh}
           />
         );
       case ProjectView.calendar:
@@ -183,7 +265,54 @@ export const MyIssuesScreen: React.FC = () => {
           My Issues
         </CustomText>
         <View style={styles.headerActions}>
-          <TouchableOpacity onPress={() => setSearchVisible(true)} style={styles.iconBtn}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Layout"
+            onPress={() => setLayoutVisible(true)}
+            style={styles.iconBtn}>
+            <List size={20} color={theme.primaryTextColor} />
+          </TouchableOpacity>
+          {myIssuesConfig.projectView !== ProjectView.calendar ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Display"
+              onPress={() => setDisplayVisible(true)}
+              style={styles.iconBtn}>
+              <AppWindow size={20} color={theme.primaryTextColor} />
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Filters"
+            onPress={() => setFilterVisible(true)}
+            style={styles.iconBtn}>
+            <Funnel
+              size={20}
+              color={
+                activeFilterCount > 0 ? theme.primaryColour : theme.primaryTextColor
+              }
+            />
+            {activeFilterCount > 0 ? (
+              <View
+                style={[
+                  styles.filterBadge,
+                  { backgroundColor: theme.primaryColour },
+                ]}>
+                <CustomText
+                  fontSize={9}
+                  weight="Bold"
+                  overrideColor
+                  color="#FFFFFF">
+                  {String(activeFilterCount)}
+                </CustomText>
+              </View>
+            ) : null}
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Search"
+            onPress={() => setSearchVisible(true)}
+            style={styles.iconBtn}>
             <Search size={20} color={theme.primaryTextColor} />
           </TouchableOpacity>
         </View>
@@ -206,20 +335,10 @@ export const MyIssuesScreen: React.FC = () => {
               {renderContent()}
             </View>
           ) : (
-            <ShimmerCardList key={tab.key} count={5} />
+            <ListViewSkeleton key={tab.key} />
           ),
         )}
       </SwipeableTabs>
-
-      <IssuesControlBar
-        canCreate={canCreate}
-        showDisplay={myIssuesConfig.projectView !== ProjectView.calendar}
-        activeFilterCount={activeFilterCount}
-        onCreatePress={handleCreateIssue}
-        onLayoutPress={() => setLayoutVisible(true)}
-        onDisplayPress={() => setDisplayVisible(true)}
-        onFilterPress={() => setFilterVisible(true)}
-      />
 
       <FilterSheet
         visible={filterVisible}
@@ -283,7 +402,7 @@ export const MyIssuesScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, paddingBottom: 100 },
+  safe: { flex: 1, paddingBottom: 92 },
   flex: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -293,7 +412,53 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: 1,
   },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  iconBtn: { padding: 4 },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  iconBtn: {
+    position: 'relative',
+    padding: 4,
+  },
+  filterBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -3,
+    minWidth: 14,
+    height: 14,
+    borderRadius: 7,
+    paddingHorizontal: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   emptyWrap: { flex: 1, justifyContent: 'center', padding: 24 },
+  fullWidth: {
+    width: '100%',
+  },
+  skeletonScroll: {
+    flexGrow: 1,
+    width: '100%',
+    paddingBottom: 16,
+  },
+  skeletonGroupHeader: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 15,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  skeletonRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 15,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    gap: 10,
+  },
+  skeletonTitleWrap: {
+    flex: 1,
+  },
 });
