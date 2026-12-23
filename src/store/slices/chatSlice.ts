@@ -683,7 +683,17 @@ export const openChatGroup = createAsyncThunk<
   { slug: string; groupId: string; currentUserId: string }
 >('chat/openGroup', async ({ slug, groupId, currentUserId }, { dispatch, getState }) => {
   dispatch(setActiveGroupId(groupId));
-  await dispatch(fetchChatMessages({ slug, groupId }));
+  const preState: any = getState();
+  if (!chatSocketService.isConnected) {
+    chatSocketService.connect(slug);
+  }
+  const tasks: Array<Promise<any>> = [
+    dispatch(fetchChatMessages({ slug, groupId })),
+  ];
+  if (!preState?.chat?.groupMap?.[groupId]) {
+    tasks.push(dispatch(fetchChatGroups({ slug })));
+  }
+  await Promise.all(tasks);
   const state: any = getState();
   const list: ChatMessage[] = state?.chat?.messagesByGroup?.[groupId] ?? [];
   const last = list[list.length - 1];
@@ -1187,6 +1197,23 @@ const chatSlice = createSlice({
             m => m.clientMessageId === clientId || m.id === `temp-${clientId}`,
           )
           : -1;
+
+        if (!parsed.replyTo && tempIdx >= 0 && existingList[tempIdx]?.replyTo) {
+          parsed.replyTo = existingList[tempIdx].replyTo;
+        } else if (!parsed.replyTo && parsed.replyToId) {
+          const refMsg = existingList.find(m => m.id === parsed.replyToId);
+          if (refMsg) {
+            parsed.replyTo = {
+              id: refMsg.id,
+              sender: refMsg.sender,
+              content: refMsg.content,
+              attachments: refMsg.attachments,
+              createdAt: refMsg.createdAt,
+              isDeleted: refMsg.isDeleted,
+            };
+          }
+        }
+
         if (tempIdx >= 0) {
           existingList[tempIdx] = parsed;
           state.messagesByGroup[targetGroup] = [...existingList];

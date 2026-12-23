@@ -4,12 +4,11 @@ import { Provider } from 'react-redux';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
-import {
-  createNavigationContainerRef,
-  DefaultTheme,
-  NavigationContainer,
-} from '@react-navigation/native';
+import notifee, { EventType } from '@notifee/react-native';
 import NetInfo from '@react-native-community/netinfo';
+import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import { navigationRef } from './src/navigation/navigationRef';
+import { queueOrNavigateNotificationTarget } from './src/utils/notificationNavigation';
 import { chatSocketService } from './src/api/chatSocketService';
 import {
   ensureValidSession,
@@ -18,7 +17,6 @@ import {
 } from './src/api/httpClient';
 import { ToastBanner } from './src/components/ToastBanner';
 import { RootNavigator } from './src/navigation/RootNavigator';
-import type { RootStackParamList } from './src/navigation/types';
 import { clearAllAppState } from './src/store/bootstrap';
 import { useAppDispatch, useTheme } from './src/store/hooks';
 import {
@@ -33,7 +31,6 @@ import {
   buildChatMemberMap,
   getChatGroupDisplay,
   getChatMemberName,
-  isDirectMessageGroup,
 } from './src/utils/chatUtils';
 import { stripHtml } from './src/utils/htmlUtils';
 import {
@@ -42,7 +39,7 @@ import {
   sendLocalNotification,
 } from './src/utils/telemetry';
 
-export const navigationRef = createNavigationContainerRef<RootStackParamList>();
+export { navigationRef };
 
 function notifyIncomingChatMessage(
   event: Record<string, any>,
@@ -73,25 +70,38 @@ function notifyIncomingChatMessage(
 
   const state = store.getState();
   const group = state.chat.groupMap[groupId];
-  if (!group || group.isMuted || state.chat.activeGroupId === groupId) return;
+  const isActivelyViewing =
+    state.chat.activeGroupId === groupId && AppState.currentState === 'active';
+  if (group?.isMuted || isActivelyViewing) return;
 
   const memberMap = buildChatMemberMap(
     state.chat.membersById,
     state.workspace.workspaceMembers,
     state.profile.userProfile,
   );
-  const display = getChatGroupDisplay(group, currentUserId, memberMap);
+  const senderName = getChatMemberName(memberMap[message.sender], 'Someone');
+  const display = group
+    ? getChatGroupDisplay(group, currentUserId, memberMap)
+    : { title: senderName, isDm: true };
   const messageText =
     stripHtml(message.content) ||
     (message.attachments.length > 0 ? 'Sent an attachment' : 'New message');
-  const body = isDirectMessageGroup(group)
+  const body = display.isDm
     ? messageText
-    : `${getChatMemberName(memberMap[message.sender], 'Someone')}: ${messageText}`;
+    : `${senderName}: ${messageText}`;
+  const workspaceSlug = state.workspace.selectedWorkspace?.slug || '';
 
   sendLocalNotification(
     display.title,
     body,
     message.id ? `chat-${groupId}-${message.id}` : undefined,
+    {
+      type: 'chat',
+      groupId,
+      workspaceSlug,
+      senderId: message.sender,
+      messageId: message.id || '',
+    },
   ).catch(error => {
     console.warn('Failed to display chat notification', error);
   });
@@ -112,6 +122,21 @@ const AppShell: React.FC = () => {
       .catch(error => {
         console.warn('Failed to initialize notifications', error);
       });
+
+    notifee
+      .getInitialNotification()
+      .then(initial => {
+        if (initial?.notification?.data) {
+          queueOrNavigateNotificationTarget(initial.notification.data);
+        }
+      })
+      .catch(() => {});
+
+    const unsubNotifee = notifee.onForegroundEvent(({ type, detail }) => {
+      if (type === EventType.PRESS || type === EventType.ACTION_PRESS) {
+        queueOrNavigateNotificationTarget(detail.notification?.data);
+      }
+    });
 
     const unsubNet = NetInfo.addEventListener(state => {
       dispatch(setOnlineStatus(Boolean(state.isConnected)));
@@ -161,6 +186,7 @@ const AppShell: React.FC = () => {
     });
 
     return () => {
+      unsubNotifee();
       unsubNet();
       subAppearance.remove();
       subAppState.remove();

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import notifee from '@notifee/react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,9 +8,15 @@ import { TimelySplashView } from '../../components/TimelyLogoSpinner';
 import { ErrorState } from '../../components/ErrorState';
 import { resolveAppDependencies } from '../../store/bootstrap';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
+import { initializeChatWorkspace } from '../../store/slices/chatSlice';
+import { selectWorkspaceLocal } from '../../store/slices/workspaceSlice';
 import { store } from '../../store/store';
 import { StateEnum } from '../../types/enums';
 import type { RootStackParamList } from '../../navigation/types';
+import {
+  consumePendingChatNotification,
+  extractChatTargetFromNotificationData,
+} from '../../utils/notificationNavigation';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Splash'>;
 const STARTUP_TIMEOUT_MS = 30_000;
@@ -69,6 +76,37 @@ export const SplashGateScreen: React.FC = () => {
         } else {
           navigation.reset({ index: 0, routes: [{ name: 'SignIn' }] });
         }
+        return;
+      }
+
+      let pendingChat = consumePendingChatNotification();
+      if (!pendingChat) {
+        try {
+          const initial = await notifee.getInitialNotification();
+          pendingChat = extractChatTargetFromNotificationData(
+            initial?.notification?.data,
+          );
+        } catch {}
+      }
+
+      if (pendingChat?.groupId) {
+        if (
+          pendingChat.workspaceSlug &&
+          pendingChat.workspaceSlug !== state.workspace.selectedWorkspace?.slug
+        ) {
+          const matched = ws.find(w => w.slug === pendingChat!.workspaceSlug);
+          if (matched) {
+            dispatch(selectWorkspaceLocal(matched));
+            dispatch(initializeChatWorkspace({ slug: matched.slug }));
+          }
+        }
+        navigation.reset({
+          index: 1,
+          routes: [
+            { name: 'HomeTabs' },
+            { name: 'ChatDetail', params: { groupId: pendingChat.groupId } },
+          ],
+        });
         return;
       }
 

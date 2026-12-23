@@ -80,6 +80,7 @@ import {
   ImagePreviewModal,
   SearchMessagesModal,
 } from '../../components/chat/ChatModals';
+import { SwipeableReplyRow } from '../../components/chat/SwipeableReplyRow';
 import { CustomText } from '../../components/CustomText';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ChatDetail'>;
@@ -133,7 +134,13 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     url: string;
     title?: string;
   } | null>(null);
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(
+    null,
+  );
   const lastTypingSentAt = useRef<number>(0);
+  const flatListRef = useRef<FlatList<ChatMessage>>(null);
+  const inputRef = useRef<any>(null);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (slug) {
@@ -149,8 +156,19 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   useEffect(() => {
     if (editingMessage) {
       setInputText(stripHtml(editingMessage.content));
+      setTimeout(() => {
+        inputRef.current?.focus();
+      }, 60);
     }
   }, [editingMessage]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) {
+        clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
 
   const memberMap = useMemo(
     () => buildChatMemberMap(membersById, workspaceMembers, userProfile),
@@ -279,33 +297,75 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     ]);
   };
 
-  const renderQuoteBox = (quote: ChatMessageLite, isMe: boolean) => (
-    <View
-      style={[
-        styles.replyBox,
-        {
-          backgroundColor: isMe
-            ? 'rgba(255,255,255,0.16)'
-            : theme.primaryBackgroundDefaultColor,
-          borderLeftColor: isMe ? '#FFFFFF' : theme.primaryColour,
-        },
-      ]}>
-      <CustomText
-        variant="XSmall"
-        weight="Semibold"
-        color={isMe ? '#FFFFFF' : theme.primaryColour}>
-        {getMemberName(quote.sender)}
-      </CustomText>
-      <CustomText
-        variant="XSmall"
-        numberOfLines={2}
-        color={isMe ? 'rgba(255,255,255,0.85)' : theme.secondaryTextColor}>
-        {quote.isDeleted
-          ? 'Message deleted'
-          : stripHtml(quote.content) || 'Attachment'}
-      </CustomText>
-    </View>
+  const triggerReply = useCallback(
+    (msg: ChatMessage) => {
+      if (msg.isDeleted) return;
+      dispatch(setReplyingTo(msg));
+      setTimeout(() => {
+        inputRef.current?.focus();
+      }, 60);
+    },
+    [dispatch],
   );
+
+  const scrollToMessage = useCallback(
+    (targetId: string) => {
+      const idx = reversedMessages.findIndex(m => m.id === targetId);
+      if (idx === -1) return;
+      try {
+        flatListRef.current?.scrollToIndex({
+          index: idx,
+          animated: true,
+          viewPosition: 0.5,
+        });
+      } catch {}
+      setHighlightedMessageId(targetId);
+      if (highlightTimerRef.current) {
+        clearTimeout(highlightTimerRef.current);
+      }
+      highlightTimerRef.current = setTimeout(() => {
+        setHighlightedMessageId(null);
+      }, 1200);
+    },
+    [reversedMessages],
+  );
+
+  const renderQuoteBox = (quote: ChatMessageLite, isMe: boolean) => {
+    const quoteAuthor =
+      quote.sender === currentUserId ? 'You' : getMemberName(quote.sender);
+    const quoteText = quote.isDeleted
+      ? 'Message deleted'
+      : stripHtml(quote.content) ||
+        quote.attachments?.[0]?.fileName ||
+        'Attachment';
+    return (
+      <TouchableOpacity
+        activeOpacity={0.75}
+        onPress={() => quote.id && scrollToMessage(quote.id)}
+        style={[
+          styles.replyBox,
+          {
+            backgroundColor: isMe
+              ? 'rgba(255,255,255,0.16)'
+              : theme.primaryBackgroundDefaultColor,
+            borderLeftColor: isMe ? '#FFFFFF' : theme.primaryColour,
+          },
+        ]}>
+        <CustomText
+          variant="XSmall"
+          weight="Semibold"
+          color={isMe ? '#FFFFFF' : theme.primaryColour}>
+          {quoteAuthor}
+        </CustomText>
+        <CustomText
+          variant="XSmall"
+          numberOfLines={2}
+          color={isMe ? 'rgba(255,255,255,0.85)' : theme.secondaryTextColor}>
+          {quoteText}
+        </CustomText>
+      </TouchableOpacity>
+    );
+  };
 
   const renderMessage = ({
     item,
@@ -357,14 +417,20 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : null}
 
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onLongPress={() => !item.isDeleted && setSelectedMessage(item)}
-          style={[
-            styles.msgRow,
-            isMe ? styles.msgRowMe : styles.msgRowOther,
-            showSenderHeader ? styles.msgRowGroupedTop : undefined,
-          ]}>
+        <SwipeableReplyRow
+          enabled={!item.isDeleted}
+          onReply={() => triggerReply(item)}>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onLongPress={() => !item.isDeleted && setSelectedMessage(item)}
+            style={[
+              styles.msgRow,
+              isMe ? styles.msgRowMe : styles.msgRowOther,
+              showSenderHeader ? styles.msgRowGroupedTop : undefined,
+              highlightedMessageId === item.id && {
+                backgroundColor: theme.primaryBackgroundSelectedColour,
+              },
+            ]}>
           {!isMe ? (
             showSenderHeader ? (
               <Avatar
@@ -542,6 +608,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
             ) : null}
           </View>
         </TouchableOpacity>
+        </SwipeableReplyRow>
       </View>
     );
   };
@@ -594,11 +661,13 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <FlatList
+          ref={flatListRef}
           data={reversedMessages}
           inverted
           keyExtractor={m => m.id}
           renderItem={renderMessage}
           contentContainerStyle={styles.messageList}
+          onScrollToIndexFailed={() => {}}
           onEndReached={handleLoadMore}
           onEndReachedThreshold={0.25}
           ListFooterComponent={
@@ -623,35 +692,90 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           }
         />
 
-        {(replyingTo || editingMessage) ? (
-          <View
-            style={[
-              styles.composerBanner,
-              {
-                backgroundColor: theme.secondaryBackgroundDefaultColor,
-                borderTopColor: theme.borderSubtle01Color,
-              },
-            ]}>
-            <View style={styles.bannerText}>
-              <CustomText variant="XSmall" weight="Semibold" color={theme.primaryColour}>
-                {editingMessage
-                  ? 'Editing message'
-                  : `Replying to ${getMemberName(replyingTo?.sender || '')}`}
-              </CustomText>
-              <CustomText variant="XSmall" numberOfLines={1} color={theme.secondaryTextColor}>
-                {stripHtml((editingMessage || replyingTo)?.content)}
-              </CustomText>
+        {(replyingTo || editingMessage) ? (() => {
+          const bannerTarget = editingMessage || replyingTo;
+          const bannerAtt = bannerTarget?.attachments?.[0];
+          const bannerThumbUrl =
+            bannerAtt && isImageAttachment(bannerAtt)
+              ? resolveChatMediaUrl(bannerAtt.assetUrl || bannerAtt.asset || '')
+              : '';
+          const bannerExcerpt = bannerTarget?.isDeleted
+            ? 'Message deleted'
+            : stripHtml(bannerTarget?.content) ||
+              bannerAtt?.fileName ||
+              'Attachment';
+          const replySenderLabel =
+            replyingTo?.sender === currentUserId
+              ? 'You'
+              : getMemberName(replyingTo?.sender || '');
+
+          return (
+            <View
+              style={[
+                styles.composerBanner,
+                {
+                  backgroundColor: theme.secondaryBackgroundDefaultColor,
+                  borderTopColor: theme.borderSubtle01Color,
+                },
+              ]}>
+              <View
+                style={[
+                  styles.composerBannerCard,
+                  {
+                    backgroundColor: theme.primaryBackgroundDefaultColor,
+                    borderColor: theme.borderSubtle01Color,
+                  },
+                ]}>
+                <View
+                  style={[
+                    styles.bannerAccentBar,
+                    { backgroundColor: theme.primaryColour },
+                  ]}
+                />
+                <View style={styles.bannerText}>
+                  <View style={styles.bannerTitleRow}>
+                    {editingMessage ? (
+                      <Pencil size={12} color={theme.primaryColour} />
+                    ) : (
+                      <Reply size={13} color={theme.primaryColour} />
+                    )}
+                    <CustomText
+                      variant="XSmall"
+                      weight="Semibold"
+                      color={theme.primaryColour}>
+                      {editingMessage
+                        ? 'Editing message'
+                        : `Replying to ${replySenderLabel}`}
+                    </CustomText>
+                  </View>
+                  <CustomText
+                    variant="XSmall"
+                    numberOfLines={2}
+                    color={theme.secondaryTextColor}>
+                    {bannerExcerpt}
+                  </CustomText>
+                </View>
+                {bannerThumbUrl ? (
+                  <Image
+                    source={{ uri: bannerThumbUrl }}
+                    style={styles.bannerThumb}
+                    resizeMode="cover"
+                  />
+                ) : null}
+                <TouchableOpacity
+                  onPress={() => {
+                    dispatch(setReplyingTo(null));
+                    dispatch(setEditingMessage(null));
+                    if (editingMessage) setInputText('');
+                  }}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  style={styles.bannerCloseBtn}>
+                  <X size={17} color={theme.placeholderTextColor} />
+                </TouchableOpacity>
+              </View>
             </View>
-            <TouchableOpacity
-              onPress={() => {
-                dispatch(setReplyingTo(null));
-                dispatch(setEditingMessage(null));
-                if (editingMessage) setInputText('');
-              }}>
-              <X size={18} color={theme.placeholderTextColor} />
-            </TouchableOpacity>
-          </View>
-        ) : null}
+          );
+        })() : null}
 
         {pendingAttachments.length > 0 ? (
           <View
@@ -703,6 +827,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
             <Smile size={20} color={theme.secondaryTextColor} />
           </TouchableOpacity>
           <TextInput
+            ref={inputRef}
             value={inputText}
             onChangeText={handleTextChange}
             placeholder={editingMessage ? 'Edit message...' : 'Write a message...'}
@@ -805,8 +930,9 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
                 <TouchableOpacity
                   onPress={() => {
-                    dispatch(setReplyingTo(selectedMessage));
+                    const target = selectedMessage;
                     setSelectedMessage(null);
+                    triggerReply(target);
                   }}
                   style={[styles.sheetRow, { borderBottomColor: theme.borderSubtle01Color }]}>
                   <Reply size={18} color={theme.primaryTextColor} />
@@ -996,14 +1122,42 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   composerBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 10,
+    paddingTop: 8,
+    paddingBottom: 4,
     borderTopWidth: 1,
   },
-  bannerText: { flex: 1, gap: 2 },
+  composerBannerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 10,
+    borderWidth: 1,
+    overflow: 'hidden',
+    paddingRight: 8,
+    gap: 8,
+  },
+  bannerAccentBar: {
+    width: 4,
+    alignSelf: 'stretch',
+  },
+  bannerText: {
+    flex: 1,
+    paddingVertical: 8,
+    gap: 2,
+  },
+  bannerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  bannerThumb: {
+    width: 36,
+    height: 36,
+    borderRadius: 6,
+  },
+  bannerCloseBtn: {
+    padding: 4,
+  },
   pendingBar: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12, paddingVertical: 6, gap: 6 },
   pendingChip: {
     flexDirection: 'row',

@@ -54,7 +54,7 @@ import { CustomText } from '../../components/CustomText';
 import { SwipeableTabs } from '../../components/SwipeableTabs';
 import { EmptyState } from '../../components/EmptyState';
 import { FormInput } from '../../components/FormInput';
-import { ShimmerCardList } from '../../components/ShimmerLoader';
+import { ChatListSkeleton } from '../../components/ShimmerLoader';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -293,10 +293,10 @@ export const ChatListScreen: React.FC = () => {
         <Avatar
           name={title}
           uri={avatar}
-          size={46}
+          size={38}
           rounded
           fallbackBackgroundColor={theme.primaryColour}
-          fallbackIcon={!isDm ? <Users size={20} color="#FFFFFF" /> : undefined}
+          fallbackIcon={!isDm ? <Users size={17} color="#FFFFFF" /> : undefined}
         />
         <View style={styles.chatInfo}>
           <View style={styles.chatTop}>
@@ -428,7 +428,7 @@ export const ChatListScreen: React.FC = () => {
       </View>
 
       {groupsState === StateEnum.loading && !hasAny ? (
-        <ShimmerCardList count={6} />
+        <ChatListSkeleton />
       ) : (
         <ScrollView
           refreshControl={

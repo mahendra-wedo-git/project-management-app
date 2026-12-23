@@ -149,6 +149,60 @@ export const IssueDetailSkeleton: React.FC = () => {
   );
 };
 
+const CHAT_TITLE_WIDTHS: Array<`${number}%`> = ['46%', '58%', '42%', '62%', '50%'];
+const CHAT_PREVIEW_WIDTHS: Array<`${number}%`> = ['74%', '62%', '82%', '56%', '70%'];
+
+export const ChatListSkeleton: React.FC = () => {
+  const theme = useTheme();
+  const sections = [
+    { headerWidth: 62, rows: 3 },
+    { headerWidth: 74, rows: 5 },
+  ];
+
+  return (
+    <View style={styles.chatContainer}>
+      {sections.map((section, sIdx) => (
+        <View key={sIdx} style={styles.chatSection}>
+          <ShimmerBox
+            height={13}
+            width={section.headerWidth}
+            borderRadius={4}
+            style={styles.chatSectionHeader}
+          />
+          {Array.from({ length: section.rows }).map((_, rIdx) => {
+            const idx = sIdx * 3 + rIdx;
+            const titleW = CHAT_TITLE_WIDTHS[idx % CHAT_TITLE_WIDTHS.length];
+            const previewW =
+              CHAT_PREVIEW_WIDTHS[idx % CHAT_PREVIEW_WIDTHS.length];
+            return (
+              <View
+                key={rIdx}
+                style={[
+                  styles.chatRow,
+                  { borderBottomColor: theme.borderSubtle01Color },
+                ]}>
+                <ShimmerBox height={38} width={38} borderRadius={19} />
+                <View style={styles.chatInfo}>
+                  <View style={styles.chatTop}>
+                    <ShimmerBox height={14} width={titleW} borderRadius={4} />
+                    <ShimmerBox height={11} width={36} borderRadius={4} />
+                  </View>
+                  <View style={styles.chatBottom}>
+                    <ShimmerBox height={12} width={previewW} borderRadius={4} />
+                    {rIdx === 0 ? (
+                      <ShimmerBox height={16} width={16} borderRadius={8} />
+                    ) : null}
+                  </View>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+};
+
 const styles = StyleSheet.create({
   list: {
     padding: 16,
@@ -233,6 +287,43 @@ const styles = StyleSheet.create({
   detailCommentTop: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
+  },
+  chatContainer: {
+    flex: 1,
+  },
+  chatSection: {
+    marginTop: 12,
+  },
+  chatSectionHeader: {
+    marginHorizontal: 16,
+    marginBottom: 8,
+  },
+  chatRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginHorizontal: 8,
+    marginBottom: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  chatInfo: {
+    flex: 1,
+    gap: 6,
+  },
+  chatTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  chatBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
   },
 });

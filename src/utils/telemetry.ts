@@ -78,16 +78,18 @@ export async function sendLocalNotification(
   title: string,
   body: string,
   id?: string,
+  data?: Record<string, string>,
 ): Promise<void> {
   await notifee.displayNotification({
     id,
     title,
     body,
+    data,
     android: {
       channelId: 'timely_default',
       smallIcon: 'ic_notification',
       largeIcon: appLogo,
-      pressAction: { id: 'default' },
+      pressAction: { id: 'default', launchActivity: 'default' },
     },
     ios: {
       foregroundPresentationOptions: {

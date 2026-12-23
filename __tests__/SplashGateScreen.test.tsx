@@ -6,6 +6,12 @@ import { SplashGateScreen } from '../src/screens/auth/SplashGateScreen';
 
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ reset: jest.fn() }),
+  createNavigationContainerRef: () => ({
+    isReady: jest.fn(() => false),
+    getCurrentRoute: jest.fn(() => null),
+    navigate: jest.fn(),
+    reset: jest.fn(),
+  }),
 }));
 
 jest.mock('../src/store/hooks', () => ({

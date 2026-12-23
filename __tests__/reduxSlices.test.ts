@@ -2,6 +2,7 @@ import chatReducer, {
   handleChatSocketEvent,
   sendMessageOptimistic,
   setActiveGroupId,
+  setReplyingTo,
 } from '../src/store/slices/chatSlice';
 import issuesReducer, {
   fetchIssueDetail,
@@ -127,5 +128,63 @@ describe('Redux slices', () => {
     expect(updated.issueDetail?.parent_id).toBe('parent-1');
     expect(updated.issueDetail?.start_date).toBe('2026-12-01');
     expect(updated.issueDetail?.target_date).toBe('2026-12-10');
+  });
+
+  it('retains quoted reply metadata across optimistic send and socket ack', () => {
+    const baseState = chatReducer(undefined, { type: '@@INIT' });
+    const withIncoming = chatReducer(
+      baseState,
+      handleChatSocketEvent({
+        event: {
+          type: 'message',
+          id: 'orig-1',
+          group: 'g1',
+          sender: 'u2',
+          content: '<p>Original question</p>',
+          created_at: new Date().toISOString(),
+        },
+        currentUserId: 'u1',
+      }),
+    );
+
+    const origMsg = withIncoming.messagesByGroup.g1[0];
+    const withReplying = chatReducer(withIncoming, setReplyingTo(origMsg));
+    expect(withReplying.replyingTo?.id).toBe('orig-1');
+
+    const afterReplySend = chatReducer(
+      withReplying,
+      sendMessageOptimistic({
+        groupId: 'g1',
+        text: 'Direct answer',
+        currentUserId: 'u1',
+        replyToId: origMsg.id,
+      }),
+    );
+
+    expect(afterReplySend.replyingTo).toBeNull();
+    const tempReply = afterReplySend.messagesByGroup.g1[1];
+    expect(tempReply.replyTo?.id).toBe('orig-1');
+
+    const afterAck = chatReducer(
+      afterReplySend,
+      handleChatSocketEvent({
+        event: {
+          type: 'message',
+          id: 'server-r1',
+          group: 'g1',
+          sender: 'u1',
+          content: '<p>Direct answer</p>',
+          reply_to: 'orig-1',
+          clientMessageId: tempReply.clientMessageId,
+          created_at: new Date().toISOString(),
+        },
+        currentUserId: 'u1',
+      }),
+    );
+
+    expect(afterAck.messagesByGroup.g1).toHaveLength(2);
+    expect(afterAck.messagesByGroup.g1[1].replyTo?.content).toBe(
+      '<p>Original question</p>',
+    );
   });
 });

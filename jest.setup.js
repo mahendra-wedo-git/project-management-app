@@ -65,10 +65,19 @@ jest.mock('@notifee/react-native', () => ({
   __esModule: true,
   AndroidImportance: { HIGH: 4, DEFAULT: 3 },
   AuthorizationStatus: { DENIED: 0, AUTHORIZED: 1, PROVISIONAL: 2 },
+  EventType: {
+    DISMISSED: 0,
+    PRESS: 1,
+    ACTION_PRESS: 2,
+    DELIVERED: 3,
+  },
   default: {
     requestPermission: jest.fn(() => Promise.resolve({ authorizationStatus: 1 })),
     createChannel: jest.fn(() => Promise.resolve('default')),
     displayNotification: jest.fn(() => Promise.resolve()),
+    onForegroundEvent: jest.fn(() => jest.fn()),
+    onBackgroundEvent: jest.fn(),
+    getInitialNotification: jest.fn(() => Promise.resolve(null)),
   },
 }));
 
@@ -88,8 +97,21 @@ jest.mock('posthog-react-native', () => ({
 
 jest.mock('react-native-gesture-handler', () => {
   const View = require('react-native').View;
+  const makePan = () => {
+    const chain = {
+      enabled: () => chain,
+      activeOffsetX: () => chain,
+      failOffsetY: () => chain,
+      onUpdate: () => chain,
+      onEnd: () => chain,
+      onFinalize: () => chain,
+    };
+    return chain;
+  };
   return {
     GestureHandlerRootView: View,
+    GestureDetector: ({ children }) => children,
+    Gesture: { Pan: makePan },
     Swipeable: View,
     DrawerLayout: View,
     State: {},
@@ -109,6 +131,8 @@ jest.mock('react-native-reanimated', () => ({
   },
   useSharedValue: v => ({ value: v }),
   useAnimatedStyle: () => ({}),
+  interpolate: v => v,
+  Extrapolation: { CLAMP: 'clamp', EXTEND: 'extend', IDENTITY: 'identity' },
   withTiming: v => v,
   withSpring: v => v,
   withRepeat: v => v,
