@@ -1,7 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppWindow, Funnel, List, Search } from 'lucide-react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Animated,
+  Easing,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppWindow, Funnel, List, Plus, Search } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
@@ -12,7 +19,8 @@ import {
   setMyIssuesTab,
 } from '../../store/slices/issuesSlice';
 import { fetchProjects } from '../../store/slices/projectsSlice';
-import { GroupBY, ProjectView, StateEnum } from '../../types/enums';
+import { showToast } from '../../store/slices/uiSlice';
+import { GroupBY, ProjectView, Role, StateEnum, ToastType } from '../../types/enums';
 import type { IssueFilters, IssueItem, IssueViewConfig } from '../../types/models';
 import { CustomText } from '../../components/CustomText';
 import { EmptyState } from '../../components/EmptyState';
@@ -130,10 +138,12 @@ const ListViewSkeleton: React.FC = () => {
 
 export const MyIssuesScreen: React.FC = () => {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
   const navigation = useNavigation<Nav>();
 
   const slug = useAppSelector(s => s.workspace.selectedWorkspace?.slug || '');
+  const workspaceRole = useAppSelector(s => s.workspace.role);
   const userId = useAppSelector(s => s.profile.userProfile?.id || '');
   const projects = useAppSelector(s => s.projects.projects);
   const {
@@ -150,6 +160,48 @@ export const MyIssuesScreen: React.FC = () => {
   const [displayVisible, setDisplayVisible] = useState(false);
   const [searchVisible, setSearchVisible] = useState(false);
   const [manualRefreshing, setManualRefreshing] = useState(false);
+  const [isScrolling, setIsScrolling] = useState(false);
+
+  const fabAnim = useRef(new Animated.Value(1)).current;
+  const scrollIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const canCreate = workspaceRole !== Role.guest;
+
+  const handleScrollActivity = useCallback(() => {
+    setIsScrolling(prev => (prev ? prev : true));
+    if (scrollIdleTimerRef.current) {
+      clearTimeout(scrollIdleTimerRef.current);
+    }
+    scrollIdleTimerRef.current = setTimeout(() => {
+      setIsScrolling(false);
+      scrollIdleTimerRef.current = null;
+    }, 320);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (scrollIdleTimerRef.current) {
+        clearTimeout(scrollIdleTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const anim = isScrolling
+      ? Animated.timing(fabAnim, {
+          toValue: 0,
+          duration: 160,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        })
+      : Animated.spring(fabAnim, {
+          toValue: 1,
+          tension: 180,
+          friction: 14,
+          useNativeDriver: true,
+        });
+    anim.start();
+    return () => anim.stop();
+  }, [isScrolling, fabAnim]);
 
   const loadIssues = useCallback(() => {
     if (!slug || !userId) return Promise.resolve();
@@ -198,6 +250,22 @@ export const MyIssuesScreen: React.FC = () => {
     });
   };
 
+  const handleCreateIssue = () => {
+    if (projects.length === 0) {
+      dispatch(
+        showToast({
+          message: 'You do not have any projects yet. Try creating one first.',
+          type: ToastType.warning,
+        }),
+      );
+      return;
+    }
+    navigation.navigate('CreateIssue', {
+      projectId: projects[0].id,
+      fromMyIssues: true,
+    });
+  };
+
   const renderContent = () => {
     if (myIssuesStatus === StateEnum.loading && !manualRefreshing) {
       return <ListViewSkeleton />;
@@ -225,6 +293,7 @@ export const MyIssuesScreen: React.FC = () => {
             onIssuePress={openIssue}
             refreshing={manualRefreshing}
             onRefresh={handleRefresh}
+            onScrollActivity={handleScrollActivity}
           />
         );
       case ProjectView.calendar:
@@ -233,6 +302,7 @@ export const MyIssuesScreen: React.FC = () => {
             issues={myIssuesRaw}
             displayProperties={myIssuesConfig.displayProperties}
             onIssuePress={openIssue}
+            onScrollActivity={handleScrollActivity}
           />
         );
       case ProjectView.spreadsheet:
@@ -241,6 +311,7 @@ export const MyIssuesScreen: React.FC = () => {
             issues={myIssuesRaw}
             displayProperties={myIssuesConfig.displayProperties}
             onIssuePress={openIssue}
+            onScrollActivity={handleScrollActivity}
           />
         );
       default:
@@ -251,6 +322,7 @@ export const MyIssuesScreen: React.FC = () => {
             groupBy={myIssuesConfig.groupBY}
             displayProperties={myIssuesConfig.displayProperties}
             onIssuePress={openIssue}
+            onScrollActivity={handleScrollActivity}
           />
         );
     }
@@ -339,6 +411,44 @@ export const MyIssuesScreen: React.FC = () => {
           ),
         )}
       </SwipeableTabs>
+
+      {canCreate ? (
+        <Animated.View
+          pointerEvents={isScrolling ? 'none' : 'box-none'}
+          style={[
+            styles.fabWrap,
+            {
+              bottom: Math.max(insets.bottom, 12) + 74,
+              opacity: fabAnim,
+              transform: [
+                {
+                  scale: fabAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0.6, 1],
+                  }),
+                },
+                {
+                  translateY: fabAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [14, 0],
+                  }),
+                },
+              ],
+            },
+          ]}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Create issue"
+            activeOpacity={0.85}
+            onPress={handleCreateIssue}
+            style={[
+              styles.fabButton,
+              { backgroundColor: theme.primaryColour },
+            ]}>
+            <Plus size={22} color="#FFFFFF" />
+          </TouchableOpacity>
+        </Animated.View>
+      ) : null}
 
       <FilterSheet
         visible={filterVisible}
@@ -460,5 +570,22 @@ const styles = StyleSheet.create({
   },
   skeletonTitleWrap: {
     flex: 1,
+  },
+  fabWrap: {
+    position: 'absolute',
+    right: 22,
+    zIndex: 20,
+  },
+  fabButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    elevation: 6,
   },
 });

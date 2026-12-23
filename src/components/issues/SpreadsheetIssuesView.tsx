@@ -14,12 +14,14 @@ interface SpreadsheetIssuesViewProps {
   issues: IssueItem[];
   displayProperties: DisplayProperties;
   onIssuePress: (issue: IssueItem) => void;
+  onScrollActivity?: () => void;
 }
 
 export const SpreadsheetIssuesView: React.FC<SpreadsheetIssuesViewProps> = ({
   issues,
   displayProperties,
   onIssuePress,
+  onScrollActivity,
 }) => {
   const theme = useTheme();
 
@@ -44,7 +46,13 @@ export const SpreadsheetIssuesView: React.FC<SpreadsheetIssuesViewProps> = ({
   );
 
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator
+      scrollEventThrottle={16}
+      onScrollBeginDrag={onScrollActivity}
+      onMomentumScrollBegin={onScrollActivity}
+      onScroll={onScrollActivity}>
       <View>
         {/* Header */}
         <View
@@ -117,7 +125,11 @@ export const SpreadsheetIssuesView: React.FC<SpreadsheetIssuesViewProps> = ({
             )}
         </View>
 
-        <ScrollView>
+        <ScrollView
+          scrollEventThrottle={16}
+          onScrollBeginDrag={onScrollActivity}
+          onMomentumScrollBegin={onScrollActivity}
+          onScroll={onScrollActivity}>
           {issues.map((issue, idx) => {
             const keyStr = issue.project_detail?.identifier
               ? `${issue.project_detail.identifier}-${issue.sequence_id}`

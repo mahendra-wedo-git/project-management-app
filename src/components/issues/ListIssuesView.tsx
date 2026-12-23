@@ -23,6 +23,7 @@ interface ListIssuesViewProps {
   onQuickCreatePress?: (groupKey: string) => void;
   refreshing?: boolean;
   onRefresh?: () => void;
+  onScrollActivity?: () => void;
 }
 
 export const ListIssuesView: React.FC<ListIssuesViewProps> = ({
@@ -34,6 +35,7 @@ export const ListIssuesView: React.FC<ListIssuesViewProps> = ({
   onQuickCreatePress,
   refreshing = false,
   onRefresh,
+  onScrollActivity,
 }) => {
   const theme = useTheme();
   const statesMap = useAppSelector(s => s.projects.statesMap);
@@ -64,6 +66,10 @@ export const ListIssuesView: React.FC<ListIssuesViewProps> = ({
   return (
     <ScrollView
       nestedScrollEnabled
+      scrollEventThrottle={16}
+      onScrollBeginDrag={onScrollActivity}
+      onMomentumScrollBegin={onScrollActivity}
+      onScroll={onScrollActivity}
       contentContainerStyle={styles.scrollContent}
       refreshControl={
         onRefresh ? (

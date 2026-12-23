@@ -26,6 +26,7 @@ interface KanbanBoardViewProps {
   onIssuePress: (issue: IssueItem) => void;
   onMoveIssue?: (issue: IssueItem, toGroupKey: string) => void;
   onQuickCreatePress?: (groupKey: string) => void;
+  onScrollActivity?: () => void;
 }
 
 export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
@@ -36,6 +37,7 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
   onIssuePress,
   onMoveIssue,
   onQuickCreatePress,
+  onScrollActivity,
 }) => {
   const theme = useTheme();
   const statesMap = useAppSelector(s => s.projects.statesMap);
@@ -68,6 +70,10 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScrollBeginDrag={onScrollActivity}
+        onMomentumScrollBegin={onScrollActivity}
+        onScroll={onScrollActivity}
         contentContainerStyle={styles.boardScroll}>
         {groupOrdering.map(key => {
           const items = groupedIssues[key] ?? [];
@@ -145,6 +151,10 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
               {!isCollapsed ? (
                 <ScrollView
                   showsVerticalScrollIndicator={false}
+                  scrollEventThrottle={16}
+                  onScrollBeginDrag={onScrollActivity}
+                  onMomentumScrollBegin={onScrollActivity}
+                  onScroll={onScrollActivity}
                   contentContainerStyle={styles.cardsScroll}>
                   {items.map((issue, idx) => (
                     <IssueCard

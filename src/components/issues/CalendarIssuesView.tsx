@@ -12,12 +12,14 @@ interface CalendarIssuesViewProps {
   issues: IssueItem[];
   displayProperties: DisplayProperties;
   onIssuePress: (issue: IssueItem) => void;
+  onScrollActivity?: () => void;
 }
 
 export const CalendarIssuesView: React.FC<CalendarIssuesViewProps> = ({
   issues,
   displayProperties,
   onIssuePress,
+  onScrollActivity,
 }) => {
   const theme = useTheme();
   const [selectedDate, setSelectedDate] = useState(toIsoDateOnly(new Date()));
@@ -73,6 +75,10 @@ export const CalendarIssuesView: React.FC<CalendarIssuesViewProps> = ({
       <FlatList
         data={dayIssues}
         keyExtractor={item => item.id}
+        scrollEventThrottle={16}
+        onScrollBeginDrag={onScrollActivity}
+        onMomentumScrollBegin={onScrollActivity}
+        onScroll={onScrollActivity}
         renderItem={({ item }) => (
           <IssueCard
             issue={item}
