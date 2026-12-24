@@ -344,6 +344,17 @@ export const APIs = {
     return `${getBaseApi()}/api/workspaces/${slug}/projects/${projectId}/user-favorite-views/`;
   },
 
+  // Worklogs & Teamspaces
+  worklogs(slug: string) {
+    return `${getBaseApi()}/api/workspaces/${slug}/worklog/`;
+  },
+  worklogDetail(slug: string, worklogId: string) {
+    return `${getBaseApi()}/api/workspaces/${slug}/worklog/${worklogId}/`;
+  },
+  teamspaces(slug: string) {
+    return `${getBaseApi()}/api/workspaces/${slug}/team/`;
+  },
+
   // Chat (Timely / Plane 0.26+)
   chatGroups(slug: string) {
     return `${getBaseApi()}/api/workspaces/${slug}/chatgroup/`;

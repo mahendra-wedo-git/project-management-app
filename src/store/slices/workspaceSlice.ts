@@ -44,6 +44,7 @@ interface WorkspaceState {
   githubIntegration: any;
   slackIntegration: any;
   role: Role;
+  rawRole: number;
   urlAvailable: boolean;
   homeDashboardId: string | null;
   dashboardData: Record<string, any>;
@@ -72,6 +73,7 @@ const initialState: WorkspaceState = {
   githubIntegration: null,
   slackIntegration: null,
   role: Role.none,
+  rawRole: 0,
   urlAvailable: false,
   homeDashboardId: null,
   dashboardData: {},
@@ -255,7 +257,10 @@ export const leaveWorkspace = createAsyncThunk<string, string>(
   },
 );
 
-export const fetchUserRole = createAsyncThunk<Role, string>(
+export const fetchUserRole = createAsyncThunk<
+  { role: Role; rawRole: number },
+  string
+>(
   'workspace/fetchUserRole',
   async (slug, { rejectWithValue }) => {
     try {
@@ -265,7 +270,10 @@ export const fetchUserRole = createAsyncThunk<Role, string>(
         hasAuth: true,
         hasBody: false,
       });
-      return parseRole(res.data?.role);
+      return {
+        role: parseRole(res.data?.role),
+        rawRole: Number(res.data?.role ?? 0) || 0,
+      };
     } catch (err) {
       return rejectWithValue(extractErrorMessage(err));
     }
@@ -905,7 +913,8 @@ const workspaceSlice = createSlice({
         state.selectedWorkspace = state.workspaces[0] ?? emptyWorkspace;
       })
       .addCase(fetchUserRole.fulfilled, (state, action) => {
-        state.role = action.payload;
+        state.role = action.payload.role;
+        state.rawRole = action.payload.rawRole;
       })
       .addCase(fetchWorkspaceMembers.pending, state => {
         state.membersState = StateEnum.loading;

@@ -512,3 +512,116 @@ export interface UserStatsModel {
   present_cycles: Array<Record<string, any>>;
   upcoming_cycles: Array<Record<string, any>>;
 }
+
+export interface WorklogUser {
+  id: string;
+  first_name?: string;
+  last_name?: string;
+  avatar?: string | null;
+  avatar_url?: string | null;
+  is_bot?: boolean;
+  display_name?: string;
+}
+
+export interface WorklogProjectDetails {
+  id: string;
+  name: string;
+  logo_props?: Record<string, any> | null;
+}
+
+export interface WorklogItem {
+  id: string;
+  project?: string | null;
+  project_details?: WorklogProjectDetails | null;
+  project_name?: string | null;
+  issue?: string | null;
+  issue_name?: string | null;
+  issue_identifier?: string | null;
+  issue_project_id?: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  date?: string | null;
+  description?: string | null;
+  title?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  is_approved?: boolean;
+  key?: boolean;
+  estimate?: boolean;
+  user?: WorklogUser | null;
+  user_name?: string | null;
+  on_leave?: boolean;
+  hours?: number;
+  minutes?: number;
+  created_by?: string | null;
+  updated_by?: string | null;
+  worklog_type?: string | null;
+  workspace?: string | null;
+  is_draft?: boolean;
+  total_hours?: string | number | null;
+  identifier?: number;
+  [key: string]: any;
+}
+
+export type WorklogSpreadsheetProperty =
+  | 'worklog_type'
+  | 'project'
+  | 'issue'
+  | 'total_hours'
+  | 'date'
+  | 'created_at'
+  | 'updated_at'
+  | 'user';
+
+export type WorklogDisplayProperties = Partial<
+  Record<WorklogSpreadsheetProperty, boolean>
+>;
+
+export type WorklogLayoutType = 'list' | 'spreadsheet';
+
+export type WorklogTimeDisplayMode =
+  | 'auto'
+  | 'hours'
+  | 'days'
+  | 'weeks'
+  | 'months';
+
+export interface WorklogFiltersState {
+  project: string[];
+  user: string[];
+  teams: string[];
+  worklog_type: string[];
+  start_date: string;
+  end_date: string;
+}
+
+export interface WorklogGetResponse {
+  total_count?: number;
+  grouped_by?: string;
+  sub_grouped_by?: string;
+  next_cursor?: string;
+  prev_cursor?: string;
+  next_page_results?: boolean;
+  prev_page_results?: boolean;
+  count?: number;
+  total_pages?: number;
+  total_results?: number;
+  extra_stats?: any;
+  results: WorklogItem[];
+  total_worked_hours?: {
+    total_hours: number;
+  };
+}
+
+export interface TicketWorklogFilters {
+  types: string[];
+  sub_tickets: string[];
+}
+
+export interface TeamspaceItem {
+  id: string;
+  name: string;
+  description?: string | null;
+  logo_props?: Record<string, any> | null;
+  [key: string]: any;
+}

@@ -50,6 +50,10 @@ import { ProjectSettingsAutomationsScreen } from '../screens/projects/settings/P
 import { ChatDetailScreen } from '../screens/chat/ChatDetailScreen';
 import { ChatInfoScreen } from '../screens/chat/ChatInfoScreen';
 
+// Worklog
+import { WorklogListScreen } from '../screens/worklog/WorklogListScreen';
+import { WorklogDetailScreen } from '../screens/worklog/WorklogDetailScreen';
+
 // Profile, Workspace, Settings & Inbox Extra
 import { ProfileDetailScreen } from '../screens/settings/ProfileDetailScreen';
 import { UserProfileScreen } from '../screens/settings/UserProfileScreen';
@@ -121,6 +125,9 @@ export const RootNavigator: React.FC = () => {
 
       <Stack.Screen name="ChatDetail" component={ChatDetailScreen} />
       <Stack.Screen name="ChatInfo" component={ChatInfoScreen} />
+
+      <Stack.Screen name="WorklogList" component={WorklogListScreen} />
+      <Stack.Screen name="WorklogDetail" component={WorklogDetailScreen} />
 
       <Stack.Screen name="ProfileDetail" component={ProfileDetailScreen} />
       <Stack.Screen name="UserProfile" component={UserProfileScreen} />

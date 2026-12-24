@@ -17,7 +17,7 @@ import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronDown, Plus, Search } from 'lucide-react-native';
+import { ChevronDown, Plus, Search, Timer } from 'lucide-react-native';
 import Svg, { Circle, G, Line, Path, Text as SvgText } from 'react-native-svg';
 import { ImageAssets, SvgAssets } from '../../assets';
 import { MemberAvatar } from '../../components/Avatar';
@@ -88,10 +88,10 @@ function getOverdueDaysLabel(dateStr?: string | null): string {
   const dateOnlyMatch = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
   const target = dateOnlyMatch
     ? new Date(
-        Number(dateOnlyMatch[1]),
-        Number(dateOnlyMatch[2]) - 1,
-        Number(dateOnlyMatch[3]),
-      )
+      Number(dateOnlyMatch[1]),
+      Number(dateOnlyMatch[2]) - 1,
+      Number(dateOnlyMatch[3]),
+    )
     : new Date(dateStr);
   if (Number.isNaN(target.getTime())) {
     return '0d';
@@ -545,11 +545,11 @@ export const DashboardScreen: React.FC = () => {
           : Promise.resolve(),
         selectedWorkspace.slug
           ? dispatch(
-              fetchIssuesClosedByMonth({
-                slug: selectedWorkspace.slug,
-                month: selectedMonth,
-              }),
-            )
+            fetchIssuesClosedByMonth({
+              slug: selectedWorkspace.slug,
+              month: selectedMonth,
+            }),
+          )
           : Promise.resolve(),
         selectedWorkspace.slug && userId
           ? dispatch(fetchUserActivity({ slug: selectedWorkspace.slug, userId }))
@@ -760,6 +760,39 @@ export const DashboardScreen: React.FC = () => {
             </CustomText>
             <CustomText variant="XSmall" color={theme.placeholderTextColor}>
               Browse and manage workspace projects
+            </CustomText>
+          </View>
+          <ChevronDown
+            size={18}
+            color={theme.placeholderTextColor}
+            style={styles.projectsShortcutChevron}
+          />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Open worklog"
+          onPress={() => navigation.navigate('WorklogList')}
+          style={[
+            styles.projectsShortcut,
+            {
+              backgroundColor: theme.secondaryBackgroundDefaultColor,
+              borderColor: theme.borderSubtle01Color,
+            },
+          ]}>
+          <View
+            style={[
+              styles.projectsShortcutIcon,
+              { backgroundColor: theme.primaryBackgroundSelectedColour },
+            ]}>
+            <Timer size={20} color={theme.primaryColour} />
+          </View>
+          <View style={styles.projectsShortcutText}>
+            <CustomText variant="Small" weight="Semibold">
+              Worklogs
+            </CustomText>
+            <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+              Track and manage logged working hours
             </CustomText>
           </View>
           <ChevronDown
@@ -1090,11 +1123,10 @@ export const DashboardScreen: React.FC = () => {
                         issue.project ??
                         issue.project_detail?.id,
                       issueId: issue.id,
-                      title: `${
-                        issue.project__identifier ??
+                      title: `${issue.project__identifier ??
                         issue.project_detail?.identifier ??
                         ''
-                      }-${issue.sequence_id ?? ''}`,
+                        }-${issue.sequence_id ?? ''}`,
                     })
                   }
                   style={styles.overdueRow}>

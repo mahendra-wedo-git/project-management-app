@@ -55,6 +55,10 @@ export type RootStackParamList = {
   ChatDetail: { groupId: string };
   ChatInfo: { groupId: string };
 
+  // Worklog
+  WorklogList: undefined;
+  WorklogDetail: { worklogId: string };
+
   // Profile / Workspace / Settings
   ProfileDetail: undefined;
   UserProfile: { userId?: string; slug?: string };

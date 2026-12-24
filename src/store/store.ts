@@ -12,6 +12,7 @@ import projectsReducer from './slices/projectsSlice';
 import themeReducer from './slices/themeSlice';
 import uiReducer from './slices/uiSlice';
 import viewsReducer from './slices/viewsSlice';
+import worklogReducer from './slices/worklogSlice';
 import workspaceReducer from './slices/workspaceSlice';
 
 export const store = configureStore({
@@ -28,6 +29,7 @@ export const store = configureStore({
     modules: modulesReducer,
     pages: pagesReducer,
     views: viewsReducer,
+    worklog: worklogReducer,
     notifications: notificationsReducer,
     chat: chatReducer,
   },

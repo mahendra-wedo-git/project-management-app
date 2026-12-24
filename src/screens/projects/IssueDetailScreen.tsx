@@ -27,7 +27,6 @@ import {
   Paperclip,
   Plus,
   Search,
-  Send,
   Trash2,
   Triangle,
   X,
@@ -45,6 +44,7 @@ import { FormInput } from '../../components/FormInput';
 import { IssueDetailSkeleton } from '../../components/ShimmerLoader';
 import { StateGroupIcon } from '../../components/StateAndPriorityIcons';
 import { TicketTypeIcon } from '../../components/TicketTypeIcon';
+import { IssueActivityWorklogTabs } from '../../components/worklog/IssueActivityWorklogTabs';
 import {
   TICKET_PRIORITIES,
   TicketContextRow,
@@ -84,7 +84,7 @@ import { HttpMethod, StateEnum, ToastType } from '../../types/enums';
 import type { CycleItem, EstimatePoint, IssueItem } from '../../types/models';
 import { stripHtml, wrapHtml } from '../../utils/htmlUtils';
 import { getMemberDisplayLabel } from '../../utils/issueNormalizer';
-import { formatShortDate, formatTimeAgo } from '../../utils/timeManager';
+import { formatShortDate } from '../../utils/timeManager';
 import { addLinkSchema } from '../../validation/schemas';
 import type { RootStackParamList } from '../../navigation/types';
 
@@ -121,6 +121,7 @@ export const IssueDetailScreen: React.FC = () => {
   const status = useAppSelector(s => s.issues.issueDetailStatus);
   const activity = useAppSelector(s => s.issues.issueActivity);
   const comments = useAppSelector(s => s.issues.issueComments);
+  const commentsStatus = useAppSelector(s => s.issues.commentsStatus);
   const subIssues = useAppSelector(s => s.issues.subIssues);
   const searchIssuesResults = useAppSelector(s => s.issues.searchIssuesResults);
   const projects = useAppSelector(s => s.projects.projects);
@@ -137,7 +138,6 @@ export const IssueDetailScreen: React.FC = () => {
 
   const [editTitle, setEditTitle] = useState('');
   const [editDesc, setEditDesc] = useState('');
-  const [commentText, setCommentText] = useState('');
   const [sheet, setSheet] = useState<SheetType>(null);
   const [memberQuery, setMemberQuery] = useState('');
   const [labelQuery, setLabelQuery] = useState('');
@@ -740,84 +740,32 @@ export const IssueDetailScreen: React.FC = () => {
               </TouchableOpacity>
             ))}
 
-            {/* Comments & Activity */}
-            <CustomText
-              variant="Small"
-              weight="Semibold"
-              style={styles.sectionTitle}>
-              Activity & Comments
-            </CustomText>
-            <View
-              style={[
-                styles.commentBox,
-                { borderColor: theme.borderSubtle01Color },
-              ]}>
-              <TextInput
-                value={commentText}
-                onChangeText={setCommentText}
-                placeholder="Add comment..."
-                placeholderTextColor={theme.placeholderTextColor}
-                style={[styles.commentInput, { color: theme.primaryTextColor }]}
-              />
-              <TouchableOpacity
-                onPress={async () => {
-                  if (!slug || !commentText.trim()) return;
-                  await dispatch(
-                    addIssueComment({
-                      slug,
-                      projectId,
-                      issueId,
-                      comment_html: wrapHtml(commentText),
-                    }),
-                  );
-                  setCommentText('');
-                }}>
-                <Send size={18} color={theme.primaryColour} />
-              </TouchableOpacity>
-            </View>
-
-            {comments.map((c: any) => (
-              <View
-                key={c.id}
-                style={[
-                  styles.commentItem,
-                  { borderColor: theme.borderSubtle01Color },
-                ]}>
-                <View style={styles.rowStart}>
-                  <MemberAvatar
-                    avatar={c.actor_detail?.avatar}
-                    name={
-                      c.actor_detail?.display_name || c.actor_detail?.first_name
-                    }
-                    size={24}
-                    rounded
-                  />
-                  <CustomText
-                    variant="XSmall"
-                    weight="Semibold"
-                    style={styles.ml8}>
-                    {c.actor_detail?.display_name ?? 'Member'}
-                  </CustomText>
-                  <CustomText
-                    variant="XSmall"
-                    color={theme.placeholderTextColor}
-                    style={styles.ml8}>
-                    {formatTimeAgo(c.created_at)}
-                  </CustomText>
-                </View>
-                <CustomText variant="Small" style={styles.mt6}>
-                  {stripHtml(c.comment_html)}
-                </CustomText>
-              </View>
-            ))}
-
-            {activity.slice(0, 10).map((act: any) => (
-              <View key={act.id} style={styles.activityRow}>
-                <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-                  {`${act.actor_detail?.display_name ?? 'Someone'} ${act.verb ?? 'updated'} ${act.field ?? ''} · ${formatTimeAgo(act.created_at)}`}
-                </CustomText>
-              </View>
-            ))}
+            {/* Activity & Worklog Tabs (matches timely-fronted) */}
+            <IssueActivityWorklogTabs
+              projectId={projectId}
+              issueId={issueId}
+              activity={activity}
+              comments={comments}
+              isActivityLoading={commentsStatus === StateEnum.loading}
+              labels={labels}
+              subIssues={subIssues}
+              onSubmitComment={async text => {
+                if (!slug) return;
+                await dispatch(
+                  addIssueComment({
+                    slug,
+                    projectId,
+                    issueId,
+                    comment_html: wrapHtml(text),
+                  }),
+                );
+              }}
+              onWorklogChanged={() => {
+                if (slug) {
+                  dispatch(fetchIssueDetail({ slug, projectId, issueId }));
+                }
+              }}
+            />
           </ScrollView>
         </KeyboardAvoidingView>
       )}
@@ -1573,7 +1521,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     marginBottom: 4,
   },
-  sectionTitle: { marginTop: 20, marginBottom: 10 },
   subHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1595,24 +1542,6 @@ const styles = StyleSheet.create({
   rowBetween: { justifyContent: 'space-between' },
   ml6: { marginLeft: 6 },
   ml8: { marginLeft: 8 },
-  mt6: { marginTop: 6 },
-  commentBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 46,
-    marginBottom: 12,
-  },
-  commentInput: { flex: 1, fontSize: 14, marginRight: 8 },
-  commentItem: {
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 10,
-  },
-  activityRow: { paddingVertical: 6 },
   sheetRow: {
     flexDirection: 'row',
     alignItems: 'center',

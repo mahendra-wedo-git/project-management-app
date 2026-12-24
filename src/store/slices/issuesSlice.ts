@@ -555,31 +555,54 @@ export const deleteIssue = createAsyncThunk<
 });
 
 export const fetchIssueActivityAndComments = createAsyncThunk<
-  { activity: any[]; comments: any[] },
+  { activity: any[]; comments: any[]; issueId: string },
   { slug: string; projectId: string; issueId: string }
 >(
   'issues/fetchIssueActivityAndComments',
   async ({ slug, projectId, issueId }, { rejectWithValue }) => {
     try {
-      const base = APIs.issueDetails(slug, projectId, issueId);
-      const [actRes, comRes] = await Promise.all([
+      const historyUrl = `${APIs.issueDetails(slug, projectId, issueId)}history/`;
+      const [actResult, comResult] = await Promise.allSettled([
         apiRequest({
-          url: `${base}history/`,
+          url: historyUrl,
+          params: { activity_type: 'issue-property' },
           method: HttpMethod.get,
           hasAuth: true,
           hasBody: false,
         }),
         apiRequest({
-          url: `${base}comments/`,
+          url: historyUrl,
+          params: { activity_type: 'issue-comment' },
           method: HttpMethod.get,
           hasAuth: true,
           hasBody: false,
         }),
       ]);
-      return {
-        activity: extractList(actRes.data),
-        comments: extractList(comRes.data),
-      };
+
+      if (actResult.status === 'rejected' && comResult.status === 'rejected') {
+        return rejectWithValue(extractErrorMessage(actResult.reason));
+      }
+
+      const rawActivity =
+        actResult.status === 'fulfilled' ? extractList(actResult.value.data) : [];
+      const rawComments =
+        comResult.status === 'fulfilled' ? extractList(comResult.value.data) : [];
+
+      const activity = rawActivity.filter(
+        (item: any) =>
+          item &&
+          typeof item === 'object' &&
+          item.field !== 'comment' &&
+          !item.comment_html,
+      );
+
+      const comments = rawComments.map((item: any) => ({
+        ...item,
+        comment_html:
+          item?.comment_html || item?.comment_stripped || item?.comment || '',
+      }));
+
+      return { activity, comments, issueId };
     } catch (err) {
       return rejectWithValue(extractErrorMessage(err));
     }
@@ -587,19 +610,20 @@ export const fetchIssueActivityAndComments = createAsyncThunk<
 );
 
 export const addIssueComment = createAsyncThunk<
-  void,
+  any,
   { slug: string; projectId: string; issueId: string; comment_html: string }
 >(
   'issues/addIssueComment',
   async ({ slug, projectId, issueId, comment_html }, { dispatch, rejectWithValue }) => {
     try {
-      await apiRequest({
+      const res = await apiRequest({
         url: `${APIs.issueDetails(slug, projectId, issueId)}comments/`,
         method: HttpMethod.post,
         hasAuth: true,
         data: { comment_html },
       });
       await dispatch(fetchIssueActivityAndComments({ slug, projectId, issueId }));
+      return res.data;
     } catch (err) {
       return rejectWithValue(extractErrorMessage(err));
     }
@@ -878,10 +902,32 @@ const issuesSlice = createSlice({
           state.issueDetail = null;
         }
       })
+      .addCase(fetchIssueActivityAndComments.pending, state => {
+        state.commentsStatus = StateEnum.loading;
+      })
       .addCase(fetchIssueActivityAndComments.fulfilled, (state, action) => {
         state.issueActivity = action.payload.activity;
         state.issueComments = action.payload.comments;
         state.commentsStatus = StateEnum.success;
+      })
+      .addCase(fetchIssueActivityAndComments.rejected, state => {
+        state.commentsStatus = StateEnum.error;
+      })
+      .addCase(addIssueComment.fulfilled, (state, action) => {
+        const created = action.payload;
+        if (created?.id && !state.issueComments.some((c: any) => c?.id === created.id)) {
+          state.issueComments = [
+            ...state.issueComments,
+            {
+              ...created,
+              comment_html:
+                created.comment_html ||
+                created.comment_stripped ||
+                created.comment ||
+                '',
+            },
+          ];
+        }
       })
       .addCase(fetchSubIssues.fulfilled, (state, action) => {
         state.subIssues = action.payload;

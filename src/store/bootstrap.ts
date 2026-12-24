@@ -22,6 +22,7 @@ import { clearCyclesState } from './slices/cyclesSlice';
 import { clearModulesState } from './slices/modulesSlice';
 import { clearPagesState } from './slices/pagesSlice';
 import { clearViewsState } from './slices/viewsSlice';
+import { clearWorklogState } from './slices/worklogSlice';
 import {
   clearNotificationsState,
   fetchAllNotifications,
@@ -107,6 +108,7 @@ export async function clearAllAppState(
   dispatch(clearModulesState());
   dispatch(clearPagesState());
   dispatch(clearViewsState());
+  dispatch(clearWorklogState());
   dispatch(clearNotificationsState());
   dispatch(clearProjectsState());
   dispatch(clearWorkspaceState());
