@@ -20,8 +20,8 @@ interface ThemeState {
 }
 
 const initialState: ThemeState = {
-  mode: ThemeModeOption.light,
-  rawThemeKey: THEME_KEYS.LIGHT,
+  mode: ThemeModeOption.dark,
+  rawThemeKey: THEME_KEYS.DARK,
   customColors: DEFAULT_CUSTOM_THEME,
   systemIsDark: Appearance.getColorScheme() === 'dark',
 };
@@ -58,7 +58,7 @@ export const updateAppTheme = createAsyncThunk<
         themeData.theme && typeof themeData.theme === 'object'
           ? themeData.theme
           : themeData;
-      const requestedKey = String(inner.theme ?? THEME_KEYS.LIGHT);
+      const requestedKey = String(inner.theme ?? THEME_KEYS.DARK);
       const customColors: CustomThemeColors = {
         theme: THEME_KEYS.CUSTOM,
         primary: String(inner.primary ?? state.theme.customColors.primary),

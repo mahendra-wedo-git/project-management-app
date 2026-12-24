@@ -183,7 +183,7 @@ export const StorageService = {
       STORAGE_KEYS.SIDEBAR_BACKGROUND,
       STORAGE_KEYS.SIDEBAR_TEXT,
     ]);
-    const themeKey = map[STORAGE_KEYS.SELECTED_THEME] ?? THEME_KEYS.LIGHT;
+    const themeKey = map[STORAGE_KEYS.SELECTED_THEME] ?? THEME_KEYS.DARK;
     const customColors: CustomThemeColors = {
       theme: THEME_KEYS.CUSTOM,
       primary: map[STORAGE_KEYS.PRIMARY] ?? DEFAULT_CUSTOM_THEME.primary,

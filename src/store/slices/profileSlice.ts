@@ -169,7 +169,7 @@ export const fetchProfile = createAsyncThunk<UserProfile>(
         await StorageService.setUserId(profile.id);
       }
       const themeObj = profile.theme ?? {};
-      const themeKey = String(themeObj.theme ?? THEME_KEYS.LIGHT);
+      const themeKey = String(themeObj.theme ?? THEME_KEYS.DARK);
       await StorageService.saveTheme(themeKey, themeObj as any);
       dispatch(
         setThemeModeLocal({
@@ -227,7 +227,7 @@ export const updateProfile = createAsyncThunk<
     const profile = normalizeProfile(res.data ?? {});
     if (profile.theme) {
       await StorageService.saveTheme(
-        String(profile.theme.theme ?? THEME_KEYS.LIGHT),
+        String(profile.theme.theme ?? THEME_KEYS.DARK),
         profile.theme as any,
       );
     }

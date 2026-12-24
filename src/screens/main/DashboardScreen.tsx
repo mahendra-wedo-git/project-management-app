@@ -17,9 +17,15 @@ import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronDown, Plus, Search, Timer } from 'lucide-react-native';
+import {
+  ChevronDown,
+  FolderKanban,
+  Plus,
+  Search,
+  Timer,
+} from 'lucide-react-native';
 import Svg, { Circle, G, Line, Path, Text as SvgText } from 'react-native-svg';
-import { ImageAssets, SvgAssets } from '../../assets';
+import { ImageAssets } from '../../assets';
 import { MemberAvatar } from '../../components/Avatar';
 import { AppBottomSheet } from '../../components/AppBottomSheet';
 import { CustomButton } from '../../components/CustomButton';
@@ -672,13 +678,28 @@ export const DashboardScreen: React.FC = () => {
         <View style={styles.headerActions}>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Create ticket"
-            onPress={() => navigation.navigate('CreateIssue', {})}
+            accessibilityLabel="Open projects"
+            onPress={() => {
+              if (selectedWorkspace.slug) {
+                dispatch(fetchProjects({ slug: selectedWorkspace.slug }));
+              }
+              navigation.navigate('Projects');
+            }}
             style={[
               styles.headerIconBtn,
               { backgroundColor: theme.tertiaryBackgroundDefaultColor },
             ]}>
-            <Plus size={19} color={theme.primaryTextColor} />
+            <FolderKanban size={18} color={theme.primaryTextColor} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Open worklog"
+            onPress={() => navigation.navigate('WorklogList')}
+            style={[
+              styles.headerIconBtn,
+              { backgroundColor: theme.tertiaryBackgroundDefaultColor },
+            ]}>
+            <Timer size={18} color={theme.primaryTextColor} />
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
@@ -726,81 +747,6 @@ export const DashboardScreen: React.FC = () => {
             </CustomText>
           </View>
         </View>
-
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Open projects"
-          onPress={() => {
-            if (selectedWorkspace.slug) {
-              dispatch(fetchProjects({ slug: selectedWorkspace.slug }));
-            }
-            navigation.navigate('Projects');
-          }}
-          style={[
-            styles.projectsShortcut,
-            {
-              backgroundColor: theme.secondaryBackgroundDefaultColor,
-              borderColor: theme.borderSubtle01Color,
-            },
-          ]}>
-          <View
-            style={[
-              styles.projectsShortcutIcon,
-              { backgroundColor: theme.primaryBackgroundSelectedColour },
-            ]}>
-            <SvgAssets.projects
-              width={20}
-              height={20}
-              color={theme.primaryColour}
-            />
-          </View>
-          <View style={styles.projectsShortcutText}>
-            <CustomText variant="Small" weight="Semibold">
-              Projects
-            </CustomText>
-            <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-              Browse and manage workspace projects
-            </CustomText>
-          </View>
-          <ChevronDown
-            size={18}
-            color={theme.placeholderTextColor}
-            style={styles.projectsShortcutChevron}
-          />
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Open worklog"
-          onPress={() => navigation.navigate('WorklogList')}
-          style={[
-            styles.projectsShortcut,
-            {
-              backgroundColor: theme.secondaryBackgroundDefaultColor,
-              borderColor: theme.borderSubtle01Color,
-            },
-          ]}>
-          <View
-            style={[
-              styles.projectsShortcutIcon,
-              { backgroundColor: theme.primaryBackgroundSelectedColour },
-            ]}>
-            <Timer size={20} color={theme.primaryColour} />
-          </View>
-          <View style={styles.projectsShortcutText}>
-            <CustomText variant="Small" weight="Semibold">
-              Worklogs
-            </CustomText>
-            <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-              Track and manage logged working hours
-            </CustomText>
-          </View>
-          <ChevronDown
-            size={18}
-            color={theme.placeholderTextColor}
-            style={styles.projectsShortcutChevron}
-          />
-        </TouchableOpacity>
 
         {/* Empty Projects Callout */}
         {projects.length === 0 &&
@@ -1237,13 +1183,13 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   wsBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    marginRight: 12,
+    marginRight: 10,
   },
   wsLogo: {
     width: 34,
@@ -1252,12 +1198,12 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   wsName: {
-    maxWidth: 210,
+    flexShrink: 1,
   },
   headerIconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1268,29 +1214,6 @@ const styles = StyleSheet.create({
   greetingWrap: {
     marginTop: 18,
     marginBottom: 18,
-  },
-  projectsShortcut: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 18,
-  },
-  projectsShortcutIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  projectsShortcutText: {
-    flex: 1,
-    gap: 3,
-  },
-  projectsShortcutChevron: {
-    transform: [{ rotate: '-90deg' }],
   },
   dateRow: {
     flexDirection: 'row',
