@@ -83,6 +83,24 @@ export const APIs = {
   get fileUpload() {
     return `${getBaseApi()}/api/assets/v2/user-assets/`;
   },
+  deleteOldUserAsset(assetId: string) {
+    return `${getBaseApi()}/api/users/file-assets/${encodeURIComponent(assetId)}/`;
+  },
+  get generateEmailCode() {
+    return `${getBaseApi()}/api/users/me/email/generate-code/`;
+  },
+  get verifyEmailCode() {
+    return `${getBaseApi()}/api/users/me/email/`;
+  },
+  unsplash(query = '') {
+    const trimmed = query.trim();
+    return trimmed
+      ? `${getBaseApi()}/api/unsplash/?query=${encodeURIComponent(trimmed)}`
+      : `${getBaseApi()}/api/unsplash/`;
+  },
+  myActivities(perPage = 25) {
+    return `${getBaseApi()}/api/users/me/activities/?per_page=${perPage}`;
+  },
   get configApi() {
     return `${getBaseApi()}/api/instances/`;
   },

@@ -60,9 +60,34 @@ export const setupProfileSchema = yup.object({
 });
 
 export const profileDetailSchema = yup.object({
-  firstName: yup.string().trim().required('First name is required'),
-  lastName: yup.string().trim().required('Last name is required'),
-  displayName: yup.string().trim().required('Display name is required'),
+  firstName: yup
+    .string()
+    .trim()
+    .required('Please enter first name')
+    .min(1, "First name can't be empty.")
+    .max(50, 'First name must be 50 characters or less'),
+  lastName: yup
+    .string()
+    .max(50, 'Last name must be 50 characters or less')
+    .optional(),
+  displayName: yup
+    .string()
+    .required('Display name is required.')
+    .test(
+      'not-empty',
+      "Display name can't be empty.",
+      val => Boolean(val && val.trim().length >= 1),
+    )
+    .test(
+      'no-double-spaces',
+      "Display name can't have two consecutive spaces.",
+      val => !val || !val.includes('  '),
+    )
+    .test(
+      'max-non-space',
+      'Display name must be less than 20 characters long.',
+      val => !val || val.replace(/\s/g, '').length <= 20,
+    ),
   email: emailRule,
   userTimezone: yup.string().required('Timezone is required'),
 });

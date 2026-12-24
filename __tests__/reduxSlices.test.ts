@@ -9,6 +9,11 @@ import issuesReducer, {
   setViewConfig,
   updateIssue,
 } from '../src/store/slices/issuesSlice';
+import profileReducer, {
+  fetchMemberProfile,
+  updateProfile,
+} from '../src/store/slices/profileSlice';
+import { profileDetailSchema } from '../src/validation/schemas';
 import { GroupBY, ProjectView } from '../src/types/enums';
 
 describe('Redux slices', () => {
@@ -186,5 +191,79 @@ describe('Redux slices', () => {
     expect(afterAck.messagesByGroup.g1[1].replyTo?.content).toBe(
       '<p>Original question</p>',
     );
+  });
+
+  it('syncs memberProfile user_data when updateProfile updates the current user', () => {
+    const initial = profileReducer(undefined, { type: '@@INIT' });
+    const withMember = profileReducer(
+      initial,
+      fetchMemberProfile.fulfilled(
+        {
+          user_data: {
+            id: 'u1',
+            first_name: 'Old',
+            last_name: 'Name',
+            display_name: 'OldName',
+            email: 'admin@example.com',
+            avatar: '',
+            cover_image: '',
+          },
+          project_data: [],
+        },
+        'req-m1',
+        { slug: 'ws', userId: 'u1' },
+      ),
+    );
+
+    const updated = profileReducer(
+      withMember,
+      updateProfile.fulfilled(
+        {
+          id: 'u1',
+          first_name: 'Admin',
+          last_name: 'dev',
+          display_name: 'Admin dev',
+          email: 'admin@example.com',
+          avatar: 'https://cdn.example.com/avatar.png',
+          avatar_url: 'https://cdn.example.com/avatar.png',
+          cover_image: 'https://cdn.example.com/cover.png',
+          cover_image_url: 'https://cdn.example.com/cover.png',
+          is_onboarded: true,
+          user_timezone: 'Asia/Kolkata',
+        },
+        'req-u1',
+        { display_name: 'Admin dev' },
+      ),
+    );
+
+    expect(updated.memberProfile?.user_data?.display_name).toBe('Admin dev');
+    expect(updated.memberProfile?.user_data?.avatar_url).toBe(
+      'https://cdn.example.com/avatar.png',
+    );
+    expect(updated.memberProfile?.user_data?.cover_image_url).toBe(
+      'https://cdn.example.com/cover.png',
+    );
+  });
+
+  it('validates profileDetailSchema matching web rules (lastName optional, displayName max 20 non-space chars)', async () => {
+    await expect(
+      profileDetailSchema.validate({
+        firstName: 'Admin',
+        lastName: '',
+        displayName: 'Admin dev',
+        email: 'timely@yopmail.com',
+        userTimezone: 'Asia/Kolkata',
+      }),
+    ).resolves.toBeDefined();
+
+    await expect(
+      profileDetailSchema.validate({
+        firstName: 'Admin',
+        lastName: '',
+        displayName: 'Admin  dev',
+        email: 'timely@yopmail.com',
+        userTimezone: 'Asia/Kolkata',
+      }),
+    ).rejects.toThrow("Display name can't have two consecutive spaces.");
   });
 });

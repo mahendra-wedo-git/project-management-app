@@ -16,7 +16,7 @@ import { resolveAssetUrl } from '../../api/endpoints';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import {
   fetchMemberProfile,
-  updateProfile,
+  fetchProfile,
   uploadUserAsset,
 } from '../../store/slices/profileSlice';
 import { showToast } from '../../store/slices/uiSlice';
@@ -71,10 +71,17 @@ export const MemberProfilePanel: React.FC<{ userId: string }> = ({ userId }) => 
   const [updatingCover, setUpdatingCover] = useState(false);
 
   useEffect(() => {
-    if (slug && userId && memberProfileState === StateEnum.empty) {
+    if (
+      slug &&
+      userId &&
+      (memberProfileState === StateEnum.empty ||
+        (memberProfileState !== StateEnum.loading &&
+          memberProfile?.user_data?.id &&
+          memberProfile.user_data.id !== userId))
+    ) {
       dispatch(fetchMemberProfile({ slug, userId }));
     }
-  }, [dispatch, slug, userId, memberProfileState]);
+  }, [dispatch, slug, userId, memberProfileState, memberProfile?.user_data?.id]);
 
   if (memberProfileState === StateEnum.loading && !memberProfile) {
     return (
@@ -149,12 +156,13 @@ export const MemberProfilePanel: React.FC<{ userId: string }> = ({ userId }) => 
           uri: asset.uri,
           name: asset.fileName || `cover_${Date.now()}.jpg`,
           type: asset.type || 'image/jpeg',
+          entityType: 'USER_COVER',
         }),
       ).unwrap();
       if (!uploadedUrl) {
         throw new Error('Upload failed');
       }
-      await dispatch(updateProfile({ cover_image: uploadedUrl })).unwrap();
+      await dispatch(fetchProfile()).unwrap();
       if (slug && userId) {
         dispatch(fetchMemberProfile({ slug, userId }));
       }

@@ -47,13 +47,18 @@ export const emptyUserSetting: UserSettingModel = {
 };
 
 function normalizeProfile(map: Record<string, any>): UserProfile {
+  const avatar = String(map.avatar_url || map.avatar || '');
+  const cover = String(map.cover_image_url || map.cover_image || '');
   return {
     ...emptyUserProfile,
     ...map,
     first_name: map.first_name ?? '',
     last_name: map.last_name ?? '',
     display_name: map.display_name ?? '',
-    avatar: map.avatar ?? '',
+    avatar,
+    avatar_url: avatar,
+    cover_image: cover,
+    cover_image_url: cover,
     is_onboarded: Boolean(map.is_onboarded ?? false),
     user_timezone: map.user_timezone ?? 'UTC',
     theme: map.theme && typeof map.theme === 'object' ? map.theme : {},
@@ -69,6 +74,31 @@ function normalizeProfile(map: Record<string, any>): UserProfile {
             workspace_join: false,
           },
   };
+}
+
+function extractAssetId(url: string): string | undefined {
+  const cleanUrl = url.split('?')[0]?.trim() ?? '';
+  return cleanUrl.split('/').filter(Boolean).pop();
+}
+
+async function deleteUserAssetByUrl(rawUrl: string): Promise<void> {
+  const assetId = extractAssetId(rawUrl);
+  if (!assetId) {
+    return;
+  }
+  const url = rawUrl.includes('/file-assets/')
+    ? APIs.deleteOldUserAsset(assetId)
+    : `${APIs.fileUpload}${encodeURIComponent(assetId)}/`;
+  try {
+    await apiRequest({
+      url,
+      method: HttpMethod.delete,
+      hasAuth: true,
+      hasBody: false,
+    });
+  } catch {
+    // Proceed clearing the profile field even if the asset was already removed
+  }
 }
 
 interface ProfileState {
@@ -224,23 +254,40 @@ export const updateIsOnboarded = createAsyncThunk<boolean, boolean>(
   },
 );
 
+export type UserAssetEntityType = 'USER_AVATAR' | 'USER_COVER';
+
 export const uploadUserAsset = createAsyncThunk<
   string,
-  { uri: string; name: string; type: string }
+  {
+    uri: string;
+    name: string;
+    type: string;
+    entityType?: UserAssetEntityType;
+  }
 >('profile/uploadUserAsset', async (file, { rejectWithValue }) => {
   try {
     const formData = new FormData();
-    formData.append('asset', {
+    formData.append('file', {
       uri: file.uri,
       name: file.name,
       type: file.type,
     } as any);
-    formData.append('attributes', JSON.stringify({}));
+    formData.append('entity_identifier', '');
+    formData.append('entity_type', file.entityType ?? 'USER_AVATAR');
     const res = await uploadMultipart({
       url: APIs.fileUpload,
       formData,
     });
-    return String(res.data?.asset ?? res.data?.url ?? '');
+    const assetId = res.data?.asset_id;
+    if (assetId) {
+      await apiRequest({
+        url: `${APIs.fileUpload}${encodeURIComponent(String(assetId))}/`,
+        method: HttpMethod.patch,
+        hasAuth: true,
+        hasBody: false,
+      });
+    }
+    return String(res.data?.asset_url ?? res.data?.asset ?? res.data?.url ?? '');
   } catch (err) {
     return rejectWithValue(extractErrorMessage(err));
   }
@@ -250,18 +297,95 @@ export const deleteUserAvatar = createAsyncThunk<UserProfile, string>(
   'profile/deleteUserAvatar',
   async (avatarUrl, { dispatch, rejectWithValue }) => {
     try {
-      const assetId = avatarUrl.split('/').filter(Boolean).pop();
-      if (assetId) {
-        await apiRequest({
-          url: `${APIs.fileUpload}${assetId}/`,
-          method: HttpMethod.delete,
-          hasAuth: true,
-          hasBody: false,
-        });
-      }
-      return await dispatch(updateProfile({ avatar: '' })).unwrap();
+      await deleteUserAssetByUrl(avatarUrl);
+      return await dispatch(updateProfile({ avatar_url: '' })).unwrap();
     } catch (err) {
       return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
+export const deleteUserCover = createAsyncThunk<UserProfile, string>(
+  'profile/deleteUserCover',
+  async (coverUrl, { dispatch, rejectWithValue }) => {
+    try {
+      await deleteUserAssetByUrl(coverUrl);
+      return await dispatch(
+        updateProfile({
+          cover_image: null,
+          cover_image_url: null,
+          cover_image_asset: null,
+        }),
+      ).unwrap();
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
+export const generateEmailCode = createAsyncThunk<void, { email: string }>(
+  'profile/generateEmailCode',
+  async ({ email }, { rejectWithValue }) => {
+    try {
+      await apiRequest({
+        url: APIs.generateEmailCode,
+        method: HttpMethod.post,
+        hasAuth: true,
+        data: { email },
+      });
+    } catch (err: any) {
+      if (err?.response?.data?.error_message === 'RATE_LIMIT_EXCEEDED') {
+        return rejectWithValue(
+          'Too many attempts. Please try again after some time.',
+        );
+      }
+      return rejectWithValue(
+        extractErrorMessage(
+          err,
+          'Failed to send the verification code. Please try again.',
+        ),
+      );
+    }
+  },
+);
+
+export const verifyEmailCode = createAsyncThunk<
+  void,
+  { email: string; code: string }
+>('profile/verifyEmailCode', async ({ email, code }, { rejectWithValue }) => {
+  try {
+    await apiRequest({
+      url: APIs.verifyEmailCode,
+      method: HttpMethod.patch,
+      hasAuth: true,
+      data: { email, code },
+    });
+  } catch (err: any) {
+    if (err?.response?.data?.error_message === 'RATE_LIMIT_EXCEEDED') {
+      return rejectWithValue(
+        'Too many attempts. Please try again after some time.',
+      );
+    }
+    return rejectWithValue(
+      extractErrorMessage(err, 'Invalid verification code.'),
+    );
+  }
+});
+
+export const deactivateAccount = createAsyncThunk<void>(
+  'profile/deactivateAccount',
+  async (_, { rejectWithValue }) => {
+    try {
+      await apiRequest({
+        url: APIs.profile,
+        method: HttpMethod.delete,
+        hasAuth: true,
+        hasBody: false,
+      });
+    } catch (err) {
+      return rejectWithValue(
+        extractErrorMessage(err, 'Failed to deactivate account.'),
+      );
     }
   },
 );
@@ -424,20 +548,76 @@ export const fetchUserIssues = createAsyncThunk<
   },
 );
 
+export interface UnsplashImage {
+  id: string;
+  alt_description?: string | null;
+  urls: {
+    raw?: string;
+    full?: string;
+    regular: string;
+    small: string;
+    thumb?: string;
+  };
+}
+
+export const fetchUnsplashImages = createAsyncThunk<
+  UnsplashImage[],
+  string | undefined
+>('profile/fetchUnsplashImages', async (query = '', { rejectWithValue }) => {
+  try {
+    const res = await apiRequest({
+      url: APIs.unsplash(query),
+      method: HttpMethod.get,
+      hasAuth: true,
+      hasBody: false,
+    });
+    const list = Array.isArray(res.data?.results)
+      ? res.data.results
+      : Array.isArray(res.data)
+      ? res.data
+      : [];
+    return list.filter(
+      (item: any) =>
+        item &&
+        typeof item === 'object' &&
+        typeof item.urls?.small === 'string' &&
+        typeof item.urls?.regular === 'string',
+    );
+  } catch (err) {
+    return rejectWithValue(
+      extractErrorMessage(err, 'Failed to load Unsplash images.'),
+    );
+  }
+});
+
 export const fetchWorkspaceActivities = createAsyncThunk<any[], string>(
   'profile/fetchWorkspaceActivities',
   async (slug, { rejectWithValue }) => {
     try {
       const res = await apiRequest({
+        url: APIs.myActivities(25),
+        method: HttpMethod.get,
+        hasAuth: true,
+        hasBody: false,
+      });
+      const list = Array.isArray(res.data)
+        ? res.data
+        : Array.isArray(res.data?.results)
+        ? res.data.results
+        : [];
+      if (list.length > 0 || !slug) {
+        return list;
+      }
+      const wsRes = await apiRequest({
         url: APIs.activity(slug),
         method: HttpMethod.get,
         hasAuth: true,
         hasBody: false,
       });
-      return Array.isArray(res.data)
-        ? res.data
-        : Array.isArray(res.data?.results)
-        ? res.data.results
+      return Array.isArray(wsRes.data)
+        ? wsRes.data
+        : Array.isArray(wsRes.data?.results)
+        ? wsRes.data.results
         : [];
     } catch (err) {
       return rejectWithValue(extractErrorMessage(err));
@@ -495,6 +675,25 @@ const profileSlice = createSlice({
       .addCase(updateProfile.fulfilled, (state, action) => {
         state.userProfile = action.payload;
         state.updateProfileState = StateEnum.success;
+        if (
+          state.memberProfile?.user_data &&
+          state.memberProfile.user_data.id === action.payload.id
+        ) {
+          state.memberProfile = {
+            ...state.memberProfile,
+            user_data: {
+              ...state.memberProfile.user_data,
+              first_name: action.payload.first_name,
+              last_name: action.payload.last_name,
+              display_name: action.payload.display_name,
+              avatar: action.payload.avatar,
+              avatar_url: action.payload.avatar_url,
+              cover_image: action.payload.cover_image,
+              cover_image_url: action.payload.cover_image_url,
+              user_timezone: action.payload.user_timezone,
+            },
+          };
+        }
       })
       .addCase(updateProfile.rejected, (state, action) => {
         state.updateProfileState = StateEnum.error;
@@ -520,6 +719,16 @@ const profileSlice = createSlice({
         state.updateProfileState = StateEnum.success;
       })
       .addCase(deleteUserAvatar.rejected, state => {
+        state.updateProfileState = StateEnum.error;
+      })
+      .addCase(deleteUserCover.pending, state => {
+        state.updateProfileState = StateEnum.loading;
+      })
+      .addCase(deleteUserCover.fulfilled, (state, action) => {
+        state.userProfile = action.payload;
+        state.updateProfileState = StateEnum.success;
+      })
+      .addCase(deleteUserCover.rejected, state => {
         state.updateProfileState = StateEnum.error;
       })
       .addCase(fetchMemberProfile.pending, state => {
