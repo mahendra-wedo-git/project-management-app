@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Image,
   Modal,
@@ -13,11 +13,10 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import {
-  ArrowUpDown,
   ChartColumn,
   ChevronDown,
   ChevronRight,
-  GitFork,
+  Download,
   Inbox,
   LogOut,
   Shapes,
@@ -32,7 +31,12 @@ import type { RootStackParamList } from '../../navigation/types';
 import { resolveAssetUrl } from '../../api/endpoints';
 import { clearAllAppState } from '../../store/bootstrap';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
+import { fetchUserRole } from '../../store/slices/workspaceSlice';
 import { Role } from '../../types/enums';
+import {
+  WORKSPACE_ROLE_LABELS,
+  WORKSPACE_ROLE_LEVELS,
+} from '../../utils/issueNormalizer';
 import { MemberAvatar } from '../../components/Avatar';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
@@ -48,7 +52,10 @@ interface MenuRowConfig {
   onPress: () => void;
 }
 
-function getRoleLabel(role: Role): string {
+function getRoleLabel(role: Role, rawRole?: number): string {
+  if (rawRole && WORKSPACE_ROLE_LABELS[rawRole]) {
+    return WORKSPACE_ROLE_LABELS[rawRole];
+  }
   if (role === Role.admin) {
     return 'Admin';
   }
@@ -70,12 +77,25 @@ export const SettingsHomeScreen: React.FC = () => {
   const profile = useAppSelector(s => s.profile.userProfile);
   const workspace = useAppSelector(s => s.workspace.selectedWorkspace);
   const role = useAppSelector(s => s.workspace.role);
+  const rawRole = useAppSelector(s => s.workspace.rawRole);
   const [switcherVisible, setSwitcherVisible] = useState(false);
   const [logoutSheetVisible, setLogoutSheetVisible] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
+  useEffect(() => {
+    if (workspace?.slug && role === Role.none && rawRole === 0) {
+      dispatch(fetchUserRole(workspace.slug));
+    }
+  }, [dispatch, workspace?.slug, role, rawRole]);
+
   const isAdminOrMember = role === Role.admin || role === Role.member;
-  const roleLabel = getRoleLabel(role);
+  const canViewMembers =
+    rawRole >= WORKSPACE_ROLE_LEVELS.EMPLOYEE || isAdminOrMember;
+  const canViewExports =
+    rawRole === WORKSPACE_ROLE_LEVELS.ADMIN ||
+    rawRole === WORKSPACE_ROLE_LEVELS.MANAGER ||
+    (rawRole === 0 && role === Role.admin);
+  const roleLabel = getRoleLabel(role, rawRole);
   const avatarUri = resolveAssetUrl(profile.avatar_url || profile.avatar);
   const displayName =
     [profile.first_name, profile.last_name]
@@ -129,7 +149,7 @@ export const SettingsHomeScreen: React.FC = () => {
       icon: <Shapes size={17} color={theme.secondaryTextColor} />,
       onPress: () => navigation.navigate('WorkspaceGeneral'),
     },
-    ...(isAdminOrMember
+    ...(canViewMembers
       ? [
           {
             title: 'Members',
@@ -137,17 +157,15 @@ export const SettingsHomeScreen: React.FC = () => {
             icon: <Users size={17} color={theme.secondaryTextColor} />,
             onPress: () => navigation.navigate('WorkspaceMembers'),
           },
+        ]
+      : []),
+    ...(canViewExports
+      ? [
           {
-            title: 'Integrations',
-            subtitle: 'Connected apps & webhooks',
-            icon: <GitFork size={17} color={theme.secondaryTextColor} />,
-            onPress: () => navigation.navigate('Integrations'),
-          },
-          {
-            title: 'Import/Export',
-            subtitle: 'Move issues & workspace data',
-            icon: <ArrowUpDown size={17} color={theme.secondaryTextColor} />,
-            onPress: () => navigation.navigate('ImportExport'),
+            title: 'Exports',
+            subtitle: 'Export tickets & download history',
+            icon: <Download size={17} color={theme.secondaryTextColor} />,
+            onPress: () => navigation.navigate('Exports'),
           },
         ]
       : []),

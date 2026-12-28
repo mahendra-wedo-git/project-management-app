@@ -36,6 +36,40 @@ export function toRoleCode(role: Role): number {
   }
 }
 
+export const WORKSPACE_ROLE_LEVELS = {
+  ADMIN: 45,
+  MANAGER: 40,
+  TEAM_LEAD: 30,
+  EMPLOYEE: 25,
+  INTERN: 20,
+} as const;
+
+export const WORKSPACE_ROLE_LABELS: Record<number, string> = {
+  [WORKSPACE_ROLE_LEVELS.ADMIN]: 'Admin',
+  [WORKSPACE_ROLE_LEVELS.MANAGER]: 'Manager',
+  [WORKSPACE_ROLE_LEVELS.TEAM_LEAD]: 'Team Leader',
+  [WORKSPACE_ROLE_LEVELS.EMPLOYEE]: 'Employee',
+  [WORKSPACE_ROLE_LEVELS.INTERN]: 'Intern',
+};
+
+export const WORKSPACE_ROLE_OPTIONS = [
+  { value: WORKSPACE_ROLE_LEVELS.ADMIN, label: 'Admin' },
+  { value: WORKSPACE_ROLE_LEVELS.MANAGER, label: 'Manager' },
+  { value: WORKSPACE_ROLE_LEVELS.TEAM_LEAD, label: 'Team Leader' },
+  { value: WORKSPACE_ROLE_LEVELS.EMPLOYEE, label: 'Employee' },
+  { value: WORKSPACE_ROLE_LEVELS.INTERN, label: 'Intern' },
+] as const;
+
+export function workspaceRoleLabel(
+  roleValue: number | string | undefined | null,
+): string {
+  const num = Number(roleValue);
+  if (WORKSPACE_ROLE_LABELS[num]) {
+    return WORKSPACE_ROLE_LABELS[num];
+  }
+  return roleLabel(roleValue);
+}
+
 export function roleLabel(roleValue: number | string | undefined | null): string {
   const r = parseRole(roleValue);
   switch (r) {

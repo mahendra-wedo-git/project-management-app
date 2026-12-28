@@ -128,13 +128,22 @@ export const APIs = {
     return `${getBaseApi()}/api/workspaces/${slug}/`;
   },
   inviteToWorkspace(slug: string) {
-    return `${getBaseApi()}/api/workspaces/${slug}/invite/`;
+    return `${getBaseApi()}/api/workspaces/${slug}/invitations/`;
   },
   pendingInvites(slug: string) {
     return `${getBaseApi()}/api/workspaces/${slug}/invitations/`;
   },
   getWorkspaceMembers(slug: string) {
     return `${getBaseApi()}/api/workspaces/${slug}/members/`;
+  },
+  workspaceDepartments(slug: string) {
+    return `${getBaseApi()}/api/workspaces/${slug}/departments/`;
+  },
+  inactiveWorkspaceMember(slug: string, userId: string) {
+    return `${getBaseApi()}/api/users/me/workspaces/${slug}/inactive/${userId}/`;
+  },
+  activateWorkspaceMember(slug: string, memberId: string) {
+    return `${getBaseApi()}/api/workspaces/${slug}/users/restore/${memberId}/`;
   },
   leaveWorkspace(slug: string) {
     return `${getBaseApi()}/api/workspaces/${slug}/members/leave/`;
@@ -196,6 +205,9 @@ export const APIs = {
   },
   workspaceIntegrations(slug: string) {
     return `${getBaseApi()}/api/workspaces/${slug}/workspace-integrations/`;
+  },
+  exportIssues(slug: string) {
+    return `${getBaseApi()}/api/workspaces/${slug}/export-issues/`;
   },
   githubIntegrations(slug: string, projectId: string, integrationId: string) {
     return `${getBaseApi()}/api/workspaces/${slug}/projects/${projectId}/workspace-integrations/${integrationId}/github-repository-sync/`;

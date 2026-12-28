@@ -70,6 +70,7 @@ export type RootStackParamList = {
   Activity: undefined;
   BillingPlans: undefined;
   Integrations: undefined;
+  Exports: undefined;
   ImportExport: undefined;
   JiraImport: undefined;
   ThemePreferences: undefined;

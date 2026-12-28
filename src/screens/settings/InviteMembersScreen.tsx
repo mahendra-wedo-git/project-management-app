@@ -12,6 +12,10 @@ import {
   inviteToWorkspace,
 } from '../../store/slices/workspaceSlice';
 import { ToastType } from '../../types/enums';
+import {
+  WORKSPACE_ROLE_LEVELS,
+  WORKSPACE_ROLE_OPTIONS,
+} from '../../utils/issueNormalizer';
 import { inviteMembersSchema } from '../../validation/schemas';
 import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomButton } from '../../components/CustomButton';
@@ -25,17 +29,15 @@ interface InviteForm {
   role: number;
 }
 
-const ROLE_OPTIONS = [
-  { label: 'Admin', value: 20 },
-  { label: 'Member', value: 15 },
-  { label: 'Viewer', value: 10 },
-  { label: 'Guest', value: 5 },
-];
-
 export const InviteMembersScreen: React.FC<Props> = ({ navigation }) => {
   const theme = useTheme();
   const dispatch = useAppDispatch();
   const slug = useAppSelector(s => s.workspace.selectedWorkspace?.slug || '');
+  const rawRole = useAppSelector(s => s.workspace.rawRole);
+  const availableRoles =
+    rawRole > 0
+      ? WORKSPACE_ROLE_OPTIONS.filter(opt => opt.value <= rawRole)
+      : WORKSPACE_ROLE_OPTIONS;
 
   const {
     control,
@@ -43,7 +45,7 @@ export const InviteMembersScreen: React.FC<Props> = ({ navigation }) => {
     formState: { isSubmitting },
   } = useForm<InviteForm>({
     resolver: yupResolver(inviteMembersSchema) as any,
-    defaultValues: { emails: '', role: 15 },
+    defaultValues: { emails: '', role: WORKSPACE_ROLE_LEVELS.EMPLOYEE },
   });
 
   const onSubmit = async (values: InviteForm) => {
@@ -60,7 +62,12 @@ export const InviteMembersScreen: React.FC<Props> = ({ navigation }) => {
     const res = await dispatch(
       inviteToWorkspace({
         slug,
-        emails: emailList.map(email => ({ email, role: String(values.role) })),
+        emails: emailList.map(email => ({
+          email,
+          role: values.role,
+          department: null,
+          is_client: false,
+        })),
       }),
     );
     if (inviteToWorkspace.fulfilled.match(res)) {
@@ -102,7 +109,7 @@ export const InviteMembersScreen: React.FC<Props> = ({ navigation }) => {
           name="role"
           render={({ field: { value, onChange } }) => (
             <View style={styles.roleRow}>
-              {ROLE_OPTIONS.map(opt => {
+              {availableRoles.map(opt => {
                 const selected = value === opt.value;
                 return (
                   <TouchableOpacity

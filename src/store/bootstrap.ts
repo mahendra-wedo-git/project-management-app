@@ -64,7 +64,17 @@ export async function resolveAppDependencies(
       ? settingRes.payload.workspace.last_workspace_id
       : profile.last_workspace_id;
     const webUrl = getState().config.data.webUrl;
-    await dispatch(fetchWorkspaces({ lastWorkspaceId: lastId, webUrl }));
+    const wsRes = await dispatch(
+      fetchWorkspaces({ lastWorkspaceId: lastId, webUrl }),
+    );
+    if (
+      fetchWorkspaces.fulfilled.match(wsRes) &&
+      wsRes.payload.workspaces.length > 0 &&
+      wsRes.payload.selected.slug
+    ) {
+      await dispatch(fetchUserRole(wsRes.payload.selected.slug));
+      dispatch(fetchWorkspaceMembers(wsRes.payload.selected.slug));
+    }
     return;
   }
 

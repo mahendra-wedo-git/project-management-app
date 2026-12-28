@@ -38,6 +38,7 @@ interface WorkspaceState {
   selectedWorkspace: WorkspaceModel;
   workspaceInvitations: any[];
   workspaceMembers: WorkspaceMember[];
+  workspaceDepartments: Array<{ id: string; name: string; [key: string]: any }>;
   workspaceInvitationsMembers: any[];
   workspaceIntegrations: any[];
   availableIntegrations: Record<string, any>;
@@ -67,6 +68,7 @@ const initialState: WorkspaceState = {
   selectedWorkspace: emptyWorkspace,
   workspaceInvitations: [],
   workspaceMembers: [],
+  workspaceDepartments: [],
   workspaceInvitationsMembers: [],
   workspaceIntegrations: [],
   availableIntegrations: {},
@@ -383,6 +385,145 @@ export const removePendingInvite = createAsyncThunk<
         hasBody: false,
       });
       return inviteId;
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
+export const updatePendingInvite = createAsyncThunk<
+  any,
+  { slug: string; inviteId: string; data: Record<string, any> }
+>(
+  'workspace/updatePendingInvite',
+  async ({ slug, inviteId, data }, { rejectWithValue }) => {
+    try {
+      const res = await apiRequest({
+        url: `${APIs.pendingInvites(slug)}${inviteId}/`,
+        method: HttpMethod.patch,
+        hasAuth: true,
+        data,
+      });
+      return res.data;
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
+export const fetchWorkspaceDepartments = createAsyncThunk<
+  Array<{ id: string; name: string; [key: string]: any }>,
+  string
+>(
+  'workspace/fetchWorkspaceDepartments',
+  async (slug, { rejectWithValue }) => {
+    try {
+      const res = await apiRequest({
+        url: APIs.workspaceDepartments(slug),
+        method: HttpMethod.get,
+        hasAuth: true,
+        hasBody: false,
+      });
+      return extractList(res.data);
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
+export const fetchWorkspaceMembersDirectory = createAsyncThunk<
+  WorkspaceMember[],
+  { slug: string; includeSuspended?: boolean; search?: string; roles?: string }
+>(
+  'workspace/fetchWorkspaceMembersDirectory',
+  async (
+    { slug, includeSuspended = false, search = '', roles = '' },
+    { rejectWithValue },
+  ) => {
+    try {
+      const all: any[] = [];
+      const limit = 100;
+      let offset = 0;
+      const baseUrl = APIs.getWorkspaceMembers(slug);
+      const sep = baseUrl.includes('?') ? '&' : '?';
+
+      for (let page = 0; page < 25; page++) {
+        const params: string[] = [
+          `limit=${limit}`,
+          `offset=${offset}`,
+          'exclude_bots=true',
+        ];
+        if (includeSuspended) params.push('include_suspended=true');
+        if (search.trim()) {
+          params.push(`search=${encodeURIComponent(search.trim())}`);
+        }
+        if (roles.trim()) {
+          params.push(`roles=${encodeURIComponent(roles.trim())}`);
+        }
+        const res = await apiRequest({
+          url: `${baseUrl}${sep}${params.join('&')}`,
+          method: HttpMethod.get,
+          hasAuth: true,
+          hasBody: false,
+        });
+        const raw = res.data;
+        if (Array.isArray(raw)) {
+          all.push(...raw);
+          break;
+        }
+        if (raw && typeof raw === 'object') {
+          all.push(...extractList(raw));
+          if (raw.next && String(raw.next).length > 0) {
+            offset += limit;
+            continue;
+          }
+        }
+        break;
+      }
+
+      return normalizeMembers(all);
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
+export const inactiveWorkspaceMember = createAsyncThunk<
+  string,
+  { slug: string; userId: string }
+>(
+  'workspace/inactiveWorkspaceMember',
+  async ({ slug, userId }, { dispatch, rejectWithValue }) => {
+    try {
+      await apiRequest({
+        url: APIs.inactiveWorkspaceMember(slug, userId),
+        method: HttpMethod.delete,
+        hasAuth: true,
+        hasBody: false,
+      });
+      await dispatch(fetchWorkspaceMembers(slug));
+      return userId;
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
+export const activateWorkspaceMember = createAsyncThunk<
+  string,
+  { slug: string; membershipId: string }
+>(
+  'workspace/activateWorkspaceMember',
+  async ({ slug, membershipId }, { dispatch, rejectWithValue }) => {
+    try {
+      await apiRequest({
+        url: APIs.activateWorkspaceMember(slug, membershipId),
+        method: HttpMethod.post,
+        hasAuth: true,
+        hasBody: false,
+      });
+      await dispatch(fetchWorkspaceMembers(slug));
+      return membershipId;
     } catch (err) {
       return rejectWithValue(extractErrorMessage(err));
     }
@@ -744,6 +885,81 @@ export const fetchIssuesClosedByMonth = createAsyncThunk<
   },
 );
 
+export interface WorkspaceExportItem {
+  id: string;
+  provider: 'csv' | 'xlsx' | 'json' | string;
+  status: 'processing' | 'completed' | 'failed' | 'expired' | string;
+  url?: string;
+  created_at: string;
+  initiated_by_detail?: {
+    display_name?: string;
+    first_name?: string;
+    last_name?: string;
+    email?: string;
+  };
+  [key: string]: any;
+}
+
+export interface WorkspaceExportListResponse {
+  results: WorkspaceExportItem[];
+  next_cursor?: string;
+  prev_cursor?: string;
+  next_page_results?: boolean;
+  prev_page_results?: boolean;
+  total_results?: number;
+  count?: number;
+}
+
+export const fetchWorkspaceExports = createAsyncThunk<
+  WorkspaceExportListResponse,
+  { slug: string; cursor?: string; perPage?: number }
+>(
+  'workspace/fetchWorkspaceExports',
+  async ({ slug, cursor = '10:0:0', perPage = 10 }, { rejectWithValue }) => {
+    try {
+      const qs = `per_page=${encodeURIComponent(String(perPage))}&cursor=${encodeURIComponent(cursor)}`;
+      const res = await apiRequest({
+        url: `${APIs.exportIssues(slug)}?${qs}`,
+        method: HttpMethod.get,
+        hasAuth: true,
+        hasBody: false,
+      });
+      const data = res.data;
+      if (data && typeof data === 'object' && Array.isArray(data.results)) {
+        return data as WorkspaceExportListResponse;
+      }
+      return { results: extractList<WorkspaceExportItem>(data) };
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
+export const createWorkspaceExport = createAsyncThunk<
+  any,
+  {
+    slug: string;
+    provider: 'csv' | 'xlsx' | 'json';
+    project: string[];
+    multiple: boolean;
+  }
+>(
+  'workspace/createWorkspaceExport',
+  async ({ slug, provider, project, multiple }, { rejectWithValue }) => {
+    try {
+      const res = await apiRequest({
+        url: APIs.exportIssues(slug),
+        method: HttpMethod.post,
+        hasAuth: true,
+        data: { provider, project, multiple },
+      });
+      return res.data;
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
 export const fetchWorkspaceIntegrations = createAsyncThunk<any[], string>(
   'workspace/fetchWorkspaceIntegrations',
   async (slug, { rejectWithValue }) => {
@@ -932,6 +1148,17 @@ const workspaceSlice = createSlice({
       .addCase(removePendingInvite.fulfilled, (state, action) => {
         state.workspaceInvitationsMembers =
           state.workspaceInvitationsMembers.filter(i => i.id !== action.payload);
+      })
+      .addCase(updatePendingInvite.fulfilled, (state, action) => {
+        if (action.payload?.id) {
+          state.workspaceInvitationsMembers =
+            state.workspaceInvitationsMembers.map(inv =>
+              inv.id === action.payload.id ? { ...inv, ...action.payload } : inv,
+            );
+        }
+      })
+      .addCase(fetchWorkspaceDepartments.fulfilled, (state, action) => {
+        state.workspaceDepartments = action.payload;
       })
       .addCase(fetchDashboard.pending, state => {
         state.dashboardState = StateEnum.loading;

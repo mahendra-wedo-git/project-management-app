@@ -65,6 +65,7 @@ import { WorkspaceInvitesScreen } from '../screens/settings/WorkspaceInvitesScre
 import { ActivityScreen } from '../screens/settings/ActivityScreen';
 import { BillingPlansScreen } from '../screens/settings/BillingPlansScreen';
 import { IntegrationsScreen } from '../screens/settings/IntegrationsScreen';
+import { ExportsScreen } from '../screens/settings/ExportsScreen';
 import { ImportExportScreen } from '../screens/settings/ImportExportScreen';
 import { JiraImportScreen } from '../screens/settings/JiraImportScreen';
 import { ThemePreferencesScreen } from '../screens/settings/ThemePreferencesScreen';
@@ -155,6 +156,7 @@ export const RootNavigator: React.FC = () => {
       <Stack.Screen name="Activity" component={ActivityScreen} />
       <Stack.Screen name="BillingPlans" component={BillingPlansScreen} />
       <Stack.Screen name="Integrations" component={IntegrationsScreen} />
+      <Stack.Screen name="Exports" component={ExportsScreen} />
       <Stack.Screen name="ImportExport" component={ImportExportScreen} />
       <Stack.Screen name="JiraImport" component={JiraImportScreen} />
       <Stack.Screen name="ThemePreferences" component={ThemePreferencesScreen} />
