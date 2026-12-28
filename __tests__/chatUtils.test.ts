@@ -1,14 +1,19 @@
 import chatReducer, {
   handleChatSocketEvent,
   parseChatGroup,
+  parseChatMessage,
   removeGroupById,
 } from '../src/store/slices/chatSlice';
 import {
   buildChatMemberMap,
+  extractInlineImageSrcs,
+  formatGroupLogMessage,
   formatMessageDateHeader,
   getChatGroupDisplay,
   isDirectMessageGroup,
+  isEmojiOnlyText,
   isImageAttachment,
+  resolveChatMediaUrl,
   shouldShowDateHeader,
 } from '../src/utils/chatUtils';
 import type { ChatGroup, UserProfile, WorkspaceMember } from '../src/types/models';
@@ -187,5 +192,100 @@ describe('chatUtils', () => {
 
     state = chatReducer(state, removeGroupById('g1'));
     expect(state.groupMap.g1).toBeUndefined();
+  });
+
+  it('parses singular attachment, inline image-component photos, edited timestamps, and deleted_at', () => {
+    const assetUuid = '11111111-2222-3333-4444-555555555555';
+    const msg = parseChatMessage({
+      id: 'm-photo',
+      group: 'g1',
+      sender: 'u-peer',
+      content: `<p></p><image-component src="${assetUuid}" />`,
+      attachment: [
+        {
+          id: 'att-1',
+          asset_url: '/media/doc.pdf',
+          attributes: { name: 'report.pdf', type: 'application/pdf', size: 2048 },
+        },
+      ],
+      created_at: '2026-12-28T10:00:00.000Z',
+      updated_at: '2026-12-28T10:05:00.000Z',
+    });
+
+    expect(extractInlineImageSrcs(msg.content)).toEqual([assetUuid]);
+    expect(msg.attachments).toHaveLength(2);
+    expect(msg.attachments[0].fileName).toBe('report.pdf');
+    expect(msg.attachments[1].asset).toBe(assetUuid);
+    expect(resolveChatMediaUrl(assetUuid, 'wedo')).toContain(
+      `/api/assets/v2/workspaces/wedo/${assetUuid}/`,
+    );
+    expect(msg.isEdited).toBe(true);
+    expect(msg.isDeleted).toBe(false);
+
+    const deletedMsg = parseChatMessage({
+      id: 'm-del',
+      group: 'g1',
+      sender: 'u-peer',
+      content: '<p>gone</p>',
+      deleted_at: '2026-12-28T10:06:00.000Z',
+    });
+    expect(deletedMsg.isDeleted).toBe(true);
+
+    expect(isEmojiOnlyText('👍🔥')).toBe(true);
+    expect(isEmojiOnlyText('Hello 👍')).toBe(false);
+  });
+
+  it('handles live new_log and read_status socket events matching timely-fronted', () => {
+    let state = chatReducer(undefined, { type: '@@INIT' });
+    state = chatReducer(
+      state,
+      handleChatSocketEvent({
+        event: {
+          type: 'group',
+          group: { id: 'g1', group_name: 'Team', members: ['u1', 'u2'] },
+        },
+        currentUserId: 'u1',
+      }),
+    );
+
+    state = chatReducer(
+      state,
+      handleChatSocketEvent({
+        event: {
+          type: 'group',
+          intent: 'new_log',
+          id: 'log-1',
+          group: 'g1',
+          removed_by: 'u1',
+          user: 'u2',
+          action: 'added',
+          created_at: '2026-12-28T10:00:00.000Z',
+        },
+        currentUserId: 'u1',
+      }),
+    );
+    expect(state.logsByGroup.g1).toHaveLength(1);
+    expect(
+      formatGroupLogMessage(state.logsByGroup.g1[0], id =>
+        id === 'u1' ? 'Alice' : 'Bob',
+      ),
+    ).toBe('Alice added Bob to the chat.');
+
+    state = chatReducer(
+      state,
+      handleChatSocketEvent({
+        event: {
+          type: 'message',
+          intent: 'read_status',
+          group: 'g1',
+          user: 'u2',
+          last_read_message: 'm-99',
+          updated_at: '2026-12-28T10:10:00.000Z',
+        },
+        currentUserId: 'u1',
+      }),
+    );
+    expect(state.groupMap.g1.readStatus?.[0]?.user).toBe('u2');
+    expect(state.groupMap.g1.readStatus?.[0]?.lastReadMessage).toBe('m-99');
   });
 });

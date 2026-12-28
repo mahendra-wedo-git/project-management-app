@@ -26,11 +26,14 @@ import {
   Forward,
   Image as ImageIcon,
   Info,
+  LogOut,
   Pencil,
   Plus,
   Reply,
   Search,
   Trash2,
+  UserMinus,
+  UserPlus,
 } from 'lucide-react-native';
 import { pick } from '@react-native-documents/picker';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
@@ -53,10 +56,15 @@ import {
 import { showToast } from '../../store/slices/uiSlice';
 import { Shadows } from '../../theme/tokens';
 import { ToastType } from '../../types/enums';
-import type { ChatMessage, GroupAttachment } from '../../types/models';
+import type {
+  ChatGroupLog,
+  ChatMessage,
+  GroupAttachment,
+} from '../../types/models';
 import {
   buildChatMemberMap,
   copyTextToClipboard,
+  formatGroupLogMessage,
   formatMessageDateHeader,
   getChatGroupDisplay,
   getChatMemberAvatar,
@@ -91,6 +99,10 @@ const QUICK_EMOJIS = ['👍', '❤️', '😂', '🎉', '🔥', '👀'];
 const QUICK_STARTERS = ['Hey! 👋', 'Quick question', 'Got a minute?'];
 const GROUP_TIME_WINDOW_MS = 5 * 60 * 1000;
 
+type TimelineItem =
+  | { kind: 'message'; key: string; createdAt?: string | null; data: ChatMessage }
+  | { kind: 'log'; key: string; createdAt?: string | null; data: ChatGroupLog };
+
 function isWithinGroupWindow(a?: string | null, b?: string | null): boolean {
   if (!a || !b) return false;
   const ta = Date.parse(a);
@@ -112,6 +124,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     groupMap,
     membersById,
     messagesByGroup,
+    logsByGroup,
     nextCursorByGroup,
     hasMoreByGroup,
     loadingMessagesByGroup,
@@ -125,6 +138,10 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const messages = useMemo(
     () => messagesByGroup[groupId] || [],
     [messagesByGroup, groupId],
+  );
+  const logs = useMemo(
+    () => logsByGroup[groupId] || [],
+    [logsByGroup, groupId],
   );
   const nextCursor = nextCursorByGroup[groupId];
   const hasMore = Boolean(hasMoreByGroup[groupId]);
@@ -154,7 +171,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const [showScrollBottom, setShowScrollBottom] = useState(false);
 
   const lastTypingSentAt = useRef<number>(0);
-  const flatListRef = useRef<FlatList<ChatMessage>>(null);
+  const flatListRef = useRef<FlatList<TimelineItem>>(null);
   const inputRef = useRef<any>(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const knownMessageIdsRef = useRef<Set<string>>(new Set());
@@ -234,10 +251,46 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     return getChatGroupDisplay(group, currentUserId, memberMap);
   }, [group, currentUserId, memberMap]);
 
-  const reversedMessages = useMemo(
-    () => [...messages].reverse(),
-    [messages],
+  // Merge messages & group activity logs chronologically (matches timely-fronted groupChatData)
+  const timeline = useMemo<TimelineItem[]>(() => {
+    const items: TimelineItem[] = [];
+    messages.forEach(m => {
+      items.push({
+        kind: 'message',
+        key: `m-${m.id}`,
+        createdAt: m.createdAt,
+        data: m,
+      });
+    });
+    logs.forEach(l => {
+      items.push({
+        kind: 'log',
+        key: `l-${l.id}`,
+        createdAt: l.createdAt,
+        data: l,
+      });
+    });
+    items.sort((a, b) => {
+      const ta = a.createdAt ? Date.parse(a.createdAt) : 0;
+      const tb = b.createdAt ? Date.parse(b.createdAt) : 0;
+      return ta - tb;
+    });
+    return items;
+  }, [messages, logs]);
+
+  const reversedTimeline = useMemo(
+    () => [...timeline].reverse(),
+    [timeline],
   );
+
+  // Latest peer read status for DM read receipts (matches timely-fronted message-item.tsx)
+  const peerReadStatus = useMemo(() => {
+    if (!headerDisplay.isDm) return null;
+    return (
+      (group?.readStatus ?? []).find(rs => rs.user && rs.user !== currentUserId) ??
+      null
+    );
+  }, [currentUserId, group?.readStatus, headerDisplay.isDm]);
 
   const handleTextChange = useCallback(
     (text: string) => {
@@ -422,7 +475,9 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const scrollToMessage = useCallback(
     (targetId: string) => {
-      const idx = reversedMessages.findIndex(m => m.id === targetId);
+      const idx = reversedTimeline.findIndex(
+        it => it.kind === 'message' && it.data.id === targetId,
+      );
       if (idx === -1) return;
       try {
         flatListRef.current?.scrollToIndex({
@@ -439,7 +494,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         setHighlightedMessageId(null);
       }, 1600);
     },
-    [reversedMessages],
+    [reversedTimeline],
   );
 
   const handleListScroll = useCallback(
@@ -472,18 +527,86 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     ],
   }));
 
-  const renderMessage = useCallback(
-    ({ item, index: revIdx }: { item: ChatMessage; index: number }) => {
-      const idx = messages.length - 1 - revIdx;
-      const prevMsg = idx > 0 ? messages[idx - 1] : null;
-      const nextMsg = idx < messages.length - 1 ? messages[idx + 1] : null;
+  const renderTimelineItem = useCallback(
+    ({ item: entry, index: revIdx }: { item: TimelineItem; index: number }) => {
+      const idx = timeline.length - 1 - revIdx;
+      const prevEntry = idx > 0 ? timeline[idx - 1] : null;
+      const nextEntry = idx < timeline.length - 1 ? timeline[idx + 1] : null;
 
       const showDateHeader = shouldShowDateHeader(
-        item.createdAt,
-        prevMsg?.createdAt,
+        entry.createdAt,
+        prevEntry?.createdAt,
       );
-      const nextShowsDate = nextMsg
-        ? shouldShowDateHeader(nextMsg.createdAt, item.createdAt)
+      const dateHeaderLabel = showDateHeader
+        ? formatMessageDateHeader(entry.createdAt)
+        : '';
+
+      if (entry.kind === 'log') {
+        const log = entry.data;
+        const action = (log.action || '').toLowerCase();
+        const logText = formatGroupLogMessage(log, getMemberName);
+        const LogIcon =
+          action === 'added'
+            ? UserPlus
+            : action === 'removed'
+            ? UserMinus
+            : action === 'left'
+            ? LogOut
+            : Pencil;
+
+        return (
+          <View>
+            {dateHeaderLabel ? (
+              <View style={styles.dateDividerWrap}>
+                <View
+                  style={[
+                    styles.dateDividerPill,
+                    Shadows.xs2,
+                    {
+                      backgroundColor: theme.layer2BackgroundColor,
+                      borderColor: theme.borderSubtle01Color,
+                    },
+                  ]}>
+                  <CustomText
+                    fontSize={11}
+                    lineHeight={14}
+                    weight="Medium"
+                    color={theme.secondaryTextColor}>
+                    {dateHeaderLabel}
+                  </CustomText>
+                </View>
+              </View>
+            ) : null}
+            <View style={styles.logItemWrap}>
+              <View
+                style={[
+                  styles.logItemPill,
+                  {
+                    backgroundColor: theme.secondaryBackgroundDefaultColor,
+                    borderColor: theme.borderSubtle01Color,
+                  },
+                ]}>
+                <LogIcon size={12.5} color={theme.placeholderTextColor} />
+                <CustomText
+                  fontSize={11.5}
+                  lineHeight={15}
+                  color={theme.secondaryTextColor}
+                  textAlign="center"
+                  style={styles.logItemText}>
+                  {logText}
+                </CustomText>
+              </View>
+            </View>
+          </View>
+        );
+      }
+
+      const item = entry.data;
+      const prevMsg = prevEntry?.kind === 'message' ? prevEntry.data : null;
+      const nextMsg = nextEntry?.kind === 'message' ? nextEntry.data : null;
+
+      const nextShowsDate = nextEntry
+        ? shouldShowDateHeader(nextEntry.createdAt, entry.createdAt)
         : true;
 
       const isFirstInGroup =
@@ -498,14 +621,37 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         nextMsg.sender !== item.sender ||
         !isWithinGroupWindow(nextMsg.createdAt, item.createdAt);
 
-      const dateHeaderLabel = showDateHeader
-        ? formatMessageDateHeader(item.createdAt)
-        : '';
+      const isMe = item.sender === currentUserId;
+      let readState: 'sending' | 'sent' | 'delivered' | 'read' | undefined;
+      if (isMe) {
+        if (item.isOptimistic) {
+          readState = 'sending';
+        } else if (headerDisplay.isDm && peerReadStatus) {
+          const lastReadMs = peerReadStatus.updatedAt
+            ? Date.parse(peerReadStatus.updatedAt)
+            : NaN;
+          const msgMs = item.createdAt ? Date.parse(item.createdAt) : NaN;
+          if (peerReadStatus.lastReadMessage === item.id) {
+            readState = 'read';
+          } else if (
+            !Number.isNaN(lastReadMs) &&
+            !Number.isNaN(msgMs) &&
+            msgMs <= lastReadMs
+          ) {
+            readState = 'read';
+          } else {
+            readState = 'delivered';
+          }
+        } else {
+          readState = 'delivered';
+        }
+      }
 
       return (
         <MessageBubble
           message={item}
-          isMe={item.sender === currentUserId}
+          workspaceSlug={slug}
+          isMe={isMe}
           isDm={headerDisplay.isDm}
           isFirstInGroup={isFirstInGroup}
           isLastInGroup={isLastInGroup}
@@ -513,6 +659,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           currentUserId={currentUserId}
           senderMember={memberMap[item.sender]}
           senderName={getMemberName(item.sender)}
+          readState={readState}
           highlighted={highlightedMessageId === item.id}
           shouldAnimateEntrance={animatedMessageIdsRef.current.has(item.id)}
           memberMap={memberMap}
@@ -531,8 +678,15 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       headerDisplay.isDm,
       highlightedMessageId,
       memberMap,
-      messages,
+      peerReadStatus,
       scrollToMessage,
+      slug,
+      theme.borderSubtle01Color,
+      theme.layer2BackgroundColor,
+      theme.placeholderTextColor,
+      theme.secondaryBackgroundDefaultColor,
+      theme.secondaryTextColor,
+      timeline,
       triggerReply,
     ],
   );
@@ -719,10 +873,10 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         <View style={styles.listStage}>
           <FlatList
             ref={flatListRef}
-            data={reversedMessages}
+            data={reversedTimeline}
             inverted
-            keyExtractor={m => m.id}
-            renderItem={renderMessage}
+            keyExtractor={it => it.key}
+            renderItem={renderTimelineItem}
             initialNumToRender={16}
             maxToRenderPerBatch={12}
             windowSize={9}
@@ -830,6 +984,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
         <MessageComposer
           inputRef={inputRef}
+          workspaceSlug={slug}
           value={inputText}
           onChangeText={handleTextChange}
           onSend={handleSend}
@@ -1157,6 +1312,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       <ImagePreviewModal
         visible={previewImage !== null}
         url={previewImage?.url || ''}
+        workspaceSlug={slug}
         title={previewImage?.title}
         onClose={() => setPreviewImage(null)}
       />
@@ -1232,6 +1388,36 @@ const styles = StyleSheet.create({
   loadMoreWrap: {
     alignItems: 'center',
     paddingVertical: 12,
+  },
+  dateDividerWrap: {
+    alignItems: 'center',
+    marginTop: 14,
+    marginBottom: 10,
+  },
+  dateDividerPill: {
+    paddingHorizontal: 13,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  logItemWrap: {
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    marginVertical: 6,
+  },
+  logItemPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    maxWidth: '90%',
+  },
+  logItemText: {
+    flexShrink: 1,
   },
   typingRow: {
     flexDirection: 'row',

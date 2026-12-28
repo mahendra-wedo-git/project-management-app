@@ -11,6 +11,7 @@ import { HttpMethod, StateEnum } from '../../types/enums';
 import type {
   ChatGroup,
   ChatGroupLog,
+  ChatGroupReadStatus,
   ChatMessage,
   ChatMessageLite,
   ChatReaction,
@@ -18,6 +19,7 @@ import type {
   GroupAttachment,
   LastMessageItem,
 } from '../../types/models';
+import { extractInlineImageSrcs } from '../../utils/chatUtils';
 import {
   formatReactionEmoji,
   toReactionCodepoint,
@@ -94,6 +96,65 @@ function parseAttachments(raw: any): GroupAttachment[] {
     .filter(Boolean) as GroupAttachment[];
 }
 
+function parseChatGroupLog(j: any, fallbackGroupId?: string): ChatGroupLog {
+  const actorId = j?.removed_by
+    ? extractId(j.removed_by)
+    : j?.actor
+    ? extractId(j.actor)
+    : j?.created_by
+    ? extractId(j.created_by)
+    : j?.user
+    ? extractId(j.user)
+    : null;
+  const targetId = j?.user
+    ? extractId(j.user)
+    : j?.member
+    ? extractId(j.member)
+    : null;
+  return {
+    id: String(j?.id ?? `${j?.action ?? 'log'}-${j?.created_at ?? Date.now()}`),
+    group: extractId(j?.group ?? j?.group_id) || fallbackGroupId || '',
+    actor: actorId,
+    targetUser: targetId,
+    action: (j?.action ?? j?.verb ?? j?.event)?.toString().toLowerCase() ?? null,
+    description: (j?.description ?? j?.message ?? j?.comment)?.toString() ?? null,
+    createdAt: j?.created_at?.toString() ?? new Date().toISOString(),
+  };
+}
+
+function mergeInlineImageAttachments(
+  attachments: GroupAttachment[],
+  content: string,
+): GroupAttachment[] {
+  const inlineSrcs = extractInlineImageSrcs(content);
+  if (inlineSrcs.length === 0) return attachments;
+  const existingKeys = new Set<string>();
+  attachments.forEach(a => {
+    if (a.id) existingKeys.add(a.id);
+    if (a.asset) existingKeys.add(a.asset);
+    if (a.assetUrl) existingKeys.add(a.assetUrl);
+  });
+  const extras: GroupAttachment[] = [];
+  inlineSrcs.forEach((src, idx) => {
+    if (existingKeys.has(src)) return;
+    // Also skip if an existing attachment URL contains this exact asset ID
+    const alreadyCovered = attachments.some(
+      a =>
+        (a.asset && a.asset.includes(src)) ||
+        (a.assetUrl && a.assetUrl.includes(src)),
+    );
+    if (alreadyCovered) return;
+    extras.push({
+      id: src.includes('/') ? `inline-${idx}-${src.slice(-12)}` : src,
+      asset: src,
+      assetUrl: src,
+      fileName: 'Image',
+      fileType: 'image/png',
+    });
+  });
+  return extras.length > 0 ? [...attachments, ...extras] : attachments;
+}
+
 export function parseChatGroup(json: any): ChatGroup {
   const rawMembers = Array.isArray(json?.members) ? json.members : [];
   const members = rawMembers.map(extractId).filter(Boolean);
@@ -110,6 +171,19 @@ export function parseChatGroup(json: any): ChatGroup {
     )
       ?.toString()
       .trim() || null;
+  const readStatus: ChatGroupReadStatus[] = Array.isArray(json?.read_status)
+    ? json.read_status
+        .filter((rs: any) => rs && typeof rs === 'object')
+        .map((rs: any) => ({
+          user: extractId(rs.user ?? rs.sender),
+          lastReadMessage:
+            rs.last_read_message?.toString() ??
+            rs.message_id?.toString() ??
+            null,
+          updatedAt:
+            rs.updated_at?.toString() ?? rs.read_at?.toString() ?? null,
+        }))
+    : [];
   return {
     id: String(json?.id ?? ''),
     name: rawName,
@@ -130,6 +204,7 @@ export function parseChatGroup(json: any): ChatGroup {
       json?.is_integration === true ||
       Boolean(json?.integration_type && String(json.integration_type).length > 0),
     integrationType: json?.integration_type?.toString() ?? null,
+    readStatus,
   };
 }
 
@@ -138,13 +213,19 @@ export function parseChatMessage(json: any): ChatMessage {
   let replyObj: ChatMessageLite | null = null;
   let replyId: string | null = null;
   if (rawReply && typeof rawReply === 'object') {
+    const replyContent = String(rawReply.content ?? '');
+    const replyAttachments = mergeInlineImageAttachments(
+      parseAttachments(rawReply.attachments ?? rawReply.attachment),
+      replyContent,
+    );
     replyObj = {
       id: String(rawReply.id ?? ''),
       sender: extractId(rawReply.sender),
-      content: String(rawReply.content ?? ''),
-      attachments: parseAttachments(rawReply.attachments),
+      content: replyContent,
+      attachments: replyAttachments,
       createdAt: rawReply.created_at?.toString() ?? null,
-      isDeleted: rawReply.is_deleted === true,
+      isDeleted:
+        rawReply.is_deleted === true || Boolean(rawReply.deleted_at),
     };
     replyId = replyObj.id;
   } else if (rawReply != null) {
@@ -155,13 +236,19 @@ export function parseChatMessage(json: any): ChatMessage {
   let forwardObj: ChatMessageLite | null = null;
   let forwardId: string | null = null;
   if (rawForward && typeof rawForward === 'object') {
+    const fwdContent = String(rawForward.content ?? '');
+    const fwdAttachments = mergeInlineImageAttachments(
+      parseAttachments(rawForward.attachments ?? rawForward.attachment),
+      fwdContent,
+    );
     forwardObj = {
       id: String(rawForward.id ?? ''),
       sender: extractId(rawForward.sender),
-      content: String(rawForward.content ?? ''),
-      attachments: parseAttachments(rawForward.attachments),
+      content: fwdContent,
+      attachments: fwdAttachments,
       createdAt: rawForward.created_at?.toString() ?? null,
-      isDeleted: rawForward.is_deleted === true,
+      isDeleted:
+        rawForward.is_deleted === true || Boolean(rawForward.deleted_at),
     };
     forwardId = forwardObj.id;
   } else if (rawForward != null) {
@@ -179,24 +266,39 @@ export function parseChatMessage(json: any): ChatMessage {
     }))
     : [];
 
+  const content = String(json?.content ?? '');
+  const baseAttachments = parseAttachments(
+    json?.attachments ?? json?.attachment,
+  );
+  const attachments = mergeInlineImageAttachments(baseAttachments, content);
+
+  const createdAt = json?.created_at?.toString() ?? null;
+  const updatedAt = json?.updated_at?.toString() ?? null;
+  const createdMs = createdAt ? Date.parse(createdAt) : NaN;
+  const updatedMs = updatedAt ? Date.parse(updatedAt) : NaN;
+  const isEditedByTimestamp =
+    !Number.isNaN(createdMs) &&
+    !Number.isNaN(updatedMs) &&
+    updatedMs - createdMs > 2000;
+
   return {
     id: String(json?.id ?? json?.message_id ?? ''),
     group: extractId(json?.group ?? json?.group_id),
     sender: extractId(json?.sender),
-    content: String(json?.content ?? ''),
-    attachments: parseAttachments(json?.attachments),
+    content,
+    attachments,
     replyTo: replyObj,
     replyToId: replyId,
     isForwarded: json?.is_forwarded === true,
     forwardedFrom: forwardObj,
     forwardedFromId: forwardId,
-    isEdited: json?.is_edited === true,
-    isDeleted: json?.is_deleted === true,
+    isEdited: json?.is_edited === true || isEditedByTimestamp,
+    isDeleted: json?.is_deleted === true || Boolean(json?.deleted_at),
     isPinned: json?.is_pinned === true,
     reactions,
     readStatus: [],
-    createdAt: json?.created_at?.toString() ?? null,
-    updatedAt: json?.updated_at?.toString() ?? null,
+    createdAt,
+    updatedAt,
     clientMessageId: json?.clientMessageId?.toString() ?? null,
     isOptimistic: false,
   };
@@ -487,7 +589,37 @@ export const fetchGroupAttachments = createAsyncThunk<
       hasBody: false,
     });
     const list = Array.isArray(res.data) ? res.data : res.data?.results ?? [];
-    return { groupId, attachments: parseAttachments(list) };
+    const flattened: GroupAttachment[] = [];
+    list.forEach((item: any) => {
+      if (item && typeof item === 'object' && (Array.isArray(item.attachment) || Array.isArray(item.attachments))) {
+        const nested = parseAttachments(item.attachments ?? item.attachment);
+        nested.forEach(att => {
+          flattened.push({
+            ...att,
+            sender: att.sender || (item.sender ? extractId(item.sender) : null),
+            createdAt: att.createdAt || item.created_at?.toString() || null,
+            messageId: att.messageId || item.id?.toString() || null,
+          });
+        });
+      } else if (item && typeof item === 'object' && typeof item.content === 'string') {
+        const inlineSrcs = extractInlineImageSrcs(item.content);
+        inlineSrcs.forEach((src, idx) => {
+          flattened.push({
+            id: src.includes('/') ? `inline-${item.id ?? idx}-${src.slice(-10)}` : src,
+            asset: src,
+            assetUrl: src,
+            fileName: 'Image',
+            fileType: 'image/png',
+            sender: item.sender ? extractId(item.sender) : null,
+            createdAt: item.created_at?.toString() ?? null,
+            messageId: item.id?.toString() ?? null,
+          });
+        });
+      } else {
+        flattened.push(...parseAttachments([item]));
+      }
+    });
+    return { groupId, attachments: flattened };
   } catch (err) {
     return rejectWithValue(extractErrorMessage(err));
   }
@@ -504,15 +636,9 @@ export const fetchGroupLogs = createAsyncThunk<
       hasAuth: true,
       hasBody: false,
     });
-    const logs: ChatGroupLog[] = extractList(res.data).map((j: any) => ({
-      id: String(j?.id ?? ''),
-      group: extractId(j?.group),
-      actor: j?.actor ? extractId(j.actor) : j?.created_by ? extractId(j.created_by) : null,
-      targetUser: j?.user ? extractId(j.user) : j?.member ? extractId(j.member) : null,
-      action: (j?.action ?? j?.verb ?? j?.event)?.toString() ?? null,
-      description: (j?.description ?? j?.message ?? j?.comment)?.toString() ?? null,
-      createdAt: j?.created_at?.toString() ?? null,
-    }));
+    const logs: ChatGroupLog[] = extractList(res.data).map((j: any) =>
+      parseChatGroupLog(j, groupId),
+    );
     return { groupId, logs };
   } catch (err) {
     return rejectWithValue(extractErrorMessage(err));
@@ -532,7 +658,14 @@ export const uploadChatAttachment = createAsyncThunk<
       url: APIs.chatAssetUpload(slug),
       formData,
     });
-    return parseAttachments([res.data])[0];
+    const uploaded = parseAttachments([res.data])[0];
+    return {
+      ...uploaded,
+      id: uploaded?.id || String(res.data?.asset_id ?? res.data?.id ?? ''),
+      localUri: uri,
+      fileName: uploaded?.fileName || name,
+      fileType: uploaded?.fileType || type,
+    };
   } catch (err) {
     return rejectWithValue(extractErrorMessage(err));
   }
@@ -545,13 +678,126 @@ export const createChatGroup = createAsyncThunk<
   'chat/createGroup',
   async ({ slug, name, members, isPrivate = false }, { rejectWithValue }) => {
     try {
+      const trimmedName = name?.trim();
+      const isGroupChat = Boolean(trimmedName);
+
+      // Ensure live WebSocket connection (timely-fronted creates groups & DMs over WS)
+      if (!chatSocketService.isConnected) {
+        chatSocketService.connect(slug);
+        for (let i = 0; i < 12; i++) {
+          if (chatSocketService.isConnected) break;
+          await sleep(200);
+        }
+      }
+
+      if (chatSocketService.isConnected) {
+        const createdGroupId = await new Promise<string | null>(
+          (resolve, reject) => {
+            let settled = false;
+            const timer = setTimeout(() => {
+              if (settled) return;
+              settled = true;
+              unsub();
+              resolve(null);
+            }, 6000);
+
+            const unsub = chatSocketService.onEvent(event => {
+              if (settled) return;
+              const type = String(event?.type ?? '');
+              const intent = String(event?.intent ?? event?.intend ?? '');
+              if (type === 'error' && event?.message) {
+                settled = true;
+                clearTimeout(timer);
+                unsub();
+                reject(new Error(String(event.message)));
+                return;
+              }
+              if (type === 'group' && intent === 'create') {
+                const gid = String(
+                  event?.id ?? event?.group_id ?? event?.result?.id ?? '',
+                );
+                if (gid) {
+                  settled = true;
+                  clearTimeout(timer);
+                  unsub();
+                  resolve(gid);
+                }
+              }
+            });
+
+            // Matches timely-fronted create-group-modal & search-user-modal verbatim
+            const wsPayload = isGroupChat
+              ? {
+                  type: 'group',
+                  intend: 'create',
+                  name: trimmedName,
+                  members,
+                }
+              : {
+                  type: 'group',
+                  intent: 'create',
+                  is_private: true,
+                  members,
+                };
+
+            const sent = chatSocketService.send(wsPayload);
+            if (!sent) {
+              settled = true;
+              clearTimeout(timer);
+              unsub();
+              resolve(null);
+            }
+          },
+        );
+
+        if (createdGroupId) {
+          chatSocketService.send({
+            type: 'group',
+            intent: 'join_group',
+            group_id: createdGroupId,
+          });
+          try {
+            const detailRes = await apiRequest({
+              url: APIs.chatGroupDetails(slug, createdGroupId),
+              method: HttpMethod.get,
+              hasAuth: true,
+              hasBody: false,
+            });
+            return parseChatGroup(detailRes.data);
+          } catch {
+            // Fallback: fetch full groups list to locate the created group
+            const listRes = await apiRequest({
+              url: APIs.chatGroups(slug),
+              method: HttpMethod.get,
+              hasAuth: true,
+              hasBody: false,
+            });
+            const found = extractList(listRes.data)
+              .map(parseChatGroup)
+              .find(g => g.id === createdGroupId);
+            if (found) return found;
+            return {
+              id: createdGroupId,
+              name: trimmedName ?? null,
+              groupName: trimmedName ?? null,
+              isPrivate: !isGroupChat || isPrivate,
+              members,
+              isPinned: false,
+              isMuted: false,
+              isIntegration: false,
+            };
+          }
+        }
+      }
+
+      // Fallback REST call (note: timely-fronted backend primarily expects WS)
       const body: Record<string, any> = {
         members,
         is_private: isPrivate,
       };
-      if (name) {
-        body.name = name;
-        body.group_name = name;
+      if (trimmedName) {
+        body.name = trimmedName;
+        body.group_name = trimmedName;
       }
       const res = await apiRequest({
         url: APIs.chatGroups(slug),
@@ -721,6 +967,7 @@ export const openChatGroup = createAsyncThunk<
   }
   const tasks: Array<Promise<any>> = [
     dispatch(fetchChatMessages({ slug, groupId })),
+    dispatch(fetchGroupLogs({ slug, groupId })),
   ];
   if (!preState?.chat?.groupMap?.[groupId]) {
     tasks.push(dispatch(fetchChatGroups({ slug })));
@@ -1040,10 +1287,14 @@ const chatSlice = createSlice({
       const { groupId, message, newText } = action.payload;
       const html = wrapHtml(newText);
       if (!html) return;
+      const createdMs = message.createdAt ? Date.parse(message.createdAt) : 0;
+      const nextUpdatedIso = new Date(
+        Math.max(Date.now(), (Number.isNaN(createdMs) ? 0 : createdMs) + 3000),
+      ).toISOString();
       state.messagesByGroup[groupId] = (state.messagesByGroup[groupId] ?? []).map(
         m =>
           m.id === message.id
-            ? { ...m, content: html, isEdited: true, updatedAt: new Date().toISOString() }
+            ? { ...m, content: html, isEdited: true, updatedAt: nextUpdatedIso }
             : m,
       );
       state.editingMessage = null;
@@ -1205,8 +1456,30 @@ const chatSlice = createSlice({
         }
         if (intent === 'read_status') {
           const readerId = String(event.user ?? event.sender ?? '');
+          const lastReadMsgId =
+            event.last_read_message?.toString() ??
+            event.message_id?.toString() ??
+            null;
+          const updatedAt =
+            event.updated_at?.toString() ??
+            event.read_at?.toString() ??
+            new Date().toISOString();
           if (readerId === currentUserId && groupId) {
             state.unreadCounts[groupId] = 0;
+          }
+          if (groupId && readerId && state.groupMap[groupId]) {
+            const existingRs = state.groupMap[groupId].readStatus ?? [];
+            state.groupMap[groupId] = {
+              ...state.groupMap[groupId],
+              readStatus: [
+                ...existingRs.filter(rs => rs.user !== readerId),
+                {
+                  user: readerId,
+                  lastReadMessage: lastReadMsgId,
+                  updatedAt,
+                },
+              ],
+            };
           }
           return;
         }
@@ -1247,11 +1520,34 @@ const chatSlice = createSlice({
         }
 
         if (tempIdx >= 0) {
+          const prevAtts = existingList[tempIdx]?.attachments ?? [];
+          if (prevAtts.length > 0 && parsed.attachments.length > 0) {
+            parsed.attachments = parsed.attachments.map((att, idx) => {
+              const matchedPrev =
+                prevAtts.find(p => p.id && p.id === att.id) ?? prevAtts[idx];
+              return matchedPrev?.localUri
+                ? {
+                    ...att,
+                    localUri: matchedPrev.localUri,
+                    fileType: att.fileType || matchedPrev.fileType,
+                    fileName: att.fileName || matchedPrev.fileName,
+                  }
+                : att;
+            });
+          } else if (prevAtts.length > 0 && parsed.attachments.length === 0) {
+            parsed.attachments = prevAtts;
+          }
           existingList[tempIdx] = parsed;
           state.messagesByGroup[targetGroup] = [...existingList];
         } else {
           const idIdx = existingList.findIndex(m => m.id === parsed.id);
           if (idIdx >= 0) {
+            const prevMsg = existingList[idIdx];
+            if (intent === 'update') {
+              parsed.isEdited = true;
+            } else if (prevMsg.isEdited && !parsed.isEdited) {
+              parsed.isEdited = true;
+            }
             existingList[idIdx] = parsed;
             state.messagesByGroup[targetGroup] = [...existingList];
           } else {
@@ -1290,6 +1586,19 @@ const chatSlice = createSlice({
       }
 
       if (type === 'group') {
+        const intent = String(event.intent ?? '');
+        if (intent === 'new_log') {
+          const logGroupId = String(event.group ?? event.group_id ?? '');
+          if (logGroupId) {
+            const newLog = parseChatGroupLog(event, logGroupId);
+            const existingLogs = state.logsByGroup[logGroupId] ?? [];
+            const alreadyExists = existingLogs.some(l => l.id === newLog.id);
+            if (!alreadyExists) {
+              state.logsByGroup[logGroupId] = [...existingLogs, newLog];
+            }
+          }
+          return;
+        }
         const rawGroup =
           event.group && typeof event.group === 'object' ? event.group : event;
         if (rawGroup?.id) {

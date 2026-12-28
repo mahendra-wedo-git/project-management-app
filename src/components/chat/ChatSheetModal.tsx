@@ -71,7 +71,7 @@ export const ChatSheetModal: React.FC<ChatSheetModalProps> = ({
         style={styles.flex}>
         <Pressable style={styles.backdrop} onPress={handleClose}>
           <Pressable
-            onPress={() => {}}
+            onPress={() => { }}
             style={[
               styles.sheet,
               Shadows.md,

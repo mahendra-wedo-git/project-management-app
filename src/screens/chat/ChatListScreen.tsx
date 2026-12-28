@@ -302,6 +302,7 @@ export const ChatListScreen: React.FC = () => {
   const [memberFilter, setMemberFilter] = useState('');
   const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
   const [isPrivateGroup, setIsPrivateGroup] = useState(false);
+  const [groupCreateError, setGroupCreateError] = useState<string | null>(null);
   const [isScrolling, setIsScrolling] = useState(false);
 
   const fabAnim = useRef(new Animated.Value(1)).current;
@@ -512,10 +513,9 @@ export const ChatListScreen: React.FC = () => {
 
   const onCreateGroup = async (values: GroupForm) => {
     if (!slug) return;
+    setGroupCreateError(null);
     if (selectedGroupMembers.length === 0) {
-      dispatch(
-        showToast({ message: 'Select at least one member', type: ToastType.warning }),
-      );
+      setGroupCreateError('Select at least one member');
       return;
     }
     const res = await dispatch(
@@ -531,14 +531,12 @@ export const ChatListScreen: React.FC = () => {
       reset({ name: '' });
       setSelectedGroupMembers([]);
       setIsPrivateGroup(false);
+      setGroupCreateError(null);
       navigation.navigate('ChatDetail', { groupId: res.payload.id });
     } else {
-      dispatch(
-        showToast({
-          message: (res.payload as string) || 'Failed to create group',
-          type: ToastType.failure,
-        }),
-      );
+      const msg = (res.payload as string) || 'Failed to create group';
+      setGroupCreateError(msg);
+      dispatch(showToast({ message: msg, type: ToastType.failure }));
     }
   };
 
@@ -1058,7 +1056,10 @@ export const ChatListScreen: React.FC = () => {
       {/* New Group Chat Sheet */}
       <ChatSheetModal
         visible={newGroupModal}
-        onClose={() => setNewGroupModal(false)}
+        onClose={() => {
+          setNewGroupModal(false);
+          setGroupCreateError(null);
+        }}
         title="Create Group Chat"
         subtitle="Bring teammates together in one channel"
         maxHeightRatio={0.88}>
@@ -1195,6 +1196,15 @@ export const ChatListScreen: React.FC = () => {
         </ScrollView>
 
         <View style={styles.createGroupBtnWrap}>
+          {groupCreateError ? (
+            <CustomText
+              variant="XSmall"
+              weight="Medium"
+              color={theme.textErrorColor}
+              style={styles.groupErrorText}>
+              {groupCreateError}
+            </CustomText>
+          ) : null}
           <CustomButton
             text="Create Group"
             loading={isSubmitting}
@@ -1509,5 +1519,9 @@ const styles = StyleSheet.create({
   },
   createGroupBtnWrap: {
     paddingTop: 12,
+    gap: 8,
+  },
+  groupErrorText: {
+    textAlign: 'center',
   },
 });

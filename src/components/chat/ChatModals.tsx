@@ -36,6 +36,7 @@ import {
   getChatMemberName,
   getMessagePreviewText,
   openExternalUrl,
+  resolveChatImageSource,
   resolveChatMediaUrl,
 } from '../../utils/chatUtils';
 import { stripHtml } from '../../utils/htmlUtils';
@@ -90,10 +91,12 @@ export const ChatRichText: React.FC<{
 export const ImagePreviewModal: React.FC<{
   visible: boolean;
   url: string;
+  workspaceSlug?: string;
   title?: string;
   onClose: () => void;
-}> = ({ visible, url, title, onClose }) => {
-  const resolved = resolveChatMediaUrl(url);
+}> = ({ visible, url, workspaceSlug, title, onClose }) => {
+  const resolved = resolveChatMediaUrl(url, workspaceSlug);
+  const imageSource = resolveChatImageSource(url, workspaceSlug);
   return (
     <Modal
       visible={visible}
@@ -133,9 +136,9 @@ export const ImagePreviewModal: React.FC<{
           maximumZoomScale={4}
           minimumZoomScale={1}
           centerContent>
-          {resolved ? (
+          {imageSource ? (
             <Image
-              source={{ uri: resolved }}
+              source={imageSource}
               style={styles.previewImg}
               resizeMode="contain"
             />

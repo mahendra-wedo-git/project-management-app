@@ -1,8 +1,10 @@
 import * as RN from 'react-native';
 import { Linking, Share } from 'react-native';
-import { resolveAssetUrl } from '../api/endpoints';
+import { getBaseApi, resolveAssetUrl } from '../api/endpoints';
+import { authHeaders } from '../api/httpClient';
 import type {
   ChatGroup,
+  ChatGroupLog,
   GroupAttachment,
   UserProfile,
   WorkspaceMember,
@@ -160,16 +162,133 @@ export function getChatGroupDisplay(
   };
 }
 
-export function resolveChatMediaUrl(url?: string | null): string {
-  return resolveAssetUrl(url) ?? '';
+export function resolveChatMediaUrl(
+  url?: string | null,
+  workspaceSlug?: string | null,
+): string {
+  const raw = (url ?? '').trim();
+  if (!raw) return '';
+  if (
+    raw.startsWith('http://') ||
+    raw.startsWith('https://') ||
+    raw.startsWith('file://') ||
+    raw.startsWith('content://') ||
+    raw.startsWith('data:') ||
+    raw.startsWith('/')
+  ) {
+    return resolveAssetUrl(raw) ?? '';
+  }
+  // Bare asset UUID (matches timely-fronted getEditorAssetSrc)
+  if (workspaceSlug && /^[0-9a-f-]{12,}$/i.test(raw)) {
+    return `${getBaseApi()}/api/assets/v2/workspaces/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(raw)}/`;
+  }
+  return resolveAssetUrl(raw) ?? '';
+}
+
+/**
+ * Returns a React Native Image source with auth headers attached when targeting
+ * the app's own API server (prevents 401 blank images for private chat assets).
+ */
+export function resolveChatImageSource(
+  url?: string | null,
+  workspaceSlug?: string | null,
+): { uri: string; headers?: Record<string, string> } | null {
+  const resolved = resolveChatMediaUrl(url, workspaceSlug);
+  if (!resolved) return null;
+  const base = getBaseApi();
+  if (resolved.startsWith(base)) {
+    return { uri: resolved, headers: authHeaders() };
+  }
+  return { uri: resolved };
+}
+
+/**
+ * Extracts image `src` values embedded in rich HTML chat messages
+ * (supports timely-fronted `<image-component src="...">` and standard `<img src="...">`).
+ */
+export function extractInlineImageSrcs(html?: string | null): string[] {
+  if (!html) return [];
+  const results: string[] = [];
+  const seen = new Set<string>();
+  const regex = /<(?:image-component|img)[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(html)) !== null) {
+    const src = (match[1] || '').trim();
+    if (src && !seen.has(src)) {
+      seen.add(src);
+      results.push(src);
+    }
+  }
+  return results;
 }
 
 export function isImageAttachment(att: GroupAttachment): boolean {
-  const url = att.assetUrl || att.asset || '';
+  const url = att.localUri || att.assetUrl || att.asset || '';
   return (
     Boolean(att.fileType?.startsWith('image/')) ||
     /\.(png|jpe?g|gif|webp|bmp|heic)(\?|$)/i.test(url)
   );
+}
+
+/**
+ * Returns the best available URL/asset key for a chat attachment.
+ */
+export function getAttachmentMediaRef(att: GroupAttachment): string {
+  return (
+    nonEmpty(att.localUri) ??
+    nonEmpty(att.assetUrl) ??
+    nonEmpty(att.asset) ??
+    nonEmpty(att.id) ??
+    ''
+  );
+}
+
+function isEmojiCodePoint(cp: number): boolean {
+  return (
+    (cp >= 0x1f000 && cp <= 0x1ffff) ||
+    (cp >= 0x1f1e6 && cp <= 0x1f1ff) ||
+    (cp >= 0x2600 && cp <= 0x27bf) ||
+    cp === 0x200d ||
+    cp === 0xfe0f
+  );
+}
+
+/** Matches timely-fronted's emoji-only message detection. */
+export function isEmojiOnlyText(text?: string | null): boolean {
+  const compact = (text || '').replace(/\s+/g, '');
+  if (!compact) return false;
+  const chars = Array.from(compact);
+  if (chars.length > 10) return false;
+  return chars.every(ch => {
+    const cp = ch.codePointAt(0);
+    return cp ? isEmojiCodePoint(cp) : false;
+  });
+}
+
+/** Formats group activity logs exactly like timely-fronted GroupActivityItem. */
+export function formatGroupLogMessage(
+  log: ChatGroupLog,
+  getMemberName: (uid: string) => string,
+): string {
+  const actorName = log.actor ? getMemberName(log.actor) : 'Someone';
+  const targetName = log.targetUser ? getMemberName(log.targetUser) : 'Someone';
+  const action = (log.action || '').toLowerCase().trim();
+
+  switch (action) {
+    case 'added':
+      return `${actorName} added ${targetName} to the chat.`;
+    case 'removed':
+      return `${actorName} removed ${targetName} from the chat.`;
+    case 'left':
+      return `${actorName} left the group.`;
+    case 'edit':
+      return `${actorName} changed the group details.`;
+    default:
+      if (log.description && log.description.trim().length > 0) {
+        return log.description.trim();
+      }
+      return `${actorName} ${action || 'updated'} ${targetName}`.trim();
+  }
 }
 
 export function formatFileSize(bytes?: number | null): string {
@@ -222,6 +341,10 @@ export function getMessagePreviewText(
     .replace(/\s+/g, ' ')
     .trim();
   if (stripped) return stripped;
+  const inlineImages = extractInlineImageSrcs(content);
+  if (inlineImages.length > 0) {
+    return inlineImages.length === 1 ? 'Photo' : `${inlineImages.length} photos`;
+  }
   const count = attachments?.length ?? 0;
   if (count === 0) return '';
   if (count === 1) {

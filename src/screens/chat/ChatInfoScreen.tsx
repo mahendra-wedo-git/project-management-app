@@ -44,6 +44,8 @@ import { ToastType } from '../../types/enums';
 import {
   buildChatMemberMap,
   formatFileSize,
+  formatGroupLogMessage,
+  getAttachmentMediaRef,
   getChatGroupDisplay,
   getChatMemberAvatar,
   getChatMemberName,
@@ -51,6 +53,7 @@ import {
   getFileExtension,
   isImageAttachment,
   openExternalUrl,
+  resolveChatImageSource,
   resolveChatMediaUrl,
 } from '../../utils/chatUtils';
 import { timeAgo } from '../../utils/timeManager';
@@ -602,15 +605,17 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                   </CustomText>
                   <View style={styles.imageGrid}>
                     {imageAttachments.map((att, idx) => {
-                      const url = resolveChatMediaUrl(att.assetUrl || att.asset);
-                      if (!url) return null;
+                      const mediaRef = getAttachmentMediaRef(att);
+                      const imageSource = resolveChatImageSource(mediaRef, slug);
+                      const resolvedUrl = resolveChatMediaUrl(mediaRef, slug);
+                      if (!imageSource) return null;
                       return (
                         <AnimatedScalePressable
                           key={att.id || idx}
                           scaleTo={0.94}
                           onPress={() =>
                             setPreviewImage({
-                              url,
+                              url: resolvedUrl || mediaRef,
                               title: att.fileName || 'Image',
                             })
                           }
@@ -619,7 +624,7 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                             { backgroundColor: theme.tertiaryBackgroundDefaultColor },
                           ]}>
                           <Image
-                            source={{ uri: url }}
+                            source={imageSource}
                             style={styles.gridImg}
                             resizeMode="cover"
                           />
@@ -733,11 +738,7 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                 },
               ]}>
               {logs.map((log, idx) => {
-                const actor = log.actor ? getMemberName(log.actor) : 'Someone';
-                const target = log.targetUser ? getMemberName(log.targetUser) : '';
-                const summary =
-                  log.description ||
-                  `${actor} ${log.action || 'updated'} ${target}`.trim();
+                const summary = formatGroupLogMessage(log, getMemberName);
                 const isLast = idx === logs.length - 1;
                 return (
                   <View key={log.id} style={styles.timelineRow}>
@@ -820,6 +821,7 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
       <ImagePreviewModal
         visible={previewImage !== null}
         url={previewImage?.url || ''}
+        workspaceSlug={slug}
         title={previewImage?.title}
         onClose={() => setPreviewImage(null)}
       />

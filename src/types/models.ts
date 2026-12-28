@@ -354,6 +354,12 @@ export interface NotificationItem {
   [key: string]: any;
 }
 
+export interface ChatGroupReadStatus {
+  user: string;
+  lastReadMessage?: string | null;
+  updatedAt?: string | null;
+}
+
 export interface ChatGroup {
   id: string;
   name?: string | null;
@@ -372,6 +378,7 @@ export interface ChatGroup {
   workspace?: string | null;
   isIntegration: boolean;
   integrationType?: string | null;
+  readStatus?: ChatGroupReadStatus[];
 }
 
 export interface ChatReaction {
@@ -387,6 +394,7 @@ export interface GroupAttachment {
   id: string;
   asset?: string | null;
   assetUrl?: string | null;
+  localUri?: string | null;
   fileName?: string | null;
   fileType?: string | null;
   fileSize?: number | null;

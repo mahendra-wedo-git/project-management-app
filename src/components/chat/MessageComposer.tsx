@@ -30,17 +30,19 @@ import { useTheme } from '../../store/hooks';
 import { Shadows } from '../../theme/tokens';
 import type { ChatMessage, GroupAttachment } from '../../types/models';
 import {
+  getAttachmentMediaRef,
   getFileAccentColor,
   getFileExtension,
   getMessagePreviewText,
   isImageAttachment,
-  resolveChatMediaUrl,
+  resolveChatImageSource,
 } from '../../utils/chatUtils';
 import { CustomText } from '../CustomText';
 import { AnimatedScalePressable } from './ChatPrimitives';
 
 interface MessageComposerProps {
   inputRef: React.RefObject<any>;
+  workspaceSlug?: string;
   value: string;
   onChangeText: (text: string) => void;
   onSend: () => void;
@@ -58,6 +60,7 @@ interface MessageComposerProps {
 
 export const MessageComposer: React.FC<MessageComposerProps> = ({
   inputRef,
+  workspaceSlug,
   value,
   onChangeText,
   onSend,
@@ -118,10 +121,10 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
 
   const bannerTarget = editingMessage || replyingTo;
   const bannerAtt = bannerTarget?.attachments?.[0];
-  const bannerThumbUrl =
+  const bannerThumbSource =
     bannerAtt && isImageAttachment(bannerAtt)
-      ? resolveChatMediaUrl(bannerAtt.assetUrl || bannerAtt.asset || '')
-      : '';
+      ? resolveChatImageSource(getAttachmentMediaRef(bannerAtt), workspaceSlug)
+      : null;
   const bannerExcerpt = bannerTarget
     ? getMessagePreviewText(
         bannerTarget.content,
@@ -186,9 +189,9 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
                 {bannerExcerpt || 'Attachment'}
               </CustomText>
             </View>
-            {bannerThumbUrl ? (
+            {bannerThumbSource ? (
               <Image
-                source={{ uri: bannerThumbUrl }}
+                source={bannerThumbSource}
                 style={styles.contextThumb}
                 resizeMode="cover"
               />
@@ -215,9 +218,9 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
           contentContainerStyle={styles.pendingStrip}>
           {pendingAttachments.map((att, idx) => {
             const isImg = isImageAttachment(att);
-            const url = isImg
-              ? resolveChatMediaUrl(att.assetUrl || att.asset || '')
-              : '';
+            const imgSource = isImg
+              ? resolveChatImageSource(getAttachmentMediaRef(att), workspaceSlug)
+              : null;
             const ext = getFileExtension(att);
             const accent = getFileAccentColor(ext);
 
@@ -231,9 +234,9 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
                     borderColor: theme.borderSubtle01Color,
                   },
                 ]}>
-                {isImg && url ? (
+                {isImg && imgSource ? (
                   <Image
-                    source={{ uri: url }}
+                    source={imgSource}
                     style={styles.pendingImage}
                     resizeMode="cover"
                   />

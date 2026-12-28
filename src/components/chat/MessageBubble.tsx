@@ -15,10 +15,14 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import {
+  Check,
   CheckCheck,
   Clock,
   ExternalLink,
+  Eye,
   Forward,
+  ImageOff,
+  Pencil,
   Trash2,
 } from 'lucide-react-native';
 import { useTheme } from '../../store/hooks';
@@ -28,14 +32,17 @@ import type { ChatMessage, ChatMessageLite } from '../../types/models';
 import {
   type ChatMemberRecord,
   formatFileSize,
+  getAttachmentMediaRef,
   getChatAccentIndex,
   getChatMemberAvatar,
   getChatMemberName,
   getFileAccentColor,
   getFileExtension,
   getMessagePreviewText,
+  isEmojiOnlyText,
   isImageAttachment,
   openExternalUrl,
+  resolveChatImageSource,
   resolveChatMediaUrl,
 } from '../../utils/chatUtils';
 import { formatReactionEmoji, stripHtml } from '../../utils/htmlUtils';
@@ -48,6 +55,7 @@ import { SwipeableReplyRow } from './SwipeableReplyRow';
 
 interface MessageBubbleProps {
   message: ChatMessage;
+  workspaceSlug?: string;
   isMe: boolean;
   isDm: boolean;
   isFirstInGroup: boolean;
@@ -56,6 +64,7 @@ interface MessageBubbleProps {
   currentUserId: string;
   senderMember?: ChatMemberRecord;
   senderName: string;
+  readState?: 'sending' | 'sent' | 'delivered' | 'read';
   highlighted: boolean;
   shouldAnimateEntrance: boolean;
   memberMap: Record<string, ChatMemberRecord>;
@@ -66,15 +75,45 @@ interface MessageBubbleProps {
   onPreviewImage: (payload: { url: string; title?: string }) => void;
 }
 
+const LONG_MSG_THRESHOLD = 500;
+
 const AttachmentImageTile: React.FC<{
-  url: string;
+  mediaRef: string;
+  workspaceSlug?: string;
   title: string;
   onPress: () => void;
   isMediaOnly?: boolean;
   metaOverlay?: React.ReactNode;
-}> = ({ url, title, onPress, isMediaOnly, metaOverlay }) => {
+}> = ({ mediaRef, workspaceSlug, title, onPress, isMediaOnly, metaOverlay }) => {
   const theme = useTheme();
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+
+  const source = useMemo(
+    () => resolveChatImageSource(mediaRef, workspaceSlug),
+    [mediaRef, workspaceSlug],
+  );
+
+  useEffect(() => {
+    setLoading(true);
+    setFailed(false);
+  }, [source?.uri]);
+
+  if (!source || failed) {
+    return (
+      <View
+        style={[
+          styles.imageTile,
+          styles.imageFallback,
+          { backgroundColor: theme.tertiaryBackgroundDefaultColor },
+        ]}>
+        <ImageOff size={22} color={theme.placeholderTextColor} />
+        <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+          {title || 'Image unavailable'}
+        </CustomText>
+      </View>
+    );
+  }
 
   return (
     <TouchableOpacity
@@ -85,10 +124,14 @@ const AttachmentImageTile: React.FC<{
         { backgroundColor: theme.tertiaryBackgroundDefaultColor },
       ]}>
       <Image
-        source={{ uri: url }}
+        source={source}
         style={styles.attImage}
         resizeMode="cover"
         onLoadEnd={() => setLoading(false)}
+        onError={() => {
+          setLoading(false);
+          setFailed(true);
+        }}
       />
       {loading ? (
         <View style={styles.imageLoaderOverlay}>
@@ -98,13 +141,13 @@ const AttachmentImageTile: React.FC<{
       {isMediaOnly && metaOverlay ? (
         <View style={styles.mediaMetaPill}>{metaOverlay}</View>
       ) : null}
-      {title ? <View style={styles.srOnly} /> : null}
     </TouchableOpacity>
   );
 };
 
 const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
   message,
+  workspaceSlug,
   isMe,
   isDm,
   isFirstInGroup,
@@ -113,6 +156,7 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
   currentUserId,
   senderMember,
   senderName,
+  readState,
   highlighted,
   shouldAnimateEntrance,
   memberMap,
@@ -125,6 +169,7 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
   const theme = useTheme();
   const pressScale = useSharedValue(1);
   const highlightPulse = useSharedValue(highlighted ? 1 : 0);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     if (highlighted) {
@@ -195,6 +240,11 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
 
   const hasText = plain.length > 0;
   const hasAttachments = message.attachments.length > 0;
+  const isLongMessage = plain.length > LONG_MSG_THRESHOLD;
+  const displayedText =
+    isLongMessage && !expanded
+      ? `${plain.slice(0, LONG_MSG_THRESHOLD).trimEnd()}…`
+      : plain;
   const onlyImages =
     !hasText &&
     !message.isDeleted &&
@@ -202,6 +252,13 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
     !message.forwardedFrom &&
     hasAttachments &&
     message.attachments.every(att => isImageAttachment(att));
+  const emojiOnly =
+    hasText &&
+    !hasAttachments &&
+    !message.replyTo &&
+    !message.forwardedFrom &&
+    !message.isDeleted &&
+    isEmojiOnlyText(plain);
   const showSenderName = !isMe && !isDm && isFirstInGroup;
 
   const renderQuoteBox = (quote: ChatMessageLite, isForwardedQuote = false) => {
@@ -215,10 +272,10 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
       quote.isDeleted,
     );
     const quoteAtt = quote.attachments?.[0];
-    const quoteThumbUrl =
+    const quoteThumbSource =
       quoteAtt && isImageAttachment(quoteAtt)
-        ? resolveChatMediaUrl(quoteAtt.assetUrl || quoteAtt.asset || '')
-        : '';
+        ? resolveChatImageSource(getAttachmentMediaRef(quoteAtt), workspaceSlug)
+        : null;
 
     return (
       <TouchableOpacity
@@ -257,9 +314,9 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
             {quoteText || 'Attachment'}
           </CustomText>
         </View>
-        {quoteThumbUrl ? (
+        {quoteThumbSource ? (
           <Image
-            source={{ uri: quoteThumbUrl }}
+            source={quoteThumbSource}
             style={styles.quoteThumb}
             resizeMode="cover"
           />
@@ -270,32 +327,35 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
 
   const renderMetaContent = (onDarkMedia = false) => {
     const color =
-      isMe || onDarkMedia
+      emojiOnly
+        ? theme.placeholderTextColor
+        : isMe || onDarkMedia
         ? 'rgba(255,255,255,0.82)'
         : theme.placeholderTextColor;
-    const isRead = message.readStatus?.some(r => r.isRead);
+    const effectiveState =
+      readState ??
+      (message.isOptimistic
+        ? 'sending'
+        : message.readStatus?.some(r => r.isRead)
+        ? 'read'
+        : 'delivered');
 
     return (
       <View style={styles.metaRow}>
-        {message.isEdited && !message.isDeleted ? (
-          <CustomText
-            fontSize={10.5}
-            lineHeight={13}
-            overrideColor
-            color={color}>
-            edited
-          </CustomText>
-        ) : null}
         <CustomText fontSize={10.5} lineHeight={13} overrideColor color={color}>
           {formatTime(message.createdAt)}
         </CustomText>
         {isMe ? (
-          message.isOptimistic ? (
+          effectiveState === 'sending' ? (
             <Clock size={11} color={color} />
+          ) : effectiveState === 'read' ? (
+            <Eye size={12.5} color={emojiOnly ? theme.primaryColour : '#BFDBFE'} />
+          ) : effectiveState === 'sent' ? (
+            <Check size={12.5} color={color} />
           ) : (
             <CheckCheck
               size={13}
-              color={isRead ? '#93C5FD' : 'rgba(255,255,255,0.88)'}
+              color={emojiOnly ? theme.primaryColour : 'rgba(255,255,255,0.88)'}
             />
           )
         ) : null}
@@ -385,6 +445,22 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
                 styles.bubbleColumn,
                 isMe ? styles.alignEnd : styles.alignStart,
               ]}>
+              {message.isEdited && !message.isDeleted ? (
+                <View
+                  style={[
+                    styles.editedHeaderRow,
+                    isMe ? styles.reactionsEnd : styles.reactionsStart,
+                  ]}>
+                  <Pencil size={9.5} color={theme.placeholderTextColor} />
+                  <CustomText
+                    fontSize={10.5}
+                    lineHeight={13}
+                    weight="Medium"
+                    color={theme.placeholderTextColor}>
+                    Edited
+                  </CustomText>
+                </View>
+              ) : null}
               <TouchableOpacity
                 activeOpacity={0.92}
                 delayLongPress={240}
@@ -403,6 +479,14 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
                   });
                 }}
                 onLongPress={() => !message.isDeleted && onLongPress(message)}>
+                {emojiOnly ? (
+                  <Animated.View style={[styles.emojiOnlyWrap, bubbleScaleStyle]}>
+                    <CustomText fontSize={40} lineHeight={48}>
+                      {plain}
+                    </CustomText>
+                    <View style={styles.metaWrap}>{renderMetaContent(false)}</View>
+                  </Animated.View>
+                ) : (
                 <Animated.View
                   style={[
                     styles.bubble,
@@ -479,29 +563,49 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
                   ) : (
                     <>
                       {hasText ? (
-                        <ChatRichText
-                          text={plain}
-                          color={isMe ? '#FFFFFF' : theme.primaryTextColor}
-                          linkColor={
-                            isMe
-                              ? '#DBEAFE'
-                              : theme.isDark
-                              ? '#82ACFF'
-                              : theme.primaryColour
-                          }
-                        />
+                        <>
+                          <ChatRichText
+                            text={displayedText}
+                            color={isMe ? '#FFFFFF' : theme.primaryTextColor}
+                            linkColor={
+                              isMe
+                                ? '#DBEAFE'
+                                : theme.isDark
+                                ? '#82ACFF'
+                                : theme.primaryColour
+                            }
+                          />
+                          {isLongMessage ? (
+                            <TouchableOpacity
+                              onPress={() => setExpanded(prev => !prev)}
+                              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                              <CustomText
+                                variant="XSmall"
+                                weight="Semibold"
+                                overrideColor
+                                color={isMe ? '#FFFFFF' : theme.primaryColour}
+                                style={styles.readMoreText}>
+                                {expanded ? 'Read less' : 'Read more'}
+                              </CustomText>
+                            </TouchableOpacity>
+                          ) : null}
+                        </>
                       ) : null}
 
                       {hasAttachments ? (
                         <View style={styles.attachmentsStack}>
                           {message.attachments.map((att, attIdx) => {
-                            const rawUrl = att.assetUrl || att.asset || '';
-                            const url = resolveChatMediaUrl(rawUrl);
-                            if (isImageAttachment(att) && url) {
+                            const mediaRef = getAttachmentMediaRef(att);
+                            const resolvedUrl = resolveChatMediaUrl(
+                              mediaRef,
+                              workspaceSlug,
+                            );
+                            if (isImageAttachment(att) && mediaRef) {
                               return (
                                 <AttachmentImageTile
                                   key={att.id || attIdx}
-                                  url={url}
+                                  mediaRef={mediaRef}
+                                  workspaceSlug={workspaceSlug}
                                   title={att.fileName || 'Image'}
                                   isMediaOnly={
                                     onlyImages &&
@@ -510,7 +614,7 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
                                   metaOverlay={renderMetaContent(true)}
                                   onPress={() =>
                                     onPreviewImage({
-                                      url,
+                                      url: resolvedUrl || mediaRef,
                                       title: att.fileName || 'Image',
                                     })
                                   }
@@ -526,7 +630,9 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
                               <TouchableOpacity
                                 key={att.id || attIdx}
                                 activeOpacity={0.78}
-                                onPress={() => openExternalUrl(rawUrl)}
+                                onPress={() =>
+                                  openExternalUrl(resolvedUrl || mediaRef)
+                                }
                                 style={[
                                   styles.fileCard,
                                   {
@@ -599,6 +705,7 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
                     <View style={styles.metaWrap}>{renderMetaContent(false)}</View>
                   ) : null}
                 </Animated.View>
+                )}
               </TouchableOpacity>
 
               {reactionEntries.length > 0 && !message.isDeleted ? (
@@ -658,6 +765,7 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
 export const MessageBubble = React.memo(MessageBubbleInner, (prev, next) => {
   return (
     prev.message === next.message &&
+    prev.workspaceSlug === next.workspaceSlug &&
     prev.isMe === next.isMe &&
     prev.isDm === next.isDm &&
     prev.isFirstInGroup === next.isFirstInGroup &&
@@ -665,6 +773,7 @@ export const MessageBubble = React.memo(MessageBubbleInner, (prev, next) => {
     prev.dateHeaderLabel === next.dateHeaderLabel &&
     prev.senderName === next.senderName &&
     prev.senderMember === next.senderMember &&
+    prev.readState === next.readState &&
     prev.highlighted === next.highlighted &&
     prev.shouldAnimateEntrance === next.shouldAnimateEntrance &&
     prev.currentUserId === next.currentUserId
@@ -802,6 +911,29 @@ const styles = StyleSheet.create({
     bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  imageFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+  },
+  editedHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginBottom: 2,
+    paddingHorizontal: 4,
+  },
+  emojiOnlyWrap: {
+    alignItems: 'flex-end',
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    gap: 2,
+  },
+  readMoreText: {
+    textDecorationLine: 'underline',
+    marginTop: 4,
   },
   mediaMetaPill: {
     position: 'absolute',
