@@ -52,7 +52,7 @@ export const OnboardingScreen: React.FC = () => {
 
   const handleGetStarted = () => {
     const enableOAuth = Number(EnvConfig.ENABLE_O_AUTH ?? 0) === 1;
-    navigation.navigate(enableOAuth ? 'SignIn' : 'SignUp');
+    navigation.navigate(enableOAuth ? 'SignInSelfHosted' : 'SignUp');
   };
 
   const renderPreviewCard = (idx: number) => {
@@ -293,7 +293,7 @@ export const OnboardingScreen: React.FC = () => {
             filled={false}
             removeStroke
             textColor={theme.primaryColour}
-            onPress={() => navigation.navigate('SignIn')}
+            onPress={() => navigation.navigate('SignInSelfHosted')}
           />
         </View>
       </View>

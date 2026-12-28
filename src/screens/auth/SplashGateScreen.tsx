@@ -74,7 +74,7 @@ export const SplashGateScreen: React.FC = () => {
             routes: [{ name: 'JoinWorkspaces', params: { fromOnboard: true } }],
           });
         } else {
-          navigation.reset({ index: 0, routes: [{ name: 'SignIn' }] });
+          navigation.reset({ index: 0, routes: [{ name: 'SignInSelfHosted' }] });
         }
         return;
       }
