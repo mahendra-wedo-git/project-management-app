@@ -79,6 +79,7 @@ export function FormInput<T extends FieldValues>({
             ) : null}
 
             <View
+              collapsable={false}
               style={[
                 styles.inputWrap,
                 {

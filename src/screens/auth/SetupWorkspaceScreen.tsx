@@ -5,13 +5,12 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, ChevronDown } from 'lucide-react-native';
+import { ArrowLeft, Check, ChevronDown } from 'lucide-react-native';
 import { SvgAssets } from '../../assets';
 import { AppBottomSheet } from '../../components/AppBottomSheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
 import { FormInput } from '../../components/FormInput';
-import { clearAllAppState } from '../../store/bootstrap';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import { updateProfile } from '../../store/slices/profileSlice';
 import { showToast } from '../../store/slices/uiSlice';
@@ -227,16 +226,21 @@ export const SetupWorkspaceScreen: React.FC<{ fromHomeScreen?: boolean }> = ({
               </CustomText>
             </TouchableOpacity>
             <TouchableOpacity
-              style={styles.linkBtn}
-              onPress={async () => {
-                await clearAllAppState(dispatch);
-                navigation.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
+              style={styles.backRow}
+              onPress={() => {
+                if (navigation.canGoBack()) {
+                  navigation.goBack();
+                } else {
+                  navigation.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
+                }
               }}>
+              <ArrowLeft size={18} color={theme.placeholderTextColor} />
               <CustomText
                 variant="Small"
                 weight="Semibold"
-                color={theme.placeholderTextColor}>
-                Sign out / Switch account
+                color={theme.placeholderTextColor}
+                style={styles.backText}>
+                Go back
               </CustomText>
             </TouchableOpacity>
           </>
@@ -296,6 +300,13 @@ const styles = StyleSheet.create({
   createBtn: { marginTop: 8 },
   spacer: { flex: 1, minHeight: 28 },
   linkBtn: { alignItems: 'center', paddingVertical: 10 },
+  backRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+  },
+  backText: { marginLeft: 6 },
   sheetRow: {
     height: 50,
     flexDirection: 'row',
