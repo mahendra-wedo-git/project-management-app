@@ -447,8 +447,21 @@ export const fetchChatMessages = createAsyncThunk<
         ? res.data
         : res.data?.results ?? [];
       const messages = sortMessagesChronological(rawList.map(parseChatMessage));
-      const nextCursor = res.data?.next_cursor?.toString() ?? null;
-      const hasMore = Boolean(res.data?.next_page_results || nextCursor);
+      const rawNextCursor = res.data?.next_cursor;
+      const trimmedNextCursor =
+        rawNextCursor != null ? String(rawNextCursor).trim() : '';
+      const candidateCursor =
+        trimmedNextCursor.length > 0 ? trimmedNextCursor : null;
+      const serverHasNext =
+        typeof res.data?.next_page_results === 'boolean'
+          ? res.data.next_page_results
+          : Boolean(candidateCursor);
+      const hasMore =
+        rawList.length > 0 &&
+        serverHasNext &&
+        candidateCursor !== null &&
+        candidateCursor !== (cursor ?? null);
+      const nextCursor = hasMore ? candidateCursor : null;
       return {
         groupId,
         messages,

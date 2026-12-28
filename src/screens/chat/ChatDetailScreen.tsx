@@ -160,12 +160,14 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const knownMessageIdsRef = useRef<Set<string>>(new Set());
   const animatedMessageIdsRef = useRef<Set<string>>(new Set());
   const didSeedInitialIdsRef = useRef(false);
+  const lastRequestedCursorRef = useRef<string | null>(null);
   const scrollFabAnim = useSharedValue(0);
 
   useEffect(() => {
     didSeedInitialIdsRef.current = false;
     knownMessageIdsRef.current = new Set();
     animatedMessageIdsRef.current = new Set();
+    lastRequestedCursorRef.current = null;
     if (slug) {
       dispatch(openChatGroup({ slug, groupId, currentUserId }));
     } else {
@@ -361,10 +363,19 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   );
 
   const handleLoadMore = useCallback(() => {
-    if (slug && hasMore && nextCursor && !isLoading) {
-      dispatch(fetchChatMessages({ slug, groupId, cursor: nextCursor }));
+    if (
+      !slug ||
+      !hasMore ||
+      !nextCursor ||
+      isLoading ||
+      messages.length === 0 ||
+      lastRequestedCursorRef.current === nextCursor
+    ) {
+      return;
     }
-  }, [dispatch, groupId, hasMore, isLoading, nextCursor, slug]);
+    lastRequestedCursorRef.current = nextCursor;
+    dispatch(fetchChatMessages({ slug, groupId, cursor: nextCursor }));
+  }, [dispatch, groupId, hasMore, isLoading, messages.length, nextCursor, slug]);
 
   const handleDeleteMsg = useCallback(
     (msg: ChatMessage) => {
@@ -706,36 +717,36 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         style={[styles.flex, { backgroundColor: theme.canvasBackgroundColor }]}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={styles.listStage}>
-          {isLoading && messages.length === 0 ? (
-            <ChatMessagesSkeleton />
-          ) : (
-            <FlatList
-              ref={flatListRef}
-              data={reversedMessages}
-              inverted
-              keyExtractor={m => m.id}
-              renderItem={renderMessage}
-              initialNumToRender={16}
-              maxToRenderPerBatch={12}
-              windowSize={9}
-              removeClippedSubviews={Platform.OS === 'android'}
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="interactive"
-              scrollEventThrottle={16}
-              onScroll={handleListScroll}
-              onScrollToIndexFailed={() => {}}
-              onEndReached={handleLoadMore}
-              onEndReachedThreshold={0.25}
-              contentContainerStyle={styles.messageList}
-              ListHeaderComponent={typingBubble ?? undefined}
-              ListFooterComponent={
-                hasMore && isLoading ? (
-                  <View style={styles.loadMoreWrap}>
-                    <ActivityIndicator size="small" color={theme.primaryColour} />
-                  </View>
-                ) : undefined
-              }
-              ListEmptyComponent={
+          <FlatList
+            ref={flatListRef}
+            data={reversedMessages}
+            inverted
+            keyExtractor={m => m.id}
+            renderItem={renderMessage}
+            initialNumToRender={16}
+            maxToRenderPerBatch={12}
+            windowSize={9}
+            removeClippedSubviews={Platform.OS === 'android'}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            scrollEventThrottle={16}
+            onScroll={handleListScroll}
+            onScrollToIndexFailed={() => {}}
+            onEndReached={handleLoadMore}
+            onEndReachedThreshold={0.25}
+            contentContainerStyle={styles.messageList}
+            ListHeaderComponent={typingBubble ?? undefined}
+            ListFooterComponent={
+              hasMore && isLoading && messages.length > 0 ? (
+                <View style={styles.loadMoreWrap}>
+                  <ActivityIndicator size="small" color={theme.primaryColour} />
+                </View>
+              ) : undefined
+            }
+            ListEmptyComponent={
+              isLoading ? (
+                <ChatMessagesSkeleton />
+              ) : (
                 <View style={styles.emptyWrap}>
                   <View
                     style={[
@@ -792,9 +803,9 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                     </View>
                   </View>
                 </View>
-              }
-            />
-          )}
+              )
+            }
+          />
 
           {/* Animated Scroll-to-Bottom Button */}
           <Animated.View
