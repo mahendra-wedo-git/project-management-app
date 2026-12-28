@@ -33,11 +33,33 @@ import { resolveAssetUrl } from '../../api/endpoints';
 import { clearAllAppState } from '../../store/bootstrap';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import { Role } from '../../types/enums';
+import { MemberAvatar } from '../../components/Avatar';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
+import { BorderRadius, BorderWidth, Spacing } from '../../theme/tokens';
 import { WorkspaceSwitcherSheet } from '../../sheets/WorkspaceSwitcherSheet';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
+
+interface MenuRowConfig {
+  title: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  onPress: () => void;
+}
+
+function getRoleLabel(role: Role): string {
+  if (role === Role.admin) {
+    return 'Admin';
+  }
+  if (role === Role.member) {
+    return 'Member';
+  }
+  if (role === Role.guest) {
+    return 'Guest';
+  }
+  return '';
+}
 
 export const SettingsHomeScreen: React.FC = () => {
   const theme = useTheme();
@@ -53,13 +75,17 @@ export const SettingsHomeScreen: React.FC = () => {
   const [loggingOut, setLoggingOut] = useState(false);
 
   const isAdminOrMember = role === Role.admin || role === Role.member;
+  const roleLabel = getRoleLabel(role);
   const avatarUri = resolveAssetUrl(profile.avatar_url || profile.avatar);
-  const wsLogoUri = resolveAssetUrl(workspace?.logo);
   const displayName =
-    profile.first_name?.trim() ||
+    [profile.first_name, profile.last_name]
+      .filter(Boolean)
+      .join(' ')
+      .trim() ||
     profile.display_name?.trim() ||
     profile.email ||
     'User';
+  const initials = displayName.charAt(0).toUpperCase();
 
   const handleConfirmLogout = async () => {
     if (loggingOut) {
@@ -75,23 +101,122 @@ export const SettingsHomeScreen: React.FC = () => {
     }
   };
 
-  const renderMenuItem = (
-    title: string,
-    icon: React.ReactNode,
-    onPress: () => void,
-  ) => (
-    <TouchableOpacity
-      key={title}
-      activeOpacity={0.7}
-      onPress={onPress}
-      style={styles.menuRow}>
-      <View style={styles.menuIcon}>{icon}</View>
-      <CustomText variant="Medium" weight="Regular" style={styles.menuTitle}>
-        {title}
-      </CustomText>
-      <ChevronRight size={17} color={theme.placeholderTextColor} />
-    </TouchableOpacity>
+  const profileItems: MenuRowConfig[] = [
+    {
+      title: 'General',
+      subtitle: 'Name, email & account details',
+      icon: <User size={17} color={theme.secondaryTextColor} />,
+      onPress: () => navigation.navigate('ProfileDetail'),
+    },
+    {
+      title: 'Activity',
+      subtitle: 'Recent updates & history',
+      icon: <ChartColumn size={17} color={theme.secondaryTextColor} />,
+      onPress: () => navigation.navigate('Activity'),
+    },
+    {
+      title: 'Preferences',
+      subtitle: 'Theme, contrast & appearance',
+      icon: <SlidersHorizontal size={17} color={theme.secondaryTextColor} />,
+      onPress: () => navigation.navigate('ThemePreferences'),
+    },
+  ];
+
+  const workspaceItems: MenuRowConfig[] = [
+    {
+      title: 'General',
+      subtitle: 'Workspace details & configuration',
+      icon: <Shapes size={17} color={theme.secondaryTextColor} />,
+      onPress: () => navigation.navigate('WorkspaceGeneral'),
+    },
+    ...(isAdminOrMember
+      ? [
+          {
+            title: 'Members',
+            subtitle: 'Manage roles & team access',
+            icon: <Users size={17} color={theme.secondaryTextColor} />,
+            onPress: () => navigation.navigate('WorkspaceMembers'),
+          },
+          {
+            title: 'Integrations',
+            subtitle: 'Connected apps & webhooks',
+            icon: <GitFork size={17} color={theme.secondaryTextColor} />,
+            onPress: () => navigation.navigate('Integrations'),
+          },
+          {
+            title: 'Import/Export',
+            subtitle: 'Move issues & workspace data',
+            icon: <ArrowUpDown size={17} color={theme.secondaryTextColor} />,
+            onPress: () => navigation.navigate('ImportExport'),
+          },
+        ]
+      : []),
+    {
+      title: 'Workspace Invites',
+      subtitle: 'Pending team invitations',
+      icon: <Inbox size={17} color={theme.secondaryTextColor} />,
+      onPress: () => navigation.navigate('WorkspaceInvites'),
+    },
+  ];
+
+  const renderGroupCard = (items: MenuRowConfig[]) => (
+    <View
+      style={[
+        styles.groupCard,
+        {
+          backgroundColor: theme.primaryBackgroundDefaultColor,
+          borderColor: theme.borderSubtle01Color,
+        },
+      ]}>
+      {items.map((item, idx) => {
+        const isLast = idx === items.length - 1;
+        return (
+          <TouchableOpacity
+            key={item.title}
+            activeOpacity={0.68}
+            onPress={item.onPress}
+            style={[
+              styles.menuRow,
+              !isLast && {
+                borderBottomWidth: BorderWidth.hairline,
+                borderBottomColor: theme.borderSubtle01Color,
+              },
+            ]}>
+            <View
+              style={[
+                styles.iconTile,
+                {
+                  backgroundColor: theme.secondaryBackgroundDefaultColor,
+                  borderColor: theme.borderSubtle00Color,
+                },
+              ]}>
+              {item.icon}
+            </View>
+            <View style={styles.menuTextCol}>
+              <CustomText
+                variant="Medium"
+                weight="Medium"
+                color={theme.primaryTextColor}
+                numberOfLines={1}>
+                {item.title}
+              </CustomText>
+              <CustomText
+                variant="XSmall"
+                color={theme.placeholderTextColor}
+                numberOfLines={1}>
+                {item.subtitle}
+              </CustomText>
+            </View>
+            <ChevronRight size={16} color={theme.placeholderTextColor} />
+          </TouchableOpacity>
+        );
+      })}
+    </View>
   );
+
+  const dangerTileBg = theme.isDark
+    ? 'rgba(244, 170, 170, 0.14)'
+    : theme.errorBackgroundColor;
 
   return (
     <SafeAreaView
@@ -100,7 +225,7 @@ export const SettingsHomeScreen: React.FC = () => {
         styles.safe,
         { backgroundColor: theme.primaryBackgroundDefaultColor },
       ]}>
-      {/* Workspace Switcher Top Header */}
+      {/* Workspace Switcher Top Header (synced with Home tab) */}
       <View
         style={[
           styles.header,
@@ -109,49 +234,58 @@ export const SettingsHomeScreen: React.FC = () => {
         <TouchableOpacity
           activeOpacity={0.7}
           onPress={() => setSwitcherVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Switch workspace"
           style={styles.wsBtn}>
-          {wsLogoUri ? (
-            <Image source={{ uri: wsLogoUri }} style={styles.wsLogo} />
-          ) : (
-            <View
-              style={[
-                styles.wsLogo,
-                styles.wsLogoFallback,
-                { backgroundColor: theme.primary500Color },
-              ]}>
-              <CustomText
-                variant="H5"
-                weight="Semibold"
-                overrideColor
-                color="#FFFFFF">
-                {(workspace?.name || 'W').charAt(0).toUpperCase()}
-              </CustomText>
-            </View>
-          )}
+          <MemberAvatar
+            avatar={workspace?.logo}
+            name={workspace?.name}
+            size={34}
+            index={0}
+            style={styles.wsLogo}
+          />
           <CustomText
-            variant="H4"
+            variant="H5"
             weight="Semibold"
             numberOfLines={1}
             style={styles.wsName}>
             {workspace?.name || 'Workspace'}
           </CustomText>
-          <ChevronDown size={18} color={theme.primaryTextColor} />
+          <ChevronDown
+            size={16}
+            color={theme.tertiaryTextColor}
+            style={styles.wsChevron}
+          />
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
-        {/* Profile Card */}
-        <View
+      <ScrollView
+        style={[
+          styles.scroll,
+          { backgroundColor: theme.secondaryBackgroundDefaultColor },
+        ]}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}>
+        {/* Profile Hero Card */}
+        <TouchableOpacity
+          activeOpacity={0.82}
+          onPress={() =>
+            navigation.navigate('UserProfile', { userId: profile.id })
+          }
           style={[
             styles.profileCard,
-            { backgroundColor: theme.secondaryBackgroundDefaultColor },
+            {
+              backgroundColor: theme.primaryBackgroundDefaultColor,
+              borderColor: theme.borderSubtle01Color,
+            },
           ]}>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => navigation.navigate('ProfileDetail')}
+          <View
             style={[
               styles.profileAvatarBox,
-              { backgroundColor: theme.tertiaryBackgroundDefaultColor },
+              {
+                backgroundColor: theme.primary500Color,
+                borderColor: theme.borderSubtle01Color,
+              },
             ]}>
             {avatarUri ? (
               <Image
@@ -160,132 +294,136 @@ export const SettingsHomeScreen: React.FC = () => {
                 resizeMode="cover"
               />
             ) : (
-              <User size={34} color={theme.placeholderTextColor} />
+              <CustomText
+                variant="H4"
+                weight="Semibold"
+                overrideColor
+                color="#FFFFFF">
+                {initials}
+              </CustomText>
             )}
-          </TouchableOpacity>
+          </View>
 
           <View style={styles.profileInfo}>
-            <CustomText variant="H4" weight="Semibold" numberOfLines={1}>
-              {displayName}
-            </CustomText>
+            <View style={styles.nameRow}>
+              <CustomText
+                variant="H6"
+                weight="Semibold"
+                color={theme.primaryTextColor}
+                numberOfLines={1}
+                style={styles.displayName}>
+                {displayName}
+              </CustomText>
+              {roleLabel ? (
+                <View
+                  style={[
+                    styles.roleBadge,
+                    {
+                      backgroundColor:
+                        role === Role.admin
+                          ? theme.secondaryBackgroundActiveColor
+                          : theme.secondaryBackgroundDefaultColor,
+                    },
+                  ]}>
+                  <CustomText
+                    variant="overline"
+                    weight="Medium"
+                    color={
+                      role === Role.admin
+                        ? theme.primaryColour
+                        : theme.tertiaryTextColor
+                    }>
+                    {roleLabel}
+                  </CustomText>
+                </View>
+              ) : null}
+            </View>
             {!!profile.email && (
               <CustomText
-                variant="Medium"
+                variant="XSmall"
                 color={theme.placeholderTextColor}
                 numberOfLines={1}
                 style={styles.profileEmail}>
                 {profile.email}
               </CustomText>
             )}
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() =>
-                navigation.navigate('UserProfile', { userId: profile.id })
-              }
-              style={styles.viewProfileBtn}>
+            <CustomText
+              variant="XSmall"
+              weight="Medium"
+              color={theme.primaryColour}
+              style={styles.viewProfileLink}>
+              View Profile
+            </CustomText>
+          </View>
+
+          <ChevronRight size={18} color={theme.placeholderTextColor} />
+        </TouchableOpacity>
+
+        {/* Profile Settings Section */}
+        <CustomText
+          variant="overline"
+          weight="Semibold"
+          color={theme.tertiaryTextColor}
+          style={styles.sectionLabel}>
+          PROFILE SETTINGS
+        </CustomText>
+        {renderGroupCard(profileItems)}
+
+        {/* Workspace Settings Section */}
+        <CustomText
+          variant="overline"
+          weight="Semibold"
+          color={theme.tertiaryTextColor}
+          style={styles.sectionLabel}>
+          WORKSPACE SETTINGS
+        </CustomText>
+        {renderGroupCard(workspaceItems)}
+
+        {/* Account / Logout Card */}
+        <CustomText
+          variant="overline"
+          weight="Semibold"
+          color={theme.tertiaryTextColor}
+          style={styles.sectionLabel}>
+          ACCOUNT
+        </CustomText>
+        <View
+          style={[
+            styles.groupCard,
+            {
+              backgroundColor: theme.primaryBackgroundDefaultColor,
+              borderColor: theme.borderSubtle01Color,
+            },
+          ]}>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => setLogoutSheetVisible(true)}
+            style={styles.menuRow}>
+            <View
+              style={[
+                styles.iconTile,
+                {
+                  backgroundColor: dangerTileBg,
+                  borderColor: theme.borderErrorColor,
+                },
+              ]}>
+              <LogOut size={16} color={theme.textErrorColor} />
+            </View>
+            <View style={styles.menuTextCol}>
               <CustomText
                 variant="Medium"
                 weight="Medium"
-                color={theme.primaryColour}>
-                View Profile
+                color={theme.textErrorColor}>
+                Logout
               </CustomText>
-            </TouchableOpacity>
-          </View>
+              <CustomText
+                variant="XSmall"
+                color={theme.placeholderTextColor}>
+                Sign out from this device
+              </CustomText>
+            </View>
+          </TouchableOpacity>
         </View>
-
-        {/* Profile Settings */}
-        <CustomText
-          variant="Small"
-          color={theme.tertiaryTextColor}
-          style={styles.sectionHeader}>
-          Profile Settings
-        </CustomText>
-        <View style={styles.sectionList}>
-          {renderMenuItem(
-            'General',
-            <User size={19} color={theme.primaryTextColor} />,
-            () => navigation.navigate('ProfileDetail'),
-          )}
-          {renderMenuItem(
-            'Activity',
-            <ChartColumn size={19} color={theme.primaryTextColor} />,
-            () => navigation.navigate('Activity'),
-          )}
-          {renderMenuItem(
-            'Preferences',
-            <SlidersHorizontal size={19} color={theme.primaryTextColor} />,
-            () => navigation.navigate('ThemePreferences'),
-          )}
-        </View>
-
-        <View
-          style={[
-            styles.thickDivider,
-            { backgroundColor: theme.borderDisabledColor },
-          ]}
-        />
-
-        {/* Workspace Settings */}
-        <CustomText
-          variant="Small"
-          color={theme.tertiaryTextColor}
-          style={styles.sectionHeader}>
-          Workspace Settings
-        </CustomText>
-        <View style={styles.sectionList}>
-          {renderMenuItem(
-            'General',
-            <Shapes size={19} color={theme.primaryTextColor} />,
-            () => navigation.navigate('WorkspaceGeneral'),
-          )}
-          {isAdminOrMember &&
-            renderMenuItem(
-              'Members',
-              <Users size={19} color={theme.primaryTextColor} />,
-              () => navigation.navigate('WorkspaceMembers'),
-            )}
-          {isAdminOrMember &&
-            renderMenuItem(
-              'Integrations',
-              <GitFork size={19} color={theme.primaryTextColor} />,
-              () => navigation.navigate('Integrations'),
-            )}
-          {isAdminOrMember &&
-            renderMenuItem(
-              'Import/Export',
-              <ArrowUpDown size={19} color={theme.primaryTextColor} />,
-              () => navigation.navigate('ImportExport'),
-            )}
-          {renderMenuItem(
-            'Workspace Invites',
-            <Inbox size={19} color={theme.primaryTextColor} />,
-            () => navigation.navigate('WorkspaceInvites'),
-          )}
-        </View>
-
-        <View
-          style={[
-            styles.thickDivider,
-            { backgroundColor: theme.borderDisabledColor },
-          ]}
-        />
-
-        {/* Logout */}
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => setLogoutSheetVisible(true)}
-          style={styles.logoutRow}>
-          <View style={styles.menuIcon}>
-            <LogOut size={19} color={theme.textErrorColor} />
-          </View>
-          <CustomText
-            variant="Medium"
-            weight="Medium"
-            color={theme.textErrorColor}
-            style={styles.menuTitle}>
-            Logout
-          </CustomText>
-        </TouchableOpacity>
       </ScrollView>
 
       <WorkspaceSwitcherSheet
@@ -297,6 +435,7 @@ export const SettingsHomeScreen: React.FC = () => {
         }}
       />
 
+      {/* Logout Confirmation Sheet */}
       <Modal
         visible={logoutSheetVisible}
         transparent
@@ -311,7 +450,8 @@ export const SettingsHomeScreen: React.FC = () => {
             style={[
               styles.logoutModalSheet,
               {
-                backgroundColor: theme.primaryBackgroundDefaultColor,
+                backgroundColor: theme.layer2BackgroundColor,
+                borderTopColor: theme.borderSubtle01Color,
                 paddingBottom: Math.max(insets.bottom, 20),
               },
             ]}>
@@ -340,14 +480,23 @@ export const SettingsHomeScreen: React.FC = () => {
                 style={styles.logoutPrompt}>
                 Are you sure you want to logout from your account?
               </CustomText>
-              <CustomButton
-                text="Logout"
-                filled={false}
-                borderColor={theme.textErrorColor}
-                textColor={theme.textErrorColor}
-                loading={loggingOut}
-                onPress={handleConfirmLogout}
-              />
+              <View style={styles.logoutActions}>
+                <CustomButton
+                  text="Cancel"
+                  variant="neutral-primary"
+                  size="lg"
+                  onPress={() => setLogoutSheetVisible(false)}
+                  style={styles.actionBtn}
+                />
+                <CustomButton
+                  text="Logout"
+                  variant="danger"
+                  size="lg"
+                  loading={loggingOut}
+                  onPress={handleConfirmLogout}
+                  style={styles.actionBtn}
+                />
+              </View>
             </View>
           </Pressable>
         </Pressable>
@@ -358,9 +507,11 @@ export const SettingsHomeScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
+  scroll: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
@@ -369,37 +520,38 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    marginRight: 10,
   },
   wsLogo: {
-    width: 35,
-    height: 35,
+    width: 34,
+    height: 34,
     borderRadius: 6,
     marginRight: 10,
   },
-  wsLogoFallback: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   wsName: {
-    marginRight: 6,
-    maxWidth: 230,
+    flexShrink: 1,
+  },
+  wsChevron: {
+    marginLeft: 4,
   },
   content: {
+    paddingHorizontal: Spacing[4],
+    paddingTop: Spacing[4],
     paddingBottom: 112,
   },
   profileCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginHorizontal: 16,
-    marginTop: 15,
-    marginBottom: 18,
-    padding: 15,
-    borderRadius: 8,
+    padding: Spacing[3.5],
+    borderRadius: BorderRadius.lg,
+    borderWidth: BorderWidth.hairline,
+    gap: Spacing[3],
   },
   profileAvatarBox: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: BorderWidth.hairline,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
@@ -410,47 +562,56 @@ const styles = StyleSheet.create({
   },
   profileInfo: {
     flex: 1,
-    marginLeft: 16,
+    gap: 2,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing[2],
+  },
+  displayName: {
+    flexShrink: 1,
+  },
+  roleBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: BorderRadius.full,
   },
   profileEmail: {
+    marginTop: 1,
+  },
+  viewProfileLink: {
     marginTop: 2,
   },
-  viewProfileBtn: {
-    paddingVertical: 5,
-    alignSelf: 'flex-start',
+  sectionLabel: {
+    marginTop: Spacing[5],
+    marginBottom: Spacing[2],
+    marginLeft: Spacing[1],
+    letterSpacing: 0.6,
   },
-  sectionHeader: {
-    paddingHorizontal: 16,
-    marginBottom: 6,
-  },
-  sectionList: {
-    paddingBottom: 8,
+  groupCard: {
+    borderRadius: BorderRadius.lg,
+    borderWidth: BorderWidth.hairline,
+    overflow: 'hidden',
   },
   menuRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: Spacing[3.5],
+    paddingVertical: Spacing[3],
+    gap: Spacing[3],
   },
-  menuIcon: {
-    width: 24,
+  iconTile: {
+    width: 34,
+    height: 34,
+    borderRadius: BorderRadius.md,
+    borderWidth: BorderWidth.hairline,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  menuTitle: {
+  menuTextCol: {
     flex: 1,
-    marginLeft: 12,
-  },
-  thickDivider: {
-    height: 8,
-    width: '100%',
-    marginTop: 6,
-    marginBottom: 14,
-  },
-  logoutRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    gap: 1,
   },
   modalBackdrop: {
     flex: 1,
@@ -458,14 +619,15 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   logoutModalSheet: {
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    paddingHorizontal: 16,
+    borderTopLeftRadius: BorderRadius.sheet,
+    borderTopRightRadius: BorderRadius.sheet,
+    borderTopWidth: BorderWidth.hairline,
+    paddingHorizontal: Spacing[4],
     paddingTop: 10,
   },
   sheetHandleWrap: {
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: Spacing[3],
   },
   sheetHandle: {
     width: 44,
@@ -473,7 +635,7 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   logoutSheetBody: {
-    gap: 16,
+    gap: Spacing[3.5],
   },
   logoutSheetHeader: {
     flexDirection: 'row',
@@ -481,6 +643,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   logoutPrompt: {
-    marginBottom: 4,
+    marginBottom: Spacing[1],
+  },
+  logoutActions: {
+    flexDirection: 'row',
+    gap: Spacing[3],
+  },
+  actionBtn: {
+    flex: 1,
   },
 });

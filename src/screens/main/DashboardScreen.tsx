@@ -674,6 +674,11 @@ export const DashboardScreen: React.FC = () => {
             style={styles.wsName}>
             {selectedWorkspace.name || 'Workspace'}
           </CustomText>
+          <ChevronDown
+            size={16}
+            color={theme.tertiaryTextColor}
+            style={styles.wsChevron}
+          />
         </TouchableOpacity>
 
         <View style={styles.headerActions}>
@@ -1205,6 +1210,9 @@ const styles = StyleSheet.create({
   },
   wsName: {
     flexShrink: 1,
+  },
+  wsChevron: {
+    marginLeft: 4,
   },
   headerIconBtn: {
     width: 36,
