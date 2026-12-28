@@ -274,7 +274,6 @@ def find_chat_list_rows(root: ET.Element, screen_h: int) -> List[Dict[str, str]]
     """Return clickable conversation rows below filter chips and above floating tab bar."""
     rows: List[Dict[str, str]] = []
     skip_descs = {
-        "Chat requests",
         "Create group chat",
         "New direct message",
         "Start new message",
@@ -341,8 +340,9 @@ def main() -> int:
         r = ensure_on_chat_list()
         time.sleep(1.5)  # allow chats to settle
         r = assert_healthy("01_chat_list", ["Chats"])
-        for d in ["Chat requests", "Create group chat", "New direct message"]:
+        for d in ["Create group chat", "New direct message"]:
             assert find_node(r, desc=d), f"Missing header button: {d}"
+        assert not find_node(r, desc="Chat requests"), "Chat requests button should be removed"
         has_status = find_node(r, text="Live") or find_node(r, text="Connecting")
         assert has_status, "Missing Live/Connecting status pill"
         rows = find_chat_list_rows(r, screen_h)
@@ -427,21 +427,13 @@ def main() -> int:
 
     run_case("CHAT-06", "Create Group Chat bottom sheet", tc06)
 
-    # --- CHAT-07: Chat Requests Sheet & Tabs ---
+    # --- CHAT-07: Confirm Chat Requests section removed ---
     def tc07():
         r = ensure_on_chat_list()
-        btn = find_node(r, desc="Chat requests")
-        assert btn, "Chat requests button missing"
-        tap_node(btn, wait=0.9)
-        r = assert_healthy("06_sheet_requests", ["Chat Requests", "Received"])
-        sent_tab = find_node(r, text_contains="Sent (")
-        if sent_tab:
-            tap_node(sent_tab, wait=0.6)
-            assert_healthy()
-        close_sheet(0.65)
-        return "Opened, switched Received/Sent tabs & dismissed"
+        assert not find_node(r, desc="Chat requests"), "Chat requests header button still present"
+        return "Chat requests section removed cleanly"
 
-    run_case("CHAT-07", "Chat Requests bottom sheet & tabs", tc07)
+    run_case("CHAT-07", "Chat Requests section removed", tc07)
 
     # --- CHAT-08: Floating Compose FAB ---
     def tc08():

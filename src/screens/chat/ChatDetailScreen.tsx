@@ -31,7 +31,6 @@ import {
   Reply,
   Search,
   Trash2,
-  Users,
 } from 'lucide-react-native';
 import { pick } from '@react-native-documents/picker';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
@@ -52,7 +51,6 @@ import {
   uploadChatAttachment,
 } from '../../store/slices/chatSlice';
 import { showToast } from '../../store/slices/uiSlice';
-import { getPaletteColor } from '../../theme/colors';
 import { Shadows } from '../../theme/tokens';
 import { ToastType } from '../../types/enums';
 import type { ChatMessage, GroupAttachment } from '../../types/models';
@@ -60,7 +58,6 @@ import {
   buildChatMemberMap,
   copyTextToClipboard,
   formatMessageDateHeader,
-  getChatAccentIndex,
   getChatGroupDisplay,
   getChatMemberAvatar,
   getChatMemberName,
@@ -70,6 +67,7 @@ import {
 import { stripHtml } from '../../utils/htmlUtils';
 import { Avatar } from '../../components/Avatar';
 import { CustomText } from '../../components/CustomText';
+import { ChatGroupAvatar } from '../../components/chat/ChatGroupAvatar';
 import {
   EmojiPickerModal,
   ForwardMessageModal,
@@ -622,19 +620,12 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           onPress={() => navigation.navigate('ChatInfo', { groupId })}
           style={styles.headerCenter}>
           <View style={styles.headerAvatarWrap}>
-            <Avatar
+            <ChatGroupAvatar
               name={headerDisplay.title}
               uri={headerDisplay.avatar}
+              isDm={headerDisplay.isDm}
+              isMuted={group?.isMuted}
               size={38}
-              rounded
-              fallbackBackgroundColor={getPaletteColor(
-                getChatAccentIndex(headerDisplay.title || groupId),
-              )}
-              fallbackIcon={
-                !headerDisplay.isDm ? (
-                  <Users size={17} color="#FFFFFF" />
-                ) : undefined
-              }
             />
             <View
               style={[
@@ -755,21 +746,12 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                         borderColor: theme.borderSubtle01Color,
                       },
                     ]}>
-                    <Avatar
+                    <ChatGroupAvatar
                       name={headerDisplay.title}
                       uri={headerDisplay.avatar}
+                      isDm={headerDisplay.isDm}
+                      isMuted={group?.isMuted}
                       size={58}
-                      rounded
-                      fallbackBackgroundColor={
-                        headerDisplay.isDm
-                          ? theme.primary500Color
-                          : theme.primary300Color
-                      }
-                      fallbackIcon={
-                        !headerDisplay.isDm ? (
-                          <Users size={26} color="#FFFFFF" />
-                        ) : undefined
-                      }
                     />
                     <CustomText
                       variant="H6"

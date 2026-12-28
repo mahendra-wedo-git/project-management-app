@@ -17,7 +17,6 @@ import {
   ExternalLink,
   Search,
   Send,
-  Users,
   X,
 } from 'lucide-react-native';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
@@ -44,6 +43,7 @@ import { timeAgo } from '../../utils/timeManager';
 import { Avatar } from '../Avatar';
 import { CustomButton } from '../CustomButton';
 import { CustomText } from '../CustomText';
+import { ChatGroupAvatar } from './ChatGroupAvatar';
 import { AnimatedScalePressable } from './ChatPrimitives';
 import { ChatSheetModal } from './ChatSheetModal';
 
@@ -431,17 +431,12 @@ export const ForwardMessageModal: React.FC<{
                       : 'transparent',
                   },
                 ]}>
-                <Avatar
+                <ChatGroupAvatar
                   name={display.title}
                   uri={display.avatar}
+                  isDm={display.isDm}
+                  isMuted={g.isMuted}
                   size={40}
-                  rounded
-                  fallbackBackgroundColor={theme.primary500Color}
-                  fallbackIcon={
-                    !display.isDm ? (
-                      <Users size={18} color="#FFFFFF" />
-                    ) : undefined
-                  }
                 />
                 <View style={styles.flex1}>
                   <CustomText variant="Medium" weight="Medium" numberOfLines={1}>

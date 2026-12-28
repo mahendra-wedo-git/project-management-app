@@ -94,6 +94,31 @@ describe('chatUtils', () => {
     );
   });
 
+  it('syncs group avatar from group_avatar_detail.asset and uses peer avatar for DMs like timely-fronted', () => {
+    const groupWithDetail = parseChatGroup({
+      id: 'g-detail',
+      name: 'Design Team',
+      is_private: false,
+      group_avatar_detail: { asset: '/api/assets/v2/workspaces/w/chat/team.png' },
+      members: ['u-me', 'u-peer', 'u-3'],
+    });
+    expect(groupWithDetail.groupAvatar).toBe(
+      '/api/assets/v2/workspaces/w/chat/team.png',
+    );
+
+    const dmWithStaleGroupAvatar = parseChatGroup({
+      id: 'g-dm-stale',
+      name: 'Unknown Peer',
+      is_private: true,
+      group_avatar_detail: { asset: '/stale-group.png' },
+      members: ['u-me', 'u-other'],
+    });
+    const memberMap = buildChatMemberMap({}, workspaceMembers, me);
+    expect(
+      getChatGroupDisplay(dmWithStaleGroupAvatar, 'u-me', memberMap).avatar,
+    ).toBeUndefined();
+  });
+
   it('extracts member IDs from nested member objects in chat groups', () => {
     const parsed = parseChatGroup({
       id: 'g-nested',

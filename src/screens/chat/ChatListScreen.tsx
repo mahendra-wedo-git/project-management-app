@@ -1,5 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   RefreshControl,
   ScrollView,
   SectionList,
@@ -15,14 +17,11 @@ import {
   Check,
   CheckCheck,
   Clock,
-  Inbox,
   Info,
   MessageSquare,
   MessageSquarePlus,
   Pin,
-  RefreshCw,
   Search,
-  UserPlus,
   Users,
   X,
 } from 'lucide-react-native';
@@ -35,20 +34,16 @@ import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import {
   createChatGroup,
   initializeChatWorkspace,
-  respondChatRequest,
-  sendChatRequest,
   toggleMuteChatGroup,
   togglePinChatGroup,
 } from '../../store/slices/chatSlice';
 import { showToast } from '../../store/slices/uiSlice';
-import { getPaletteColor } from '../../theme/colors';
 import { Shadows } from '../../theme/tokens';
 import { StateEnum, ToastType } from '../../types/enums';
 import type { ChatGroup, ChatMessage } from '../../types/models';
 import {
   buildChatMemberMap,
   formatChatListTimestamp,
-  getChatAccentIndex,
   getChatGroupDisplay,
   getChatMemberAvatar,
   getChatMemberName,
@@ -60,7 +55,7 @@ import { Avatar } from '../../components/Avatar';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
 import { FormInput } from '../../components/FormInput';
-import { SwipeableTabs } from '../../components/SwipeableTabs';
+import { ChatGroupAvatar } from '../../components/chat/ChatGroupAvatar';
 import {
   AnimatedScalePressable,
   ChatListRedesignSkeleton,
@@ -130,8 +125,6 @@ const ChatListRow = React.memo<ChatRowProps>(
       ? formatChatListTimestamp(group.updatedAt)
       : '';
 
-    const avatarFallbackBg = getPaletteColor(getChatAccentIndex(title || group.id));
-
     return (
       <AnimatedScalePressable
         scaleTo={0.98}
@@ -152,13 +145,12 @@ const ChatListRow = React.memo<ChatRowProps>(
           },
         ]}>
         <View style={styles.avatarWrap}>
-          <Avatar
+          <ChatGroupAvatar
             name={title}
             uri={avatar}
-            size={48}
-            rounded
-            fallbackBackgroundColor={avatarFallbackBg}
-            fallbackIcon={!isDm ? <Users size={21} color="#FFFFFF" /> : undefined}
+            isDm={isDm}
+            isMuted={group.isMuted}
+            size={44}
           />
           {isTyping ? (
             <View
@@ -300,8 +292,6 @@ export const ChatListScreen: React.FC = () => {
     lastMessages,
     unreadCounts,
     typingUsersByGroup,
-    receivedRequests,
-    sentRequests,
   } = useAppSelector(s => s.chat);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -309,13 +299,52 @@ export const ChatListScreen: React.FC = () => {
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
   const [actionGroup, setActionGroup] = useState<ChatGroup | null>(null);
-  const [requestsModal, setRequestsModal] = useState(false);
   const [newDmModal, setNewDmModal] = useState(false);
   const [newGroupModal, setNewGroupModal] = useState(false);
   const [memberFilter, setMemberFilter] = useState('');
   const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
   const [isPrivateGroup, setIsPrivateGroup] = useState(false);
-  const [requestsTab, setRequestsTab] = useState<'received' | 'sent'>('received');
+  const [isScrolling, setIsScrolling] = useState(false);
+
+  const fabAnim = useRef(new Animated.Value(1)).current;
+  const scrollIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleScrollActivity = useCallback(() => {
+    setIsScrolling(prev => (prev ? prev : true));
+    if (scrollIdleTimerRef.current) {
+      clearTimeout(scrollIdleTimerRef.current);
+    }
+    scrollIdleTimerRef.current = setTimeout(() => {
+      setIsScrolling(false);
+      scrollIdleTimerRef.current = null;
+    }, 320);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (scrollIdleTimerRef.current) {
+        clearTimeout(scrollIdleTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const anim = isScrolling
+      ? Animated.timing(fabAnim, {
+          toValue: 0,
+          duration: 160,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        })
+      : Animated.spring(fabAnim, {
+          toValue: 1,
+          tension: 180,
+          friction: 14,
+          useNativeDriver: true,
+        });
+    anim.start();
+    return () => anim.stop();
+  }, [isScrolling, fabAnim]);
 
   const {
     control,
@@ -441,8 +470,6 @@ export const ChatListScreen: React.FC = () => {
         )
       : list;
   }, [memberMap, currentUserId, memberFilter]);
-
-  const pendingRequests = receivedRequests.filter(r => r.status === 'pending');
 
   const handleOpenGroup = useCallback(
     (group: ChatGroup) => {
@@ -643,32 +670,6 @@ export const ChatListScreen: React.FC = () => {
         <View style={styles.headerActions}>
           <AnimatedScalePressable
             scaleTo={0.9}
-            onPress={() => setRequestsModal(true)}
-            accessibilityLabel="Chat requests"
-            style={[
-              styles.headerIconBtn,
-              {
-                backgroundColor: theme.secondaryBackgroundDefaultColor,
-                borderColor: theme.borderSubtle01Color,
-              },
-            ]}>
-            <Inbox size={18} color={theme.primaryTextColor} />
-            {pendingRequests.length > 0 ? (
-              <View style={styles.reqBadge}>
-                <CustomText
-                  fontSize={9.5}
-                  lineHeight={11}
-                  weight="Bold"
-                  overrideColor
-                  color="#FFFFFF">
-                  {pendingRequests.length > 9 ? '9+' : pendingRequests.length}
-                </CustomText>
-              </View>
-            ) : null}
-          </AnimatedScalePressable>
-
-          <AnimatedScalePressable
-            scaleTo={0.9}
             onPress={() => {
               setMemberFilter('');
               setNewGroupModal(true);
@@ -817,6 +818,10 @@ export const ChatListScreen: React.FC = () => {
             windowSize={7}
             removeClippedSubviews
             showsVerticalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onScroll={handleScrollActivity}
+            onScrollBeginDrag={handleScrollActivity}
+            onMomentumScrollBegin={handleScrollActivity}
             refreshControl={
               <RefreshControl
                 refreshing={groupsState === StateEnum.loading}
@@ -887,24 +892,45 @@ export const ChatListScreen: React.FC = () => {
         </>
       )}
 
-      {/* Floating Compose Button positioned above floating tab bar */}
-      <AnimatedScalePressable
-        scaleTo={0.9}
-        onPress={() => {
-          setMemberFilter('');
-          setNewDmModal(true);
-        }}
-        accessibilityLabel="Start new message"
+      {/* Floating Compose Button positioned above floating tab bar (hides on scroll) */}
+      <Animated.View
+        pointerEvents={isScrolling ? 'none' : 'box-none'}
         style={[
-          styles.fab,
-          Shadows.md,
+          styles.fabWrap,
           {
-            backgroundColor: theme.primaryColour,
             bottom: Math.max(insets.bottom, 12) + 74,
+            opacity: fabAnim,
+            transform: [
+              {
+                scale: fabAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.6, 1],
+                }),
+              },
+              {
+                translateY: fabAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [14, 0],
+                }),
+              },
+            ],
           },
         ]}>
-        <MessageSquarePlus size={22} color="#FFFFFF" />
-      </AnimatedScalePressable>
+        <AnimatedScalePressable
+          scaleTo={0.9}
+          onPress={() => {
+            setMemberFilter('');
+            setNewDmModal(true);
+          }}
+          accessibilityLabel="Start new message"
+          style={[
+            styles.fab,
+            Shadows.md,
+            { backgroundColor: theme.primaryColour },
+          ]}>
+          <MessageSquarePlus size={19} color="#FFFFFF" />
+        </AnimatedScalePressable>
+      </Animated.View>
 
       {/* Long-press Group Action Sheet */}
       <ChatSheetModal
@@ -1203,228 +1229,6 @@ export const ChatListScreen: React.FC = () => {
           />
         </View>
       </ChatSheetModal>
-
-      {/* Chat Requests Sheet */}
-      <ChatSheetModal
-        visible={requestsModal}
-        onClose={() => setRequestsModal(false)}
-        title="Chat Requests"
-        subtitle="Manage incoming and sent invites"
-        maxHeightRatio={0.86}
-        headerRight={
-          <AnimatedScalePressable
-            scaleTo={0.88}
-            onPress={handleRefresh}
-            style={[
-              styles.refreshIconBtn,
-              { backgroundColor: theme.secondaryBackgroundDefaultColor },
-            ]}>
-            <RefreshCw size={15} color={theme.secondaryTextColor} />
-          </AnimatedScalePressable>
-        }>
-        <View style={styles.reqTabsWrap}>
-          <SwipeableTabs
-            tabs={[
-              { key: 'received', label: `Received (${receivedRequests.length})` },
-              { key: 'sent', label: `Sent (${sentRequests.length})` },
-            ]}
-            tabBarBackgroundColor="transparent"
-            activeIndex={requestsTab === 'received' ? 0 : 1}
-            onChangeIndex={idx =>
-              setRequestsTab(idx === 0 ? 'received' : 'sent')
-            }>
-            <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false}>
-              {receivedRequests.length === 0 ? (
-                <CustomText
-                  variant="Small"
-                  color={theme.placeholderTextColor}
-                  style={styles.emptyReqCopy}>
-                  No incoming chat requests.
-                </CustomText>
-              ) : (
-                receivedRequests.map(req => (
-                  <View
-                    key={req.id}
-                    style={[
-                      styles.memberRow,
-                      { borderBottomColor: theme.borderSubtle00Color },
-                    ]}>
-                    <Avatar
-                      name={getMemberName(req.sender)}
-                      uri={getChatMemberAvatar(memberMap[req.sender])}
-                      size={38}
-                    />
-                    <View style={styles.memberText}>
-                      <CustomText variant="Medium" weight="Medium" numberOfLines={1}>
-                        {getMemberName(req.sender)}
-                      </CustomText>
-                      <CustomText
-                        variant="XSmall"
-                        color={theme.placeholderTextColor}>
-                        Status: {req.status}
-                      </CustomText>
-                    </View>
-                    {req.status === 'pending' ? (
-                      <View style={styles.reqBtns}>
-                        <AnimatedScalePressable
-                          scaleTo={0.92}
-                          onPress={() =>
-                            slug &&
-                            dispatch(
-                              respondChatRequest({
-                                slug,
-                                requestId: req.id,
-                                status: 'accepted',
-                              }),
-                            )
-                          }
-                          style={[
-                            styles.acceptBtn,
-                            { backgroundColor: theme.primaryColour },
-                          ]}>
-                          <CustomText
-                            variant="XSmall"
-                            weight="Semibold"
-                            overrideColor
-                            color="#FFFFFF">
-                            Accept
-                          </CustomText>
-                        </AnimatedScalePressable>
-                        <AnimatedScalePressable
-                          scaleTo={0.92}
-                          onPress={() =>
-                            slug &&
-                            dispatch(
-                              respondChatRequest({
-                                slug,
-                                requestId: req.id,
-                                status: 'rejected',
-                              }),
-                            )
-                          }
-                          style={[
-                            styles.rejectBtn,
-                            { borderColor: theme.borderSubtle01Color },
-                          ]}>
-                          <CustomText variant="XSmall" weight="Medium">
-                            Decline
-                          </CustomText>
-                        </AnimatedScalePressable>
-                      </View>
-                    ) : null}
-                  </View>
-                ))
-              )}
-            </ScrollView>
-
-            <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false}>
-              {sentRequests.length === 0 ? (
-                <CustomText
-                  variant="Small"
-                  color={theme.placeholderTextColor}
-                  style={styles.emptyReqCopy}>
-                  No sent requests.
-                </CustomText>
-              ) : (
-                sentRequests.map(req => (
-                  <View
-                    key={req.id}
-                    style={[
-                      styles.memberRow,
-                      { borderBottomColor: theme.borderSubtle00Color },
-                    ]}>
-                    <Avatar
-                      name={getMemberName(req.receiver)}
-                      uri={getChatMemberAvatar(memberMap[req.receiver])}
-                      size={38}
-                    />
-                    <View style={styles.memberText}>
-                      <CustomText variant="Medium" weight="Medium" numberOfLines={1}>
-                        {getMemberName(req.receiver)}
-                      </CustomText>
-                      <CustomText
-                        variant="XSmall"
-                        color={theme.placeholderTextColor}>
-                        {req.status}
-                      </CustomText>
-                    </View>
-                  </View>
-                ))
-              )}
-            </ScrollView>
-          </SwipeableTabs>
-        </View>
-
-        <View
-          style={[
-            styles.sendNewDivider,
-            { borderTopColor: theme.borderSubtle01Color },
-          ]}>
-          <CustomText
-            fontSize={11}
-            lineHeight={14}
-            weight="Bold"
-            color={theme.placeholderTextColor}
-            style={styles.sendNewHeading}>
-            SEND REQUEST TO TEAMMATE
-          </CustomText>
-          <ScrollView style={styles.sendNewList} showsVerticalScrollIndicator={false}>
-            {otherMembers.map(m => (
-              <View
-                key={m.id}
-                style={[
-                  styles.memberRow,
-                  { borderBottomColor: theme.borderSubtle00Color },
-                ]}>
-                <Avatar
-                  name={m.name}
-                  uri={m.avatar}
-                  size={34}
-                  fallbackBackgroundColor={theme.primary500Color}
-                />
-                <CustomText
-                  variant="Small"
-                  weight="Medium"
-                  numberOfLines={1}
-                  style={styles.memberNameFlex}>
-                  {m.name}
-                </CustomText>
-                <AnimatedScalePressable
-                  scaleTo={0.92}
-                  onPress={async () => {
-                    if (!slug) return;
-                    const res = await dispatch(
-                      sendChatRequest({ slug, receiverId: m.id }),
-                    );
-                    if (sendChatRequest.fulfilled.match(res)) {
-                      dispatch(
-                        showToast({
-                          message: `Request sent to ${m.name}`,
-                          type: ToastType.success,
-                        }),
-                      );
-                    }
-                  }}
-                  style={[
-                    styles.sendReqPill,
-                    {
-                      backgroundColor: theme.secondaryBackgroundActiveColor,
-                      borderColor: theme.borderPrimaryColor,
-                    },
-                  ]}>
-                  <UserPlus size={12} color={theme.primaryColour} />
-                  <CustomText
-                    variant="XSmall"
-                    weight="Semibold"
-                    color={theme.primaryColour}>
-                    Invite
-                  </CustomText>
-                </AnimatedScalePressable>
-              </View>
-            ))}
-          </ScrollView>
-        </View>
-      </ChatSheetModal>
     </SafeAreaView>
   );
 };
@@ -1470,20 +1274,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-  },
-  reqBadge: {
-    position: 'absolute',
-    top: -3,
-    right: -3,
-    backgroundColor: '#EF4444',
-    borderRadius: 9,
-    minWidth: 18,
-    height: 18,
-    paddingHorizontal: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
   },
   searchContainer: {
     paddingHorizontal: 16,
@@ -1565,17 +1355,6 @@ const styles = StyleSheet.create({
   },
   avatarWrap: {
     position: 'relative',
-  },
-  groupTypeBadge: {
-    position: 'absolute',
-    right: -1,
-    bottom: -1,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   typingAvatarBadge: {
     position: 'absolute',
@@ -1668,12 +1447,14 @@ const styles = StyleSheet.create({
     marginTop: 10,
     minWidth: 180,
   },
-  fab: {
+  fabWrap: {
     position: 'absolute',
     right: 18,
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+  },
+  fab: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1728,9 +1509,6 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 1,
   },
-  memberNameFlex: {
-    flex: 1,
-  },
   emptyModalCopy: {
     paddingVertical: 28,
     textAlign: 'center',
@@ -1772,55 +1550,5 @@ const styles = StyleSheet.create({
   },
   createGroupBtnWrap: {
     paddingTop: 12,
-  },
-  refreshIconBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  reqTabsWrap: {
-    height: 210,
-  },
-  emptyReqCopy: {
-    paddingVertical: 24,
-    textAlign: 'center',
-  },
-  sendNewDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 12,
-    marginTop: 8,
-  },
-  sendNewHeading: {
-    letterSpacing: 0.5,
-    marginBottom: 6,
-  },
-  sendNewList: {
-    maxHeight: 165,
-  },
-  reqBtns: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  acceptBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  rejectBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  sendReqPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
   },
 });

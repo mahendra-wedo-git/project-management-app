@@ -145,7 +145,7 @@ export function getChatGroupDisplay(
       nonEmpty(group.groupName) ?? nonEmpty(group.name) ?? 'Direct Message';
     return {
       title: peer ? getChatMemberName(peer, fallbackName) : fallbackName,
-      avatar: getChatMemberAvatar(peer) ?? nonEmpty(group.groupAvatar),
+      avatar: getChatMemberAvatar(peer),
       subtitle: 'Direct Message',
       isDm: true,
       peerId,

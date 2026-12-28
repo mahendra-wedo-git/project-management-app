@@ -101,7 +101,13 @@ export function parseChatGroup(json: any): ChatGroup {
   const rawGroupName =
     (json?.group_name ?? json?.name)?.toString().trim() || null;
   const rawGroupAvatar =
-    (json?.group_avatar ?? json?.group_avatar_url ?? json?.avatar)
+    (
+      json?.group_avatar_detail?.asset ??
+      json?.group_avatar_detail?.asset_url ??
+      json?.group_avatar ??
+      json?.group_avatar_url ??
+      json?.avatar
+    )
       ?.toString()
       .trim() || null;
   return {
@@ -381,9 +387,22 @@ export const initializeChatWorkspace = createAsyncThunk<
     normalizeMembers(rawMembers).forEach(wm => {
       const inner = wm?.member;
       if (inner?.id) {
-        membersById[String(inner.id)] = {
-          ...(membersById[String(inner.id)] ?? {}),
+        const key = String(inner.id);
+        const existing = membersById[key] ?? {};
+        const avatar =
+          (typeof inner.avatar === 'string' && inner.avatar.trim()) ||
+          (typeof existing.avatar === 'string' && existing.avatar.trim()) ||
+          '';
+        const avatarUrl =
+          (typeof inner.avatar_url === 'string' && inner.avatar_url.trim()) ||
+          (typeof existing.avatar_url === 'string' &&
+            existing.avatar_url.trim()) ||
+          avatar;
+        membersById[key] = {
+          ...existing,
           ...inner,
+          avatar,
+          avatar_url: avatarUrl,
         };
       }
     });

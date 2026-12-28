@@ -21,7 +21,6 @@ import {
   Search,
   Trash2,
   UserPlus,
-  Users,
   X,
 } from 'lucide-react-native';
 import { launchImageLibrary } from 'react-native-image-picker';
@@ -40,13 +39,11 @@ import {
   updateChatGroupAvatar,
 } from '../../store/slices/chatSlice';
 import { showToast } from '../../store/slices/uiSlice';
-import { getPaletteColor } from '../../theme/colors';
 import { Shadows } from '../../theme/tokens';
 import { ToastType } from '../../types/enums';
 import {
   buildChatMemberMap,
   formatFileSize,
-  getChatAccentIndex,
   getChatGroupDisplay,
   getChatMemberAvatar,
   getChatMemberName,
@@ -65,6 +62,7 @@ import { CustomText } from '../../components/CustomText';
 import { EmptyState } from '../../components/EmptyState';
 import { FormInput } from '../../components/FormInput';
 import { SwipeableTabs } from '../../components/SwipeableTabs';
+import { ChatGroupAvatar } from '../../components/chat/ChatGroupAvatar';
 import {
   AddGroupMembersModal,
   ImagePreviewModal,
@@ -275,17 +273,12 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
               backgroundColor: theme.secondaryBackgroundActiveColor,
             },
           ]}>
-          <Avatar
+          <ChatGroupAvatar
             name={displayName}
             uri={displayAvatar}
+            isDm={!isGroup}
+            isMuted={group?.isMuted}
             size={84}
-            rounded
-            fallbackBackgroundColor={getPaletteColor(
-              getChatAccentIndex(displayName || groupId),
-            )}
-            fallbackIcon={
-              isGroup ? <Users size={36} color="#FFFFFF" /> : undefined
-            }
           />
           {isGroup && group ? (
             <AnimatedScalePressable
