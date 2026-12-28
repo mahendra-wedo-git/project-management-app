@@ -111,7 +111,7 @@ export const fetchWorkspaces = createAsyncThunk<
   { lastWorkspaceId?: string | null; webUrl: string }
 >(
   'workspace/fetchWorkspaces',
-  async ({ lastWorkspaceId, webUrl }, { rejectWithValue }) => {
+  async ({ lastWorkspaceId, webUrl }, { getState, rejectWithValue }) => {
     try {
       const res = await apiRequest({
         url: APIs.listWorkspaces,
@@ -120,8 +120,16 @@ export const fetchWorkspaces = createAsyncThunk<
         hasBody: false,
       });
       const list = extractList(res.data).map(w => mapWorkspace(w, webUrl));
+      const state = getState() as { workspace?: WorkspaceState };
+      const currentSelectedId = state.workspace?.selectedWorkspace?.id;
+      const targetId = lastWorkspaceId || currentSelectedId;
       const matched =
-        list.find(w => w.id === lastWorkspaceId) ?? list[0] ?? emptyWorkspace;
+        (targetId ? list.find(w => w.id === targetId) : undefined) ??
+        (currentSelectedId
+          ? list.find(w => w.id === currentSelectedId)
+          : undefined) ??
+        list[0] ??
+        emptyWorkspace;
       return { workspaces: list, selected: matched };
     } catch (err) {
       return rejectWithValue(extractErrorMessage(err));

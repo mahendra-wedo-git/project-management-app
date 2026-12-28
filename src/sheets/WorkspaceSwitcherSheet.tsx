@@ -5,7 +5,10 @@ import { MemberAvatar } from '../components/Avatar';
 import { AppBottomSheet } from '../components/AppBottomSheet';
 import { CustomText } from '../components/CustomText';
 import { useAppDispatch, useAppSelector, useTheme } from '../store/hooks';
-import { updateProfile } from '../store/slices/profileSlice';
+import {
+  setLastWorkspaceIdLocal,
+  updateProfile,
+} from '../store/slices/profileSlice';
 import { clearProjectsState, fetchProjects } from '../store/slices/projectsSlice';
 import { clearCyclesState } from '../store/slices/cyclesSlice';
 import { clearModulesState } from '../store/slices/modulesSlice';
@@ -42,6 +45,7 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
     if (ws.id === selectedWorkspace.id) return;
 
     dispatch(selectWorkspaceLocal(ws));
+    dispatch(setLastWorkspaceIdLocal(ws.id));
     dispatch(clearProjectsState());
     dispatch(clearCyclesState());
     dispatch(clearModulesState());

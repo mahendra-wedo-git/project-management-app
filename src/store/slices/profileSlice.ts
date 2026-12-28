@@ -651,6 +651,7 @@ const profileSlice = createSlice({
     },
     setLastWorkspaceIdLocal(state, action: PayloadAction<string>) {
       state.userProfile.last_workspace_id = action.payload;
+      state.userSetting.workspace.last_workspace_id = action.payload;
     },
   },
   extraReducers: builder => {

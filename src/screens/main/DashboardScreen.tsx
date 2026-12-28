@@ -543,7 +543,7 @@ export const DashboardScreen: React.FC = () => {
       await Promise.all([
         dispatch(
           fetchWorkspaces({
-            lastWorkspaceId: profile.last_workspace_id,
+            lastWorkspaceId: selectedWorkspace.id || profile.last_workspace_id,
             webUrl,
           }),
         ),
