@@ -4,7 +4,6 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { Layers, Plus, Star, Trash2 } from 'lucide-react-native';
@@ -20,6 +19,10 @@ import {
 } from '../../../store/slices/viewsSlice';
 import { Role, StateEnum, ToastType } from '../../../types/enums';
 import type { ViewItem } from '../../../types/models';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../../components/AnimatedListPrimitives';
 import { CustomText } from '../../../components/CustomText';
 import { EmptyState } from '../../../components/EmptyState';
 import { ShimmerCardList } from '../../../components/ShimmerLoader';
@@ -70,73 +73,83 @@ export const ViewsTabContent: React.FC<ViewsTabContentProps> = ({ projectId }) =
     ]);
   };
 
-  const renderCard = (view: ViewItem) => {
+  const renderCard = (view: ViewItem, index: number) => {
     const filterCount = countViewFilters(view);
     return (
-      <TouchableOpacity
+      <AnimatedListItem
         key={view.id}
-        activeOpacity={0.75}
-        onPress={() =>
-          navigation.navigate('ViewDetail', {
-            projectId,
-            viewId: view.id,
-            title: view.name,
-          })
-        }
-        style={[
-          styles.card,
-          {
-            backgroundColor: theme.secondaryBackgroundDefaultColor,
-            borderColor: theme.borderSubtle01Color,
-          },
-        ]}>
-        <View style={styles.cardHeader}>
-          <View style={styles.titleRow}>
-            <Layers size={19} color={theme.primaryColour} />
-            <CustomText variant="H6" weight="Medium" numberOfLines={1} style={styles.title}>
-              {view.name}
+        index={index}
+        staggerMs={35}
+        maxStaggerIndex={8}
+        translateY={10}>
+        <AnimatedScalePressable
+          scaleTo={0.98}
+          onPress={() =>
+            navigation.navigate('ViewDetail', {
+              projectId,
+              viewId: view.id,
+              title: view.name,
+            })
+          }
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.secondaryBackgroundDefaultColor,
+              borderColor: theme.borderSubtle01Color,
+            },
+          ]}>
+          <View style={styles.cardHeader}>
+            <View style={styles.titleRow}>
+              <Layers size={19} color={theme.primaryColour} />
+              <CustomText variant="H6" weight="Medium" numberOfLines={1} style={styles.title}>
+                {view.name}
+              </CustomText>
+            </View>
+            <View style={styles.actionsRow}>
+              {canEdit ? (
+                <AnimatedScalePressable
+                  scaleTo={0.85}
+                  onPress={() =>
+                    slug &&
+                    dispatch(
+                      toggleFavoriteView({
+                        slug,
+                        projectId,
+                        viewId: view.id,
+                        isFavorite: !view.is_favorite,
+                      }),
+                    )
+                  }
+                  style={styles.iconBtn}>
+                  <Star
+                    size={18}
+                    color={view.is_favorite ? '#F59E0B' : theme.placeholderTextColor}
+                    fill={view.is_favorite ? '#F59E0B' : 'none'}
+                  />
+                </AnimatedScalePressable>
+              ) : null}
+              {canEdit ? (
+                <AnimatedScalePressable
+                  scaleTo={0.85}
+                  onPress={() => handleDelete(view)}
+                  style={styles.iconBtn}>
+                  <Trash2 size={17} color={theme.placeholderTextColor} />
+                </AnimatedScalePressable>
+              ) : null}
+            </View>
+          </View>
+
+          {view.description ? (
+            <CustomText variant="Small" color={theme.secondaryTextColor} numberOfLines={2}>
+              {view.description}
             </CustomText>
-          </View>
-          <View style={styles.actionsRow}>
-            {canEdit ? (
-              <TouchableOpacity
-                onPress={() =>
-                  slug &&
-                  dispatch(
-                    toggleFavoriteView({
-                      slug,
-                      projectId,
-                      viewId: view.id,
-                      isFavorite: !view.is_favorite,
-                    }),
-                  )
-                }
-                style={styles.iconBtn}>
-                <Star
-                  size={18}
-                  color={view.is_favorite ? '#F59E0B' : theme.placeholderTextColor}
-                  fill={view.is_favorite ? '#F59E0B' : 'none'}
-                />
-              </TouchableOpacity>
-            ) : null}
-            {canEdit ? (
-              <TouchableOpacity onPress={() => handleDelete(view)} style={styles.iconBtn}>
-                <Trash2 size={17} color={theme.placeholderTextColor} />
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        </View>
+          ) : null}
 
-        {view.description ? (
-          <CustomText variant="Small" color={theme.secondaryTextColor} numberOfLines={2}>
-            {view.description}
+          <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+            {filterCount} {filterCount === 1 ? 'filter' : 'filters'} applied
           </CustomText>
-        ) : null}
-
-        <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-          {filterCount} {filterCount === 1 ? 'filter' : 'filters'} applied
-        </CustomText>
-      </TouchableOpacity>
+        </AnimatedScalePressable>
+      </AnimatedListItem>
     );
   };
 
@@ -165,7 +178,7 @@ export const ViewsTabContent: React.FC<ViewsTabContentProps> = ({ projectId }) =
                 <CustomText variant="Small" weight="Semibold" color={theme.placeholderTextColor}>
                   Favourite
                 </CustomText>
-                {favorites.map(renderCard)}
+                {favorites.map((view, idx) => renderCard(view, idx))}
               </View>
             ) : null}
             {others.length > 0 ? (
@@ -175,7 +188,7 @@ export const ViewsTabContent: React.FC<ViewsTabContentProps> = ({ projectId }) =
                     All Views
                   </CustomText>
                 ) : null}
-                {others.map(renderCard)}
+                {others.map((view, idx) => renderCard(view, favorites.length + idx))}
               </View>
             ) : null}
           </>
@@ -183,11 +196,12 @@ export const ViewsTabContent: React.FC<ViewsTabContentProps> = ({ projectId }) =
       </ScrollView>
 
       {canEdit ? (
-        <TouchableOpacity
+        <AnimatedScalePressable
+          scaleTo={0.9}
           onPress={() => navigation.navigate('CreateView', { projectId })}
           style={[styles.fab, { backgroundColor: theme.primaryColour }]}>
           <Plus size={22} color="#FFFFFF" />
-        </TouchableOpacity>
+        </AnimatedScalePressable>
       ) : null}
     </View>
   );

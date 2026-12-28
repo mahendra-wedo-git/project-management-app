@@ -4,7 +4,6 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -35,6 +34,10 @@ import {
 import { Role, ToastType } from '../../types/enums';
 import { WORKSPACE_ROLE_LEVELS } from '../../utils/issueNormalizer';
 import { BorderRadius, BorderWidth, Spacing } from '../../theme/tokens';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../components/AnimatedListPrimitives';
 import { AppBottomSheet } from '../../components/AppBottomSheet';
 import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomButton } from '../../components/CustomButton';
@@ -332,46 +335,51 @@ export const ExportsScreen: React.FC<Props> = ({ navigation }) => {
 
         {/* Format cards (matches EXPORTERS_LIST in timely-fronted) */}
         <View style={styles.exportersWrap}>
-          {EXPORTERS_LIST.map(service => (
-            <View
+          {EXPORTERS_LIST.map((service, idx) => (
+            <AnimatedListItem
               key={service.provider}
-              style={[
-                styles.exporterCard,
-                {
-                  backgroundColor: theme.secondaryBackgroundDefaultColor,
-                  borderColor: theme.borderSubtle01Color,
-                },
-              ]}>
+              index={idx}
+              staggerMs={42}
+              translateY={12}>
               <View
                 style={[
-                  styles.iconBox,
+                  styles.exporterCard,
                   {
-                    backgroundColor: theme.primaryBackgroundDefaultColor,
+                    backgroundColor: theme.secondaryBackgroundDefaultColor,
                     borderColor: theme.borderSubtle01Color,
                   },
                 ]}>
-                {renderProviderIcon(service.provider)}
+                <View
+                  style={[
+                    styles.iconBox,
+                    {
+                      backgroundColor: theme.primaryBackgroundDefaultColor,
+                      borderColor: theme.borderSubtle01Color,
+                    },
+                  ]}>
+                  {renderProviderIcon(service.provider)}
+                </View>
+                <View style={styles.exporterInfo}>
+                  <CustomText variant="Medium" weight="Semibold">
+                    {service.title}
+                  </CustomText>
+                  <CustomText
+                    variant="XSmall"
+                    color={theme.secondaryTextColor}>
+                    {service.description}
+                  </CustomText>
+                </View>
+                {hasWorkspaceExportAccess ? (
+                  <CustomButton
+                    text="Export"
+                    size="sm"
+                    disabled={!hasProjects}
+                    onPress={() => openExportModal(service.provider)}
+                    style={styles.exportBtn}
+                  />
+                ) : null}
               </View>
-              <View style={styles.exporterInfo}>
-                <CustomText variant="Medium" weight="Semibold">
-                  {service.title}
-                </CustomText>
-                <CustomText
-                  variant="XSmall"
-                  color={theme.secondaryTextColor}>
-                  {service.description}
-                </CustomText>
-              </View>
-              {hasWorkspaceExportAccess ? (
-                <CustomButton
-                  text="Export"
-                  size="sm"
-                  disabled={!hasProjects}
-                  onPress={() => openExportModal(service.provider)}
-                  style={styles.exportBtn}
-                />
-              ) : null}
-            </View>
+            </AnimatedListItem>
           ))}
         </View>
 
@@ -387,7 +395,8 @@ export const ExportsScreen: React.FC<Props> = ({ navigation }) => {
                 <CustomText variant="H6" weight="Semibold">
                   Previous exports
                 </CustomText>
-                <TouchableOpacity
+                <AnimatedScalePressable
+                  scaleTo={0.94}
                   onPress={() => loadExports({ isRefresh: true })}
                   disabled={refreshing}
                   style={[
@@ -400,11 +409,12 @@ export const ExportsScreen: React.FC<Props> = ({ navigation }) => {
                     color={theme.secondaryTextColor}>
                     {refreshing ? 'Refreshing...' : 'Refresh status'}
                   </CustomText>
-                </TouchableOpacity>
+                </AnimatedScalePressable>
               </View>
 
               <View style={styles.pagerRow}>
-                <TouchableOpacity
+                <AnimatedScalePressable
+                  scaleTo={0.94}
                   disabled={!exportsData?.prev_page_results}
                   onPress={() =>
                     exportsData?.prev_cursor &&
@@ -421,8 +431,9 @@ export const ExportsScreen: React.FC<Props> = ({ navigation }) => {
                   <CustomText variant="XSmall" color={theme.primaryColour}>
                     Prev
                   </CustomText>
-                </TouchableOpacity>
-                <TouchableOpacity
+                </AnimatedScalePressable>
+                <AnimatedScalePressable
+                  scaleTo={0.94}
                   disabled={!exportsData?.next_page_results}
                   onPress={() =>
                     exportsData?.next_cursor &&
@@ -439,7 +450,7 @@ export const ExportsScreen: React.FC<Props> = ({ navigation }) => {
                     Next
                   </CustomText>
                   <ChevronRight size={14} color={theme.primaryColour} />
-                </TouchableOpacity>
+                </AnimatedScalePressable>
               </View>
             </View>
 
@@ -457,7 +468,7 @@ export const ExportsScreen: React.FC<Props> = ({ navigation }) => {
               />
             ) : (
               <View style={styles.historyList}>
-                {exportRows.map(item => {
+                {exportRows.map((item, idx) => {
                   const statusStyle = getStatusColors(item.status);
                   const unexpired = isExportUnexpired(item.created_at);
                   const canDownload =
@@ -475,67 +486,74 @@ export const ExportsScreen: React.FC<Props> = ({ navigation }) => {
                     '';
 
                   return (
-                    <View
+                    <AnimatedListItem
                       key={item.id}
-                      style={[
-                        styles.exportRowCard,
-                        {
-                          backgroundColor: theme.secondaryBackgroundDefaultColor,
-                          borderColor: theme.borderSubtle01Color,
-                        },
-                      ]}>
-                      <View style={styles.exportRowInfo}>
-                        <View style={styles.exportTitleRow}>
-                          <CustomText variant="Medium" weight="Medium">
-                            Export to {getProviderLabel(item.provider)}
-                          </CustomText>
-                          <View
-                            style={[
-                              styles.statusPill,
-                              { backgroundColor: statusStyle.bg },
-                            ]}>
-                            <CustomText
-                              variant="overline"
-                              weight="Semibold"
-                              overrideColor
-                              color={statusStyle.fg}>
-                              {refreshing ? 'Refreshing...' : item.status}
+                      index={idx}
+                      staggerMs={35}
+                      maxStaggerIndex={9}
+                      translateY={10}>
+                      <View
+                        style={[
+                          styles.exportRowCard,
+                          {
+                            backgroundColor: theme.secondaryBackgroundDefaultColor,
+                            borderColor: theme.borderSubtle01Color,
+                          },
+                        ]}>
+                        <View style={styles.exportRowInfo}>
+                          <View style={styles.exportTitleRow}>
+                            <CustomText variant="Medium" weight="Medium">
+                              Export to {getProviderLabel(item.provider)}
                             </CustomText>
+                            <View
+                              style={[
+                                styles.statusPill,
+                                { backgroundColor: statusStyle.bg },
+                              ]}>
+                              <CustomText
+                                variant="overline"
+                                weight="Semibold"
+                                overrideColor
+                                color={statusStyle.fg}>
+                                {refreshing ? 'Refreshing...' : item.status}
+                              </CustomText>
+                            </View>
                           </View>
-                        </View>
-                        <CustomText
-                          variant="XSmall"
-                          color={theme.placeholderTextColor}>
-                          {formatExportDate(item.created_at)}
-                          {initiatedBy ? `  ·  Exported by ${initiatedBy}` : ''}
-                        </CustomText>
-                      </View>
-
-                      {!unexpired ? (
-                        <CustomText
-                          variant="XSmall"
-                          weight="Medium"
-                          color={theme.textErrorColor}>
-                          Expired
-                        </CustomText>
-                      ) : canDownload ? (
-                        <TouchableOpacity
-                          onPress={() => handleDownload(item)}
-                          style={[
-                            styles.downloadBtn,
-                            { backgroundColor: theme.primaryColour },
-                          ]}>
-                          <Download size={14} color="#FFFFFF" />
                           <CustomText
                             variant="XSmall"
-                            weight="Semibold"
-                            overrideColor
-                            color="#FFFFFF">
-                            Download
+                            color={theme.placeholderTextColor}>
+                            {formatExportDate(item.created_at)}
+                            {initiatedBy ? `  ·  Exported by ${initiatedBy}` : ''}
                           </CustomText>
-                        </TouchableOpacity>
-                      ) : null}
-                    </View>
+                        </View>
+
+                        {!unexpired ? (
+                          <CustomText
+                            variant="XSmall"
+                            weight="Medium"
+                            color={theme.textErrorColor}>
+                            Expired
+                          </CustomText>
+                        ) : canDownload ? (
+                          <AnimatedScalePressable
+                            scaleTo={0.94}
+                            onPress={() => handleDownload(item)}
+                            style={[
+                              styles.downloadBtn,
+                              { backgroundColor: theme.primaryColour },
+                            ]}>
+                            <Download size={14} color="#FFFFFF" />
+                            <CustomText
+                              variant="XSmall"
+                              weight="Semibold"
+                              overrideColor
+                              color="#FFFFFF">
+                              Download
+                            </CustomText>
+                          </AnimatedScalePressable>
+                        ) : null}
+                      </View>
+                    </AnimatedListItem>
                   );
                 })}
               </View>
@@ -584,8 +602,9 @@ export const ExportsScreen: React.FC<Props> = ({ navigation }) => {
           {availableProjects.map(project => {
             const selected = selectedProjectIds.includes(project.id);
             return (
-              <TouchableOpacity
+              <AnimatedScalePressable
                 key={project.id}
+                scaleTo={0.98}
                 onPress={() => toggleProjectId(project.id)}
                 style={[
                   styles.projectRow,
@@ -609,12 +628,13 @@ export const ExportsScreen: React.FC<Props> = ({ navigation }) => {
                 {selected ? (
                   <Check size={18} color={theme.primaryColour} />
                 ) : null}
-              </TouchableOpacity>
+              </AnimatedScalePressable>
             );
           })}
         </ScrollView>
 
-        <TouchableOpacity
+        <AnimatedScalePressable
+          scaleTo={0.98}
           onPress={() => setMultiple(prev => !prev)}
           style={styles.checkboxRow}>
           {multiple ? (
@@ -625,7 +645,7 @@ export const ExportsScreen: React.FC<Props> = ({ navigation }) => {
           <CustomText variant="Small" color={theme.primaryTextColor}>
             Export the data into separate files
           </CustomText>
-        </TouchableOpacity>
+        </AnimatedScalePressable>
 
         <View style={styles.sheetFooter}>
           <CustomButton

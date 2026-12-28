@@ -136,6 +136,7 @@ jest.mock('react-native-reanimated', () => ({
   withTiming: v => v,
   withSpring: v => v,
   withRepeat: v => v,
+  withDelay: (_delay, v) => v,
   Easing: { linear: jest.fn() },
   runOnJS: fn => fn,
 }));

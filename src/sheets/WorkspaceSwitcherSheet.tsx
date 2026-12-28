@@ -1,6 +1,7 @@
 import React from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Check, Plus } from 'lucide-react-native';
+import { AnimatedScalePressable } from '../components/AnimatedListPrimitives';
 import { MemberAvatar } from '../components/Avatar';
 import { AppBottomSheet } from '../components/AppBottomSheet';
 import { CustomText } from '../components/CustomText';
@@ -72,8 +73,9 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
       {workspaces.map((ws, index) => {
         const isSelected = ws.id === selectedWorkspace.id;
         return (
-          <TouchableOpacity
+          <AnimatedScalePressable
             key={ws.id}
+            scaleTo={0.98}
             onPress={() => handleSelect(ws)}
             style={styles.row}>
             <View style={styles.leftRow}>
@@ -94,11 +96,12 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
             {isSelected ? (
               <Check size={20} color={theme.primaryColour} />
             ) : null}
-          </TouchableOpacity>
+          </AnimatedScalePressable>
         );
       })}
 
-      <TouchableOpacity
+      <AnimatedScalePressable
+        scaleTo={0.98}
         onPress={() => {
           onClose();
           onCreateWorkspace();
@@ -115,7 +118,7 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
           style={styles.ml10}>
           Create Workspace
         </CustomText>
-      </TouchableOpacity>
+      </AnimatedScalePressable>
     </AppBottomSheet>
   );
 };

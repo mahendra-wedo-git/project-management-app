@@ -2,13 +2,16 @@ import React, { useState } from 'react';
 import {
   FlatList,
   StyleSheet,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Calendar, Star } from 'lucide-react-native';
 import { SvgAssets } from '../../../assets';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../../components/AnimatedListPrimitives';
 import { MemberAvatarStack } from '../../../components/Avatar';
 import { CustomText } from '../../../components/CustomText';
 import { EmptyState } from '../../../components/EmptyState';
@@ -55,85 +58,93 @@ export const CyclesTabContent: React.FC<{ projectId: string }> = ({
       ? cycles.completedCycles
       : cycles.draftCycles;
 
-  const renderCycleCard = ({ item }: { item: CycleItem }) => {
+  const renderCycleCard = ({ item, index }: { item: CycleItem; index: number }) => {
     const total = item.total_issues ?? 0;
     const done = (item.completed_issues ?? 0) + (item.cancelled_issues ?? 0);
     const pct = total > 0 ? Math.round((done / total) * 100) : 0;
 
     return (
-      <TouchableOpacity
-        onPress={() =>
-          navigation.navigate('CycleDetail', {
-            projectId,
-            cycleId: item.id,
-            cycleName: item.name,
-          })
-        }
-        style={[
-          styles.card,
-          {
-            backgroundColor: theme.primaryBackgroundDefaultColor,
-            borderColor: theme.borderSubtle01Color,
-          },
-        ]}>
-        <View style={styles.rowBetween}>
-          <View style={styles.rowStart}>
-            <View style={styles.iconBox}>
-              <SvgAssets.cyclesIcon width={20} height={20} color="#16A34A" />
-            </View>
-            <View>
-              <CustomText variant="Medium" weight="Semibold">
-                {item.name}
-              </CustomText>
-              <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-                {`${done}/${total} issues · ${pct}%`}
-              </CustomText>
-            </View>
-          </View>
-
-          <TouchableOpacity
-            onPress={() =>
-              slug &&
-              dispatch(
-                toggleFavoriteCycle({
-                  slug,
-                  projectId,
-                  cycleId: item.id,
-                  isFavorite: Boolean(item.is_favorite),
-                }),
-              )
-            }>
-            <Star
-              size={19}
-              color={item.is_favorite ? '#F59E0B' : theme.placeholderTextColor}
-              fill={item.is_favorite ? '#F59E0B' : 'transparent'}
-            />
-          </TouchableOpacity>
-        </View>
-
-        <View
+      <AnimatedListItem
+        index={index}
+        staggerMs={35}
+        maxStaggerIndex={8}
+        translateY={10}>
+        <AnimatedScalePressable
+          scaleTo={0.98}
+          onPress={() =>
+            navigation.navigate('CycleDetail', {
+              projectId,
+              cycleId: item.id,
+              cycleName: item.name,
+            })
+          }
           style={[
-            styles.progressTrack,
-            { backgroundColor: theme.tertiaryBackgroundDefaultColor },
+            styles.card,
+            {
+              backgroundColor: theme.primaryBackgroundDefaultColor,
+              borderColor: theme.borderSubtle01Color,
+            },
           ]}>
-          <View style={[styles.progressFill, { width: `${pct}%` }]} />
-        </View>
+          <View style={styles.rowBetween}>
+            <View style={styles.rowStart}>
+              <View style={styles.iconBox}>
+                <SvgAssets.cyclesIcon width={20} height={20} color="#16A34A" />
+              </View>
+              <View>
+                <CustomText variant="Medium" weight="Semibold">
+                  {item.name}
+                </CustomText>
+                <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+                  {`${done}/${total} issues · ${pct}%`}
+                </CustomText>
+              </View>
+            </View>
 
-        <View style={styles.rowBetween}>
-          <View style={styles.rowStart}>
-            <Calendar size={13} color={theme.placeholderTextColor} />
-            <CustomText
-              variant="XSmall"
-              color={theme.placeholderTextColor}
-              style={styles.ml6}>
-              {item.start_date && item.end_date
-                ? `${formatMonthDay(item.start_date)} → ${formatMonthDay(item.end_date)}`
-                : 'No dates set'}
-            </CustomText>
+            <AnimatedScalePressable
+              scaleTo={0.85}
+              onPress={() =>
+                slug &&
+                dispatch(
+                  toggleFavoriteCycle({
+                    slug,
+                    projectId,
+                    cycleId: item.id,
+                    isFavorite: Boolean(item.is_favorite),
+                  }),
+                )
+              }>
+              <Star
+                size={19}
+                color={item.is_favorite ? '#F59E0B' : theme.placeholderTextColor}
+                fill={item.is_favorite ? '#F59E0B' : 'transparent'}
+              />
+            </AnimatedScalePressable>
           </View>
-          <MemberAvatarStack members={item.assignees ?? []} size={22} />
-        </View>
-      </TouchableOpacity>
+
+          <View
+            style={[
+              styles.progressTrack,
+              { backgroundColor: theme.tertiaryBackgroundDefaultColor },
+            ]}>
+            <View style={[styles.progressFill, { width: `${pct}%` }]} />
+          </View>
+
+          <View style={styles.rowBetween}>
+            <View style={styles.rowStart}>
+              <Calendar size={13} color={theme.placeholderTextColor} />
+              <CustomText
+                variant="XSmall"
+                color={theme.placeholderTextColor}
+                style={styles.ml6}>
+                {item.start_date && item.end_date
+                  ? `${formatMonthDay(item.start_date)} → ${formatMonthDay(item.end_date)}`
+                  : 'No dates set'}
+              </CustomText>
+            </View>
+            <MemberAvatarStack members={item.assignees ?? []} size={22} />
+          </View>
+        </AnimatedScalePressable>
+      </AnimatedListItem>
     );
   };
 
@@ -147,8 +158,9 @@ export const CyclesTabContent: React.FC<{ projectId: string }> = ({
         {SUB_TABS.map(t => {
           const active = subTab === t.key;
           return (
-            <TouchableOpacity
+            <AnimatedScalePressable
               key={t.key}
+              scaleTo={0.94}
               onPress={() => setSubTab(t.key)}
               style={[
                 styles.subTab,
@@ -165,7 +177,7 @@ export const CyclesTabContent: React.FC<{ projectId: string }> = ({
                 }>
                 {t.label}
               </CustomText>
-            </TouchableOpacity>
+            </AnimatedScalePressable>
           );
         })}
       </View>

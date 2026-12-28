@@ -20,6 +20,10 @@ import {
   X,
 } from 'lucide-react-native';
 import { SvgAssets } from '../../assets';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../components/AnimatedListPrimitives';
 import { AppBottomSheet } from '../../components/AppBottomSheet';
 import { MemberAvatar } from '../../components/Avatar';
 import { CustomButton } from '../../components/CustomButton';
@@ -363,23 +367,35 @@ export const ProjectsScreen: React.FC = () => {
     }
   };
 
-  const renderProjectCard = ({ item }: { item: ProjectModel }) => (
-    <ProjectListCard
-      project={item}
-      workspaceSlug={slug}
-      webUrl={webUrl}
-      states={workspaceProjectStates}
-      labels={workspaceProjectLabels}
-      workspaceMembers={workspaceMembers}
-      showWorkflowProperties={statesEnabled}
-      displayProps={displayProps}
-      canEdit={isAdminOrMember && item.is_member !== false}
-      joining={joiningId === item.id}
-      onPress={() => openProject(item)}
-      onToggleFavorite={() => handleToggleFavorite(item)}
-      onJoinPress={() => handleJoin(item.id)}
-      onEditField={field => setEditingField({ project: item, field })}
-    />
+  const renderProjectCard = ({
+    item,
+    index,
+  }: {
+    item: ProjectModel;
+    index: number;
+  }) => (
+    <AnimatedListItem
+      index={index}
+      staggerMs={38}
+      maxStaggerIndex={6}
+      translateY={12}>
+      <ProjectListCard
+        project={item}
+        workspaceSlug={slug}
+        webUrl={webUrl}
+        states={workspaceProjectStates}
+        labels={workspaceProjectLabels}
+        workspaceMembers={workspaceMembers}
+        showWorkflowProperties={statesEnabled}
+        displayProps={displayProps}
+        canEdit={isAdminOrMember && item.is_member !== false}
+        joining={joiningId === item.id}
+        onPress={() => openProject(item)}
+        onToggleFavorite={() => handleToggleFavorite(item)}
+        onJoinPress={() => handleJoin(item.id)}
+        onEditField={field => setEditingField({ project: item, field })}
+      />
+    </AnimatedListItem>
   );
 
   const renderEmpty = (idx: number) => (
@@ -481,22 +497,25 @@ export const ProjectsScreen: React.FC = () => {
         </CustomText>
         <View style={styles.actions}>
           {isAdminOrMember ? (
-            <TouchableOpacity
+            <AnimatedScalePressable
+              scaleTo={0.88}
               accessibilityRole="button"
               accessibilityLabel="Create project"
               onPress={() => navigation.navigate('CreateProject')}
               style={styles.iconBtn}>
               <Plus size={20} color={theme.primaryTextColor} />
-            </TouchableOpacity>
+            </AnimatedScalePressable>
           ) : null}
-          <TouchableOpacity
+          <AnimatedScalePressable
+            scaleTo={0.88}
             accessibilityRole="button"
             accessibilityLabel="Display and sort"
             onPress={() => setDisplaySheetOpen(true)}
             style={styles.iconBtn}>
             <SlidersHorizontal size={19} color={theme.primaryTextColor} />
-          </TouchableOpacity>
-          <TouchableOpacity
+          </AnimatedScalePressable>
+          <AnimatedScalePressable
+            scaleTo={0.88}
             accessibilityRole="button"
             accessibilityLabel="Filters"
             onPress={() => setFilterSheetOpen(true)}
@@ -524,8 +543,9 @@ export const ProjectsScreen: React.FC = () => {
                 </CustomText>
               </View>
             ) : null}
-          </TouchableOpacity>
-          <TouchableOpacity
+          </AnimatedScalePressable>
+          <AnimatedScalePressable
+            scaleTo={0.88}
             accessibilityRole="button"
             accessibilityLabel="Search projects"
             onPress={() => {
@@ -539,7 +559,7 @@ export const ProjectsScreen: React.FC = () => {
               size={20}
               color={searchOpen ? theme.primaryColour : theme.primaryTextColor}
             />
-          </TouchableOpacity>
+          </AnimatedScalePressable>
         </View>
       </View>
 

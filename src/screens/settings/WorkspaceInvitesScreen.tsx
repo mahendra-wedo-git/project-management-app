@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -12,6 +12,10 @@ import {
   joinWorkspaces,
 } from '../../store/slices/workspaceSlice';
 import { ToastType } from '../../types/enums';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../components/AnimatedListPrimitives';
 import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
@@ -58,30 +62,37 @@ export const WorkspaceInvitesScreen: React.FC<Props> = ({ navigation }) => {
             description="You have no pending workspace invitations right now."
           />
         ) : (
-          invitations.map((inv: any) => {
+          invitations.map((inv: any, idx: number) => {
             const ws = inv.workspace || {};
             const active = selectedIds.includes(inv.id);
             return (
-              <TouchableOpacity
+              <AnimatedListItem
                 key={inv.id}
-                onPress={() => toggleId(inv.id)}
-                style={[
-                  styles.card,
-                  {
-                    backgroundColor: theme.secondaryBackgroundDefaultColor,
-                    borderColor: active ? theme.primaryColour : theme.borderSubtle01Color,
-                  },
-                ]}>
-                <View style={styles.info}>
-                  <CustomText variant="H6" weight="Semibold">
-                    {ws.name || inv.workspace_name || 'Workspace'}
-                  </CustomText>
-                  <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-                    {inv.email || ''}
-                  </CustomText>
-                </View>
-                {active ? <Check size={20} color={theme.primaryColour} /> : null}
-              </TouchableOpacity>
+                index={idx}
+                staggerMs={38}
+                maxStaggerIndex={10}
+                translateY={10}>
+                <AnimatedScalePressable
+                  scaleTo={0.98}
+                  onPress={() => toggleId(inv.id)}
+                  style={[
+                    styles.card,
+                    {
+                      backgroundColor: theme.secondaryBackgroundDefaultColor,
+                      borderColor: active ? theme.primaryColour : theme.borderSubtle01Color,
+                    },
+                  ]}>
+                  <View style={styles.info}>
+                    <CustomText variant="H6" weight="Semibold">
+                      {ws.name || inv.workspace_name || 'Workspace'}
+                    </CustomText>
+                    <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+                      {inv.email || ''}
+                    </CustomText>
+                  </View>
+                  {active ? <Check size={20} color={theme.primaryColour} /> : null}
+                </AnimatedScalePressable>
+              </AnimatedListItem>
             );
           })
         )}

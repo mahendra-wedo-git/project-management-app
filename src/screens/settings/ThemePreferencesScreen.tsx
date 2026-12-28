@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, Sliders } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -8,6 +8,10 @@ import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import { updateAppTheme } from '../../store/slices/themeSlice';
 import { THEME_KEYS } from '../../theme/themeManager';
 import { ThemeModeOption } from '../../types/enums';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../components/AnimatedListPrimitives';
 import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomText } from '../../components/CustomText';
 
@@ -113,51 +117,61 @@ export const ThemePreferencesScreen: React.FC<Props> = ({ navigation }) => {
         </CustomText>
 
         <View style={styles.grid}>
-          {THEME_CARDS.map(item => {
+          {THEME_CARDS.map((item, idx) => {
             const selected = mode === item.mode;
             return (
-              <TouchableOpacity
+              <AnimatedListItem
                 key={item.keyStr}
-                onPress={() => selectTheme(item)}
-                style={[
-                  styles.card,
-                  {
-                    backgroundColor: theme.secondaryBackgroundDefaultColor,
-                    borderColor: selected ? theme.primaryColour : theme.borderSubtle01Color,
-                    borderWidth: selected ? 2 : 1,
-                  },
-                ]}>
-                <View style={[styles.preview, { backgroundColor: item.previewBg }]}>
-                  <View style={[styles.previewInner, { backgroundColor: item.previewCard }]}>
-                    <View style={[styles.previewDot, { backgroundColor: item.previewAccent }]} />
+                index={idx}
+                staggerMs={38}
+                translateY={12}
+                style={styles.cardSlot}>
+                <AnimatedScalePressable
+                  scaleTo={0.95}
+                  onPress={() => selectTheme(item)}
+                  style={[
+                    styles.card,
+                    {
+                      backgroundColor: theme.secondaryBackgroundDefaultColor,
+                      borderColor: selected ? theme.primaryColour : theme.borderSubtle01Color,
+                      borderWidth: selected ? 2 : 1,
+                    },
+                  ]}>
+                  <View style={[styles.preview, { backgroundColor: item.previewBg }]}>
+                    <View style={[styles.previewInner, { backgroundColor: item.previewCard }]}>
+                      <View style={[styles.previewDot, { backgroundColor: item.previewAccent }]} />
+                    </View>
                   </View>
-                </View>
 
-                <View style={styles.cardFooter}>
-                  <CustomText variant="Small" weight="Semibold" style={styles.cardLabel}>
-                    {item.label}
-                  </CustomText>
-                  {selected ? <Check size={16} color={theme.primaryColour} /> : null}
-                </View>
-              </TouchableOpacity>
+                  <View style={styles.cardFooter}>
+                    <CustomText variant="Small" weight="Semibold" style={styles.cardLabel}>
+                      {item.label}
+                    </CustomText>
+                    {selected ? <Check size={16} color={theme.primaryColour} /> : null}
+                  </View>
+                </AnimatedScalePressable>
+              </AnimatedListItem>
             );
           })}
         </View>
 
-        <TouchableOpacity
-          onPress={() => navigation.navigate('CustomTheme')}
-          style={[
-            styles.customizeRow,
-            {
-              backgroundColor: theme.secondaryBackgroundDefaultColor,
-              borderColor: theme.borderSubtle01Color,
-            },
-          ]}>
-          <Sliders size={18} color={theme.primaryColour} />
-          <CustomText variant="Medium" weight="Medium" style={styles.customizeLabel}>
-            Customize Theme Colors
-          </CustomText>
-        </TouchableOpacity>
+        <AnimatedListItem index={THEME_CARDS.length} staggerMs={38} translateY={12}>
+          <AnimatedScalePressable
+            scaleTo={0.98}
+            onPress={() => navigation.navigate('CustomTheme')}
+            style={[
+              styles.customizeRow,
+              {
+                backgroundColor: theme.secondaryBackgroundDefaultColor,
+                borderColor: theme.borderSubtle01Color,
+              },
+            ]}>
+            <Sliders size={18} color={theme.primaryColour} />
+            <CustomText variant="Medium" weight="Medium" style={styles.customizeLabel}>
+              Customize Theme Colors
+            </CustomText>
+          </AnimatedScalePressable>
+        </AnimatedListItem>
       </ScrollView>
     </SafeAreaView>
   );
@@ -167,7 +181,8 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   content: { padding: 16, gap: 14 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  card: { width: '48%', borderRadius: 10, overflow: 'hidden' },
+  cardSlot: { width: '48%' },
+  card: { width: '100%', borderRadius: 10, overflow: 'hidden' },
   preview: { height: 78, padding: 12, justifyContent: 'flex-end' },
   previewInner: { height: 34, borderRadius: 6, padding: 8, justifyContent: 'center' },
   previewDot: { width: 22, height: 8, borderRadius: 4 },

@@ -1,10 +1,11 @@
 import React from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Calendar, GitBranch, Link2, Paperclip, Users } from 'lucide-react-native';
 import { useTheme } from '../store/hooks';
 import { ProjectView } from '../types/enums';
 import type { DisplayProperties, IssueItem } from '../types/models';
 import { formatMonthDay } from '../utils/timeManager';
+import { AnimatedScalePressable } from './AnimatedListPrimitives';
 import { MemberAvatarStack } from './Avatar';
 import { CustomText } from './CustomText';
 import { PriorityBadge, StateGroupIcon } from './StateAndPriorityIcons';
@@ -40,8 +41,8 @@ export const IssueCard: React.FC<IssueCardProps> = ({
       (displayProperties.label && labels.length > 0);
 
     return (
-      <TouchableOpacity
-        activeOpacity={0.75}
+      <AnimatedScalePressable
+        scaleTo={0.985}
         onPress={onPress}
         onLongPress={onLongPress}
         style={[
@@ -149,13 +150,13 @@ export const IssueCard: React.FC<IssueCardProps> = ({
             ) : null}
           </View>
         ) : null}
-      </TouchableOpacity>
+      </AnimatedScalePressable>
     );
   }
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.8}
+    <AnimatedScalePressable
+      scaleTo={0.975}
       onPress={onPress}
       onLongPress={onLongPress}
       style={[
@@ -305,7 +306,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
           </View>
         ) : null}
       </View>
-    </TouchableOpacity>
+    </AnimatedScalePressable>
   );
 };
 

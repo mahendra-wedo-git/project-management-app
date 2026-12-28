@@ -4,7 +4,6 @@ import {
   Easing,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,6 +21,7 @@ import { fetchProjects } from '../../store/slices/projectsSlice';
 import { showToast } from '../../store/slices/uiSlice';
 import { GroupBY, ProjectView, Role, StateEnum, ToastType } from '../../types/enums';
 import type { IssueFilters, IssueItem, IssueViewConfig } from '../../types/models';
+import { AnimatedScalePressable } from '../../components/AnimatedListPrimitives';
 import { CustomText } from '../../components/CustomText';
 import { EmptyState } from '../../components/EmptyState';
 import { ShimmerBox } from '../../components/ShimmerLoader';
@@ -337,23 +337,26 @@ export const MyIssuesScreen: React.FC = () => {
           My Issues
         </CustomText>
         <View style={styles.headerActions}>
-          <TouchableOpacity
+          <AnimatedScalePressable
+            scaleTo={0.88}
             accessibilityRole="button"
             accessibilityLabel="Layout"
             onPress={() => setLayoutVisible(true)}
             style={styles.iconBtn}>
             <List size={20} color={theme.primaryTextColor} />
-          </TouchableOpacity>
+          </AnimatedScalePressable>
           {myIssuesConfig.projectView !== ProjectView.calendar ? (
-            <TouchableOpacity
+            <AnimatedScalePressable
+              scaleTo={0.88}
               accessibilityRole="button"
               accessibilityLabel="Display"
               onPress={() => setDisplayVisible(true)}
               style={styles.iconBtn}>
               <AppWindow size={20} color={theme.primaryTextColor} />
-            </TouchableOpacity>
+            </AnimatedScalePressable>
           ) : null}
-          <TouchableOpacity
+          <AnimatedScalePressable
+            scaleTo={0.88}
             accessibilityRole="button"
             accessibilityLabel="Filters"
             onPress={() => setFilterVisible(true)}
@@ -379,14 +382,15 @@ export const MyIssuesScreen: React.FC = () => {
                 </CustomText>
               </View>
             ) : null}
-          </TouchableOpacity>
-          <TouchableOpacity
+          </AnimatedScalePressable>
+          <AnimatedScalePressable
+            scaleTo={0.88}
             accessibilityRole="button"
             accessibilityLabel="Search"
             onPress={() => setSearchVisible(true)}
             style={styles.iconBtn}>
             <Search size={20} color={theme.primaryTextColor} />
-          </TouchableOpacity>
+          </AnimatedScalePressable>
         </View>
       </View>
 
@@ -436,17 +440,17 @@ export const MyIssuesScreen: React.FC = () => {
               ],
             },
           ]}>
-          <TouchableOpacity
+          <AnimatedScalePressable
+            scaleTo={0.9}
             accessibilityRole="button"
             accessibilityLabel="Create issue"
-            activeOpacity={0.85}
             onPress={handleCreateIssue}
             style={[
               styles.fabButton,
               { backgroundColor: theme.primaryColour },
             ]}>
             <Plus size={22} color="#FFFFFF" />
-          </TouchableOpacity>
+          </AnimatedScalePressable>
         </Animated.View>
       ) : null}
 

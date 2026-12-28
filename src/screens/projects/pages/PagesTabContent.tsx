@@ -5,7 +5,6 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { FileText, Lock, Plus, Star, Trash2 } from 'lucide-react-native';
@@ -23,6 +22,10 @@ import { showToast } from '../../../store/slices/uiSlice';
 import { PageFilters, Role, StateEnum, ToastType } from '../../../types/enums';
 import type { PageItem } from '../../../types/models';
 import { timeAgo } from '../../../utils/timeManager';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../../components/AnimatedListPrimitives';
 import { CustomText } from '../../../components/CustomText';
 import { EmptyState } from '../../../components/EmptyState';
 import { ShimmerCardList } from '../../../components/ShimmerLoader';
@@ -89,8 +92,9 @@ export const PagesTabContent: React.FC<PagesTabContentProps> = ({ projectId }) =
         {FILTER_TABS.map(tab => {
           const active = selectedFilter === tab.key;
           return (
-            <TouchableOpacity
+            <AnimatedScalePressable
               key={tab.key}
+              scaleTo={0.94}
               onPress={() => handleSelectFilter(tab.key)}
               style={[
                 styles.filterPill,
@@ -107,7 +111,7 @@ export const PagesTabContent: React.FC<PagesTabContentProps> = ({ projectId }) =
                 color={active ? '#FFFFFF' : theme.secondaryTextColor}>
                 {tab.label}
               </CustomText>
-            </TouchableOpacity>
+            </AnimatedScalePressable>
           );
         })}
       </ScrollView>
@@ -130,83 +134,94 @@ export const PagesTabContent: React.FC<PagesTabContentProps> = ({ projectId }) =
               onActionPress={canEdit ? () => navigation.navigate('CreatePage', { projectId }) : undefined}
             />
           }
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              activeOpacity={0.75}
-              onPress={() =>
-                navigation.navigate('PageDetail', {
-                  projectId,
-                  pageId: item.id,
-                  title: item.name,
-                })
-              }
-              style={[
-                styles.card,
-                {
-                  backgroundColor: theme.secondaryBackgroundDefaultColor,
-                  borderColor: theme.borderSubtle01Color,
-                },
-              ]}>
-              <View style={styles.cardHeader}>
-                <View style={styles.titleRow}>
-                  <FileText size={20} color={item.color || theme.primaryColour} />
-                  <CustomText
-                    variant="H6"
-                    weight="Medium"
-                    numberOfLines={1}
-                    style={styles.cardTitle}>
-                    {item.name || 'Untitled Page'}
+          renderItem={({ item, index }) => (
+            <AnimatedListItem
+              index={index}
+              staggerMs={35}
+              maxStaggerIndex={8}
+              translateY={10}>
+              <AnimatedScalePressable
+                scaleTo={0.98}
+                onPress={() =>
+                  navigation.navigate('PageDetail', {
+                    projectId,
+                    pageId: item.id,
+                    title: item.name,
+                  })
+                }
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: theme.secondaryBackgroundDefaultColor,
+                    borderColor: theme.borderSubtle01Color,
+                  },
+                ]}>
+                <View style={styles.cardHeader}>
+                  <View style={styles.titleRow}>
+                    <FileText size={20} color={item.color || theme.primaryColour} />
+                    <CustomText
+                      variant="H6"
+                      weight="Medium"
+                      numberOfLines={1}
+                      style={styles.cardTitle}>
+                      {item.name || 'Untitled Page'}
+                    </CustomText>
+                    {item.is_locked ? <Lock size={14} color={theme.placeholderTextColor} /> : null}
+                  </View>
+
+                  <View style={styles.actionsRow}>
+                    {canEdit ? (
+                      <AnimatedScalePressable
+                        scaleTo={0.85}
+                        onPress={() =>
+                          slug &&
+                          dispatch(
+                            toggleFavoritePage({
+                              slug,
+                              projectId,
+                              pageId: item.id,
+                              isFavorite: !item.is_favorite,
+                            }),
+                          )
+                        }
+                        style={styles.iconBtn}>
+                        <Star
+                          size={18}
+                          color={item.is_favorite ? '#F59E0B' : theme.placeholderTextColor}
+                          fill={item.is_favorite ? '#F59E0B' : 'none'}
+                        />
+                      </AnimatedScalePressable>
+                    ) : null}
+                    {canEdit ? (
+                      <AnimatedScalePressable
+                        scaleTo={0.85}
+                        onPress={() => handleDelete(item)}
+                        style={styles.iconBtn}>
+                        <Trash2 size={17} color={theme.placeholderTextColor} />
+                      </AnimatedScalePressable>
+                    ) : null}
+                  </View>
+                </View>
+
+                <View style={styles.metaRow}>
+                  <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+                    {item.access === 1 ? 'Private' : 'Public'} • Updated{' '}
+                    {timeAgo(item.updated_at || item.created_at)}
                   </CustomText>
-                  {item.is_locked ? <Lock size={14} color={theme.placeholderTextColor} /> : null}
                 </View>
-
-                <View style={styles.actionsRow}>
-                  {canEdit ? (
-                    <TouchableOpacity
-                      onPress={() =>
-                        slug &&
-                        dispatch(
-                          toggleFavoritePage({
-                            slug,
-                            projectId,
-                            pageId: item.id,
-                            isFavorite: !item.is_favorite,
-                          }),
-                        )
-                      }
-                      style={styles.iconBtn}>
-                      <Star
-                        size={18}
-                        color={item.is_favorite ? '#F59E0B' : theme.placeholderTextColor}
-                        fill={item.is_favorite ? '#F59E0B' : 'none'}
-                      />
-                    </TouchableOpacity>
-                  ) : null}
-                  {canEdit ? (
-                    <TouchableOpacity onPress={() => handleDelete(item)} style={styles.iconBtn}>
-                      <Trash2 size={17} color={theme.placeholderTextColor} />
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-              </View>
-
-              <View style={styles.metaRow}>
-                <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-                  {item.access === 1 ? 'Private' : 'Public'} • Updated{' '}
-                  {timeAgo(item.updated_at || item.created_at)}
-                </CustomText>
-              </View>
-            </TouchableOpacity>
+              </AnimatedScalePressable>
+            </AnimatedListItem>
           )}
         />
       )}
 
       {canEdit ? (
-        <TouchableOpacity
+        <AnimatedScalePressable
+          scaleTo={0.9}
           onPress={() => navigation.navigate('CreatePage', { projectId })}
           style={[styles.fab, { backgroundColor: theme.primaryColour }]}>
           <Plus size={22} color="#FFFFFF" />
-        </TouchableOpacity>
+        </AnimatedScalePressable>
       ) : null}
     </View>
   );

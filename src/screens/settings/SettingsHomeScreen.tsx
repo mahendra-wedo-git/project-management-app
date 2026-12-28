@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Image,
   Modal,
@@ -24,7 +24,7 @@ import {
   Users,
   X,
 } from 'lucide-react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
 import { resolveAssetUrl } from '../../api/endpoints';
@@ -36,6 +36,11 @@ import {
   WORKSPACE_ROLE_LABELS,
   WORKSPACE_ROLE_LEVELS,
 } from '../../utils/issueNormalizer';
+import {
+  AnimatedFadeIn,
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../components/AnimatedListPrimitives';
 import { MemberAvatar } from '../../components/Avatar';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
@@ -80,6 +85,34 @@ export const SettingsHomeScreen: React.FC = () => {
   const [switcherVisible, setSwitcherVisible] = useState(false);
   const [logoutSheetVisible, setLogoutSheetVisible] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [replayKey, setReplayKey] = useState(0);
+  const hasFocusedOnceRef = useRef(false);
+  const leftToStackRef = useRef(false);
+
+  useEffect(() => {
+    const parent = navigation.getParent();
+    if (!parent) {
+      return;
+    }
+    const unsubscribe = parent.addListener('blur', () => {
+      leftToStackRef.current = true;
+    });
+    return unsubscribe;
+  }, [navigation]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!hasFocusedOnceRef.current) {
+        hasFocusedOnceRef.current = true;
+        return;
+      }
+      if (leftToStackRef.current) {
+        leftToStackRef.current = false;
+        return;
+      }
+      setReplayKey(prev => prev + 1);
+    }, []),
+  );
 
   useEffect(() => {
     if (workspace?.slug && role === Role.none && rawRole === 0) {
@@ -144,23 +177,23 @@ export const SettingsHomeScreen: React.FC = () => {
     },
     ...(canViewMembers
       ? [
-          {
-            title: 'Members',
-            subtitle: 'Manage roles & team access',
-            icon: <Users size={17} color={theme.secondaryTextColor} />,
-            onPress: () => navigation.navigate('WorkspaceMembers'),
-          },
-        ]
+        {
+          title: 'Members',
+          subtitle: 'Manage roles & team access',
+          icon: <Users size={17} color={theme.secondaryTextColor} />,
+          onPress: () => navigation.navigate('WorkspaceMembers'),
+        },
+      ]
       : []),
     ...(canViewExports
       ? [
-          {
-            title: 'Exports',
-            subtitle: 'Export tickets & download history',
-            icon: <Download size={17} color={theme.secondaryTextColor} />,
-            onPress: () => navigation.navigate('Exports'),
-          },
-        ]
+        {
+          title: 'Exports',
+          subtitle: 'Export tickets & download history',
+          icon: <Download size={17} color={theme.secondaryTextColor} />,
+          onPress: () => navigation.navigate('Exports'),
+        },
+      ]
       : []),
     {
       title: 'Workspace Invites',
@@ -182,9 +215,9 @@ export const SettingsHomeScreen: React.FC = () => {
       {items.map((item, idx) => {
         const isLast = idx === items.length - 1;
         return (
-          <TouchableOpacity
+          <AnimatedScalePressable
             key={item.title}
-            activeOpacity={0.68}
+            scaleTo={0.98}
             onPress={item.onPress}
             style={[
               styles.menuRow,
@@ -219,7 +252,7 @@ export const SettingsHomeScreen: React.FC = () => {
               </CustomText>
             </View>
             <ChevronRight size={16} color={theme.placeholderTextColor} />
-          </TouchableOpacity>
+          </AnimatedScalePressable>
         );
       })}
     </View>
@@ -242,8 +275,8 @@ export const SettingsHomeScreen: React.FC = () => {
           styles.header,
           { borderBottomColor: theme.borderSubtle01Color },
         ]}>
-        <TouchableOpacity
-          activeOpacity={0.7}
+        <AnimatedScalePressable
+          scaleTo={0.96}
           onPress={() => setSwitcherVisible(true)}
           accessibilityRole="button"
           accessibilityLabel="Switch workspace"
@@ -267,7 +300,7 @@ export const SettingsHomeScreen: React.FC = () => {
             color={theme.tertiaryTextColor}
             style={styles.wsChevron}
           />
-        </TouchableOpacity>
+        </AnimatedScalePressable>
       </View>
 
       <ScrollView
@@ -278,161 +311,175 @@ export const SettingsHomeScreen: React.FC = () => {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}>
         {/* Profile Hero Card */}
-        <TouchableOpacity
-          activeOpacity={0.82}
-          onPress={() => navigation.navigate('ProfileDetail')}
-          style={[
-            styles.profileCard,
-            {
-              backgroundColor: theme.primaryBackgroundDefaultColor,
-              borderColor: theme.borderSubtle01Color,
-            },
-          ]}>
-          <View
+        <AnimatedListItem index={0} staggerMs={55} translateY={14} replayKey={replayKey}>
+          <AnimatedScalePressable
+            scaleTo={0.975}
+            onPress={() => navigation.navigate('ProfileDetail')}
             style={[
-              styles.profileAvatarBox,
+              styles.profileCard,
               {
-                backgroundColor: theme.primary500Color,
+                backgroundColor: theme.primaryBackgroundDefaultColor,
                 borderColor: theme.borderSubtle01Color,
               },
             ]}>
-            {avatarUri ? (
-              <Image
-                source={{ uri: avatarUri }}
-                style={styles.profileAvatarImg}
-                resizeMode="cover"
-              />
-            ) : (
-              <CustomText
-                variant="H4"
-                weight="Semibold"
-                overrideColor
-                color="#FFFFFF">
-                {initials}
-              </CustomText>
-            )}
-          </View>
-
-          <View style={styles.profileInfo}>
-            <View style={styles.nameRow}>
-              <CustomText
-                variant="H6"
-                weight="Semibold"
-                color={theme.primaryTextColor}
-                numberOfLines={1}
-                style={styles.displayName}>
-                {displayName}
-              </CustomText>
-              {roleLabel ? (
-                <View
-                  style={[
-                    styles.roleBadge,
-                    {
-                      backgroundColor:
-                        role === Role.admin
-                          ? theme.secondaryBackgroundActiveColor
-                          : theme.secondaryBackgroundDefaultColor,
-                    },
-                  ]}>
-                  <CustomText
-                    variant="overline"
-                    weight="Medium"
-                    color={
-                      role === Role.admin
-                        ? theme.primaryColour
-                        : theme.tertiaryTextColor
-                    }>
-                    {roleLabel}
-                  </CustomText>
-                </View>
-              ) : null}
-            </View>
-            {!!profile.email && (
-              <CustomText
-                variant="XSmall"
-                color={theme.placeholderTextColor}
-                numberOfLines={1}
-                style={styles.profileEmail}>
-                {profile.email}
-              </CustomText>
-            )}
-            <CustomText
-              variant="XSmall"
-              weight="Medium"
-              color={theme.primaryColour}
-              style={styles.viewProfileLink}>
-              View Profile
-            </CustomText>
-          </View>
-
-          <ChevronRight size={18} color={theme.placeholderTextColor} />
-        </TouchableOpacity>
-
-        {/* Profile Settings Section */}
-        <CustomText
-          variant="overline"
-          weight="Semibold"
-          color={theme.tertiaryTextColor}
-          style={styles.sectionLabel}>
-          PROFILE SETTINGS
-        </CustomText>
-        {renderGroupCard(profileItems)}
-
-        {/* Workspace Settings Section */}
-        <CustomText
-          variant="overline"
-          weight="Semibold"
-          color={theme.tertiaryTextColor}
-          style={styles.sectionLabel}>
-          WORKSPACE SETTINGS
-        </CustomText>
-        {renderGroupCard(workspaceItems)}
-
-        {/* Account / Logout Card */}
-        <CustomText
-          variant="overline"
-          weight="Semibold"
-          color={theme.tertiaryTextColor}
-          style={styles.sectionLabel}>
-          ACCOUNT
-        </CustomText>
-        <View
-          style={[
-            styles.groupCard,
-            {
-              backgroundColor: theme.primaryBackgroundDefaultColor,
-              borderColor: theme.borderSubtle01Color,
-            },
-          ]}>
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={() => setLogoutSheetVisible(true)}
-            style={styles.menuRow}>
             <View
               style={[
-                styles.iconTile,
+                styles.profileAvatarBox,
                 {
-                  backgroundColor: dangerTileBg,
-                  borderColor: theme.borderErrorColor,
+                  backgroundColor: theme.primary500Color,
+                  borderColor: theme.borderSubtle01Color,
                 },
               ]}>
-              <LogOut size={16} color={theme.textErrorColor} />
+              {avatarUri ? (
+                <Image
+                  source={{ uri: avatarUri }}
+                  style={styles.profileAvatarImg}
+                  resizeMode="cover"
+                />
+              ) : (
+                <CustomText
+                  variant="H4"
+                  weight="Semibold"
+                  overrideColor
+                  color="#FFFFFF">
+                  {initials}
+                </CustomText>
+              )}
             </View>
-            <View style={styles.menuTextCol}>
-              <CustomText
-                variant="Medium"
-                weight="Medium"
-                color={theme.textErrorColor}>
-                Logout
-              </CustomText>
+
+            <View style={styles.profileInfo}>
+              <View style={styles.nameRow}>
+                <CustomText
+                  variant="H6"
+                  weight="Semibold"
+                  color={theme.primaryTextColor}
+                  numberOfLines={1}
+                  style={styles.displayName}>
+                  {displayName}
+                </CustomText>
+                {roleLabel ? (
+                  <View
+                    style={[
+                      styles.roleBadge,
+                      {
+                        backgroundColor:
+                          role === Role.admin
+                            ? theme.secondaryBackgroundActiveColor
+                            : theme.secondaryBackgroundDefaultColor,
+                      },
+                    ]}>
+                    <CustomText
+                      variant="overline"
+                      weight="Medium"
+                      color={
+                        role === Role.admin
+                          ? theme.primaryColour
+                          : theme.tertiaryTextColor
+                      }>
+                      {roleLabel}
+                    </CustomText>
+                  </View>
+                ) : null}
+              </View>
+              {!!profile.email && (
+                <CustomText
+                  variant="XSmall"
+                  color={theme.placeholderTextColor}
+                  numberOfLines={1}
+                  style={styles.profileEmail}>
+                  {profile.email}
+                </CustomText>
+              )}
               <CustomText
                 variant="XSmall"
-                color={theme.placeholderTextColor}>
-                Sign out from this device
+                weight="Medium"
+                color={theme.primaryColour}
+                style={styles.viewProfileLink}>
+                View Profile
               </CustomText>
             </View>
-          </TouchableOpacity>
-        </View>
+
+            <ChevronRight size={18} color={theme.placeholderTextColor} />
+          </AnimatedScalePressable>
+        </AnimatedListItem>
+
+        {/* Profile Settings Section */}
+        <AnimatedFadeIn delayMs={45} replayKey={replayKey}>
+          <CustomText
+            variant="overline"
+            weight="Semibold"
+            color={theme.tertiaryTextColor}
+            style={styles.sectionLabel}>
+            PROFILE SETTINGS
+          </CustomText>
+        </AnimatedFadeIn>
+        <AnimatedListItem index={1} staggerMs={55} translateY={14} replayKey={replayKey}>
+          {renderGroupCard(profileItems)}
+        </AnimatedListItem>
+
+        {/* Workspace Settings Section */}
+        <AnimatedFadeIn delayMs={100} replayKey={replayKey}>
+          <CustomText
+            variant="overline"
+            weight="Semibold"
+            color={theme.tertiaryTextColor}
+            style={styles.sectionLabel}>
+            WORKSPACE SETTINGS
+          </CustomText>
+        </AnimatedFadeIn>
+        <AnimatedListItem index={2} staggerMs={55} translateY={14} replayKey={replayKey}>
+          {renderGroupCard(workspaceItems)}
+        </AnimatedListItem>
+
+        {/* Account / Logout Card */}
+        <AnimatedFadeIn delayMs={155} replayKey={replayKey}>
+          <CustomText
+            variant="overline"
+            weight="Semibold"
+            color={theme.tertiaryTextColor}
+            style={styles.sectionLabel}>
+            ACCOUNT
+          </CustomText>
+        </AnimatedFadeIn>
+        <AnimatedListItem index={3} staggerMs={55} translateY={14} replayKey={replayKey}>
+          <View
+            style={[
+              styles.groupCard,
+              {
+                backgroundColor: theme.primaryBackgroundDefaultColor,
+                borderColor: theme.borderSubtle01Color,
+              },
+            ]}>
+            <AnimatedScalePressable
+              scaleTo={0.98}
+              onPress={() => setLogoutSheetVisible(true)}
+              style={styles.menuRow}>
+              <View
+                style={[
+                  styles.iconTile,
+                  {
+                    backgroundColor: dangerTileBg,
+                    borderColor: theme.borderErrorColor,
+                  },
+                ]}>
+                <LogOut size={16} color={theme.textErrorColor} />
+              </View>
+              <View style={styles.menuTextCol}>
+                <CustomText
+                  variant="Medium"
+                  weight="Medium"
+                  color={theme.textErrorColor}>
+                  Logout
+                </CustomText>
+                <CustomText
+                  variant="XSmall"
+                  color={theme.placeholderTextColor}>
+                  Sign out from this device
+                </CustomText>
+              </View>
+            </AnimatedScalePressable>
+          </View>
+        </AnimatedListItem>
       </ScrollView>
 
       <WorkspaceSwitcherSheet
@@ -455,7 +502,7 @@ export const SettingsHomeScreen: React.FC = () => {
           style={styles.modalBackdrop}
           onPress={() => setLogoutSheetVisible(false)}>
           <Pressable
-            onPress={() => {}}
+            onPress={() => { }}
             style={[
               styles.logoutModalSheet,
               {

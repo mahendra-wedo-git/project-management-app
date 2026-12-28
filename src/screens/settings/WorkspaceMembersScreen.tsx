@@ -46,6 +46,10 @@ import {
   workspaceRoleLabel,
 } from '../../utils/issueNormalizer';
 import { BorderRadius, BorderWidth, Spacing } from '../../theme/tokens';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../components/AnimatedListPrimitives';
 import { AppBottomSheet } from '../../components/AppBottomSheet';
 import { Avatar } from '../../components/Avatar';
 import { CustomAppBar } from '../../components/CustomAppBar';
@@ -461,7 +465,13 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
     return items;
   }, [canViewSuspended]);
 
-  const renderMemberRow = ({ item: wm }: { item: WorkspaceMember }) => {
+  const renderMemberRow = ({
+    item: wm,
+    index,
+  }: {
+    item: WorkspaceMember;
+    index: number;
+  }) => {
     const isMe = wm.member?.id === currentUserId;
     const isSuspended = Boolean(wm.is_suspended || wm.is_active === false);
     const fullName = getMemberFullName(wm, isMe);
@@ -479,90 +489,93 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
     );
 
     return (
-      <TouchableOpacity
-        activeOpacity={0.76}
-        delayLongPress={300}
-        onPress={() =>
-          wm.member?.id &&
-          navigation.navigate('UserProfile', { userId: wm.member.id })
-        }
-        onLongPress={() => setActionTarget(wm)}
-        accessibilityHint="Long press for member actions"
-        style={[
-          styles.card,
-          {
-            backgroundColor: theme.secondaryBackgroundDefaultColor,
-            borderColor: theme.borderSubtle01Color,
-            opacity: isSuspended ? 0.72 : 1,
-          },
-        ]}>
-        <Avatar
-          name={displayName || email || fullName}
-          uri={wm.member?.avatar_url || wm.member?.avatar}
-          size={40}
-        />
+      <AnimatedListItem index={index} staggerMs={32} maxStaggerIndex={9} translateY={10}>
+        <AnimatedScalePressable
+          scaleTo={0.98}
+          delayLongPress={300}
+          onPress={() =>
+            wm.member?.id &&
+            navigation.navigate('UserProfile', { userId: wm.member.id })
+          }
+          onLongPress={() => setActionTarget(wm)}
+          accessibilityHint="Long press for member actions"
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.secondaryBackgroundDefaultColor,
+              borderColor: theme.borderSubtle01Color,
+              opacity: isSuspended ? 0.72 : 1,
+            },
+          ]}>
+          <Avatar
+            name={displayName || email || fullName}
+            uri={wm.member?.avatar_url || wm.member?.avatar}
+            size={40}
+          />
 
-        <View style={styles.info}>
-          <CustomText
-            variant="Medium"
-            weight="Semibold"
-            numberOfLines={1}
-            style={styles.nameText}>
-            {fullName}
-          </CustomText>
-          {email ? (
+          <View style={styles.info}>
             <CustomText
-              variant="XSmall"
-              color={theme.secondaryTextColor}
-              numberOfLines={1}>
-              {email}
+              variant="Medium"
+              weight="Semibold"
+              numberOfLines={1}
+              style={styles.nameText}>
+              {fullName}
             </CustomText>
-          ) : null}
-          {metaParts.length > 0 ? (
-            <CustomText
-              variant="XSmall"
-              color={theme.placeholderTextColor}
-              numberOfLines={1}>
-              {metaParts.join(' · ')}
-            </CustomText>
-          ) : null}
-        </View>
+            {email ? (
+              <CustomText
+                variant="XSmall"
+                color={theme.secondaryTextColor}
+                numberOfLines={1}>
+                {email}
+              </CustomText>
+            ) : null}
+            {metaParts.length > 0 ? (
+              <CustomText
+                variant="XSmall"
+                color={theme.placeholderTextColor}
+                numberOfLines={1}>
+                {metaParts.join(' · ')}
+              </CustomText>
+            ) : null}
+          </View>
 
-        <View style={styles.rightCol}>
-          {isSuspended ? (
-            <View
-              style={[
-                styles.roleBadge,
-                {
-                  backgroundColor: theme.primaryBackgroundDefaultColor,
-                  borderColor: theme.borderSubtle01Color,
-                },
-              ]}>
-              <CustomText variant="XSmall" color={theme.secondaryTextColor}>
-                Suspended
-              </CustomText>
-            </View>
-          ) : (
-            <TouchableOpacity
-              disabled={!canEditRole}
-              onPress={() => setRoleTarget(wm)}
-              style={[
-                styles.roleBadge,
-                {
-                  backgroundColor: theme.primaryBackgroundDefaultColor,
-                  borderColor: theme.borderSubtle01Color,
-                },
-              ]}>
-              <CustomText variant="XSmall" color={theme.primaryTextColor}>
-                {workspaceRoleLabel(roleNum)}
-              </CustomText>
-              {canEditRole ? (
-                <ChevronDown size={12} color={theme.placeholderTextColor} />
-              ) : null}
-            </TouchableOpacity>
-          )}
-        </View>
-      </TouchableOpacity>
+          <View style={styles.rightCol}>
+            {isSuspended ? (
+              <View
+                style={[
+                  styles.roleBadge,
+                  {
+                    backgroundColor: theme.primaryBackgroundDefaultColor,
+                    borderColor: theme.borderSubtle01Color,
+                  },
+                ]}>
+                <CustomText variant="XSmall" color={theme.secondaryTextColor}>
+                  Suspended
+                </CustomText>
+              </View>
+            ) : (
+              <AnimatedScalePressable
+                scaleTo={0.94}
+                disabled={!canEditRole}
+                onPress={() => setRoleTarget(wm)}
+                style={[
+                  styles.roleBadge,
+                  {
+                    backgroundColor: theme.primaryBackgroundDefaultColor,
+                    borderColor: theme.borderSubtle01Color,
+                  },
+                ]}>
+                <CustomText variant="XSmall" color={theme.primaryTextColor}>
+                  {workspaceRoleLabel(roleNum)}
+                </CustomText>
+                {canEditRole ? (
+                  <ChevronDown size={12} color={theme.placeholderTextColor} />
+                ) : null}
+              </AnimatedScalePressable>
+            )}
+          </View>
+        </AnimatedScalePressable>
+      </AnimatedListItem>
     );
   };
 
@@ -606,9 +619,9 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
               ? showSuspendedOnly
               : selectedRoleFilters.includes(chip.key);
             return (
-              <TouchableOpacity
+              <AnimatedScalePressable
                 key={chip.key}
-                activeOpacity={0.75}
+                scaleTo={0.94}
                 onPress={() => handleToggleRoleFilter(chip.key)}
                 style={[
                   styles.filterChip,
@@ -628,7 +641,7 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
                   color={active ? '#FFFFFF' : theme.secondaryTextColor}>
                   {chip.label}
                 </CustomText>
-              </TouchableOpacity>
+              </AnimatedScalePressable>
             );
           })}
         </ScrollView>
@@ -700,72 +713,80 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
           }
         />
       ) : (
-        filteredInvites.map((inv: any) => {
+        filteredInvites.map((inv: any, idx: number) => {
           const isRejected = Boolean(inv.responded_at && inv.accepted === false);
           const canEditInviteRole = hasWorkspaceMemberAccess && !isRejected;
           const canRevoke = isAdmin || isManager;
           return (
-            <View
+            <AnimatedListItem
               key={inv.id}
-              style={[
-                styles.card,
-                {
-                  backgroundColor: theme.secondaryBackgroundDefaultColor,
-                  borderColor: theme.borderSubtle01Color,
-                  opacity: isRejected ? 0.6 : 1,
-                },
-              ]}>
-              <Avatar name={inv.email || 'Invite'} size={38} />
-              <View style={styles.info}>
-                <CustomText variant="Medium" weight="Medium" numberOfLines={1}>
-                  {inv.email}
-                </CustomText>
-                <View style={styles.inviteMetaRow}>
-                  <View
-                    style={[
-                      styles.statusPill,
-                      {
-                        backgroundColor: isRejected
-                          ? 'rgba(239, 68, 68, 0.16)'
-                          : 'rgba(234, 179, 8, 0.16)',
-                      },
-                    ]}>
-                    <CustomText
-                      variant="overline"
-                      weight="Semibold"
-                      overrideColor
-                      color={isRejected ? '#EF4444' : '#EAB308'}>
-                      {isRejected ? 'Rejected' : 'Pending'}
-                    </CustomText>
+              index={idx}
+              staggerMs={32}
+              maxStaggerIndex={9}
+              translateY={10}>
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: theme.secondaryBackgroundDefaultColor,
+                    borderColor: theme.borderSubtle01Color,
+                    opacity: isRejected ? 0.6 : 1,
+                  },
+                ]}>
+                <Avatar name={inv.email || 'Invite'} size={38} />
+                <View style={styles.info}>
+                  <CustomText variant="Medium" weight="Medium" numberOfLines={1}>
+                    {inv.email}
+                  </CustomText>
+                  <View style={styles.inviteMetaRow}>
+                    <View
+                      style={[
+                        styles.statusPill,
+                        {
+                          backgroundColor: isRejected
+                            ? 'rgba(239, 68, 68, 0.16)'
+                            : 'rgba(234, 179, 8, 0.16)',
+                        },
+                      ]}>
+                      <CustomText
+                        variant="overline"
+                        weight="Semibold"
+                        overrideColor
+                        color={isRejected ? '#EF4444' : '#EAB308'}>
+                        {isRejected ? 'Rejected' : 'Pending'}
+                      </CustomText>
+                    </View>
+                    <AnimatedScalePressable
+                      scaleTo={0.94}
+                      disabled={!canEditInviteRole}
+                      onPress={() => setInviteRoleTarget(inv)}
+                      style={[
+                        styles.roleBadge,
+                        {
+                          backgroundColor: theme.primaryBackgroundDefaultColor,
+                          borderColor: theme.borderSubtle01Color,
+                        },
+                      ]}>
+                      <CustomText variant="XSmall" color={theme.primaryTextColor}>
+                        {workspaceRoleLabel(inv.role)}
+                      </CustomText>
+                      {canEditInviteRole ? (
+                        <ChevronDown size={12} color={theme.placeholderTextColor} />
+                      ) : null}
+                    </AnimatedScalePressable>
                   </View>
-                  <TouchableOpacity
-                    disabled={!canEditInviteRole}
-                    onPress={() => setInviteRoleTarget(inv)}
-                    style={[
-                      styles.roleBadge,
-                      {
-                        backgroundColor: theme.primaryBackgroundDefaultColor,
-                        borderColor: theme.borderSubtle01Color,
-                      },
-                    ]}>
-                    <CustomText variant="XSmall" color={theme.primaryTextColor}>
-                      {workspaceRoleLabel(inv.role)}
-                    </CustomText>
-                    {canEditInviteRole ? (
-                      <ChevronDown size={12} color={theme.placeholderTextColor} />
-                    ) : null}
-                  </TouchableOpacity>
                 </View>
+                {canRevoke ? (
+                  <AnimatedScalePressable
+                    scaleTo={0.88}
+                    hitSlop={8}
+                    onPress={() => handleCancelInvite(inv.id, inv.email)}
+                    style={styles.iconBtn}>
+                    <Trash2 size={16} color={theme.textErrorColor} />
+                  </AnimatedScalePressable>
+                ) : null}
               </View>
-              {canRevoke ? (
-                <TouchableOpacity
-                  hitSlop={8}
-                  onPress={() => handleCancelInvite(inv.id, inv.email)}
-                  style={styles.iconBtn}>
-                  <Trash2 size={16} color={theme.textErrorColor} />
-                </TouchableOpacity>
-              ) : null}
-            </View>
+            </AnimatedListItem>
           );
         })
       )}
@@ -809,13 +830,14 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
         onLeftPress={() => navigation.goBack()}
         actions={
           hasWorkspaceMemberAccess ? (
-            <TouchableOpacity
+            <AnimatedScalePressable
+              scaleTo={0.9}
               onPress={() => navigation.navigate('InviteMembers')}
               accessibilityRole="button"
               accessibilityLabel="Invite member"
               style={styles.iconBtn}>
               <Plus size={20} color={theme.primaryColour} />
-            </TouchableOpacity>
+            </AnimatedScalePressable>
           ) : undefined
         }
       />
@@ -846,8 +868,9 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
         {WORKSPACE_ROLE_OPTIONS.map(opt => {
           const active = Number(roleTarget?.role) === opt.value;
           return (
-            <TouchableOpacity
+            <AnimatedScalePressable
               key={opt.value}
+              scaleTo={0.98}
               onPress={() =>
                 roleTarget && handleSelectMemberRole(roleTarget, opt.value)
               }
@@ -859,7 +882,7 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
                 {opt.label}
               </CustomText>
               {active ? <Check size={18} color={theme.primaryColour} /> : null}
-            </TouchableOpacity>
+            </AnimatedScalePressable>
           );
         })}
       </AppBottomSheet>
@@ -875,8 +898,9 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
         ).map(opt => {
           const active = Number(inviteRoleTarget?.role) === opt.value;
           return (
-            <TouchableOpacity
+            <AnimatedScalePressable
               key={opt.value}
+              scaleTo={0.98}
               onPress={() =>
                 inviteRoleTarget &&
                 handleUpdateInviteRole(inviteRoleTarget, opt.value)
@@ -889,7 +913,7 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
                 {opt.label}
               </CustomText>
               {active ? <Check size={18} color={theme.primaryColour} /> : null}
-            </TouchableOpacity>
+            </AnimatedScalePressable>
           );
         })}
       </AppBottomSheet>
@@ -905,7 +929,8 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
         }
         snapPoints={['42%']}>
         {actionTarget?.member?.id ? (
-          <TouchableOpacity
+          <AnimatedScalePressable
+            scaleTo={0.98}
             onPress={() => {
               const userId = actionTarget.member.id;
               setActionTarget(null);
@@ -919,11 +944,12 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
             <CustomText variant="Medium" color={theme.primaryTextColor}>
               View Profile
             </CustomText>
-          </TouchableOpacity>
+          </AnimatedScalePressable>
         ) : null}
 
         {canActivateAction && actionTarget ? (
-          <TouchableOpacity
+          <AnimatedScalePressable
+            scaleTo={0.98}
             onPress={() => handleActivateMember(actionTarget)}
             style={[
               styles.sheetActionRow,
@@ -933,11 +959,12 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
             <CustomText variant="Medium" color={theme.primaryTextColor}>
               Activate
             </CustomText>
-          </TouchableOpacity>
+          </AnimatedScalePressable>
         ) : null}
 
         {canInactivateAction && actionTarget ? (
-          <TouchableOpacity
+          <AnimatedScalePressable
+            scaleTo={0.98}
             onPress={() => handleInactivateMember(actionTarget)}
             style={[
               styles.sheetActionRow,
@@ -947,29 +974,31 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
             <CustomText variant="Medium" color={theme.primaryTextColor}>
               Inactivate
             </CustomText>
-          </TouchableOpacity>
+          </AnimatedScalePressable>
         ) : null}
 
         {canLeaveAction && actionTarget ? (
-          <TouchableOpacity
+          <AnimatedScalePressable
+            scaleTo={0.98}
             onPress={() => handleLeaveWorkspace(actionTarget)}
             style={styles.sheetActionRow}>
             <LogOut size={18} color={theme.textErrorColor} />
             <CustomText variant="Medium" color={theme.textErrorColor}>
               Leave
             </CustomText>
-          </TouchableOpacity>
+          </AnimatedScalePressable>
         ) : null}
 
         {canRemoveAction && actionTarget ? (
-          <TouchableOpacity
+          <AnimatedScalePressable
+            scaleTo={0.98}
             onPress={() => handleRemoveMember(actionTarget)}
             style={styles.sheetActionRow}>
             <Trash2 size={18} color={theme.textErrorColor} />
             <CustomText variant="Medium" color={theme.textErrorColor}>
               Remove
             </CustomText>
-          </TouchableOpacity>
+          </AnimatedScalePressable>
         ) : null}
       </AppBottomSheet>
     </SafeAreaView>

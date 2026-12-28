@@ -3,10 +3,13 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { Plus } from 'lucide-react-native';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../components/AnimatedListPrimitives';
 import { CustomText } from '../../components/CustomText';
 import { IssueCard } from '../../components/IssueCard';
 import { StateGroupIcon } from '../../components/StateAndPriorityIcons';
@@ -87,8 +90,8 @@ export const ListIssuesView: React.FC<ListIssuesViewProps> = ({
 
         return (
           <View key={key} style={styles.section}>
-            <TouchableOpacity
-              activeOpacity={0.75}
+            <AnimatedScalePressable
+              scaleTo={0.988}
               onPress={() =>
                 setCollapsed(prev => ({ ...prev, [key]: !prev[key] }))
               }
@@ -127,24 +130,31 @@ export const ListIssuesView: React.FC<ListIssuesViewProps> = ({
                 </View>
               </View>
               {onQuickCreatePress ? (
-                <TouchableOpacity
+                <AnimatedScalePressable
+                  scaleTo={0.86}
                   onPress={() => onQuickCreatePress(key)}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                   <Plus size={20} color={theme.tertiaryTextColor} />
-                </TouchableOpacity>
+                </AnimatedScalePressable>
               ) : null}
-            </TouchableOpacity>
+            </AnimatedScalePressable>
 
             {!isCollapsed
               ? items.map((issue, idx) => (
-                <IssueCard
+                <AnimatedListItem
                   key={`${key}-${issue.id}-${idx}`}
-                  issue={issue}
-                  displayProperties={displayProperties}
-                  mode={ProjectView.list}
-                  hideStateIcon={groupBy === GroupBY.state}
-                  onPress={() => onIssuePress(issue)}
-                />
+                  index={idx}
+                  staggerMs={26}
+                  maxStaggerIndex={8}
+                  translateY={8}>
+                  <IssueCard
+                    issue={issue}
+                    displayProperties={displayProperties}
+                    mode={ProjectView.list}
+                    hideStateIcon={groupBy === GroupBY.state}
+                    onPress={() => onIssuePress(issue)}
+                  />
+                </AnimatedListItem>
               ))
               : null}
           </View>

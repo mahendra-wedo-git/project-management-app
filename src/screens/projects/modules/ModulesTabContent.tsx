@@ -1,9 +1,13 @@
 import React from 'react';
-import { FlatList, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Calendar, Star } from 'lucide-react-native';
 import { SvgAssets } from '../../../assets';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../../components/AnimatedListPrimitives';
 import { CustomText } from '../../../components/CustomText';
 import { EmptyState } from '../../../components/EmptyState';
 import { ShimmerCardList } from '../../../components/ShimmerLoader';
@@ -33,92 +37,100 @@ export const ModulesTabContent: React.FC<{ projectId: string }> = ({
 
   const list = [...favoriteModules, ...modules];
 
-  const renderModule = ({ item }: { item: ModuleItem }) => {
+  const renderModule = ({ item, index }: { item: ModuleItem; index: number }) => {
     const total = item.total_issues ?? 0;
     const done = (item.completed_issues ?? 0) + (item.cancelled_issues ?? 0);
     const pct = total > 0 ? Math.round((done / total) * 100) : 0;
     const statusMeta = MODULE_STATUSES.find(s => s.value === item.status);
 
     return (
-      <TouchableOpacity
-        onPress={() =>
-          navigation.navigate('ModuleDetail', {
-            projectId,
-            moduleId: item.id,
-            moduleName: item.name,
-          })
-        }
-        style={[
-          styles.card,
-          {
-            backgroundColor: theme.primaryBackgroundDefaultColor,
-            borderColor: theme.borderSubtle01Color,
-          },
-        ]}>
-        <View style={styles.rowBetween}>
-          <View style={styles.rowStart}>
-            <View style={styles.iconBox}>
-              <SvgAssets.module
-                width={20}
-                height={20}
-                color={statusMeta?.color ?? theme.primaryColour}
+      <AnimatedListItem
+        index={index}
+        staggerMs={35}
+        maxStaggerIndex={8}
+        translateY={10}>
+        <AnimatedScalePressable
+          scaleTo={0.98}
+          onPress={() =>
+            navigation.navigate('ModuleDetail', {
+              projectId,
+              moduleId: item.id,
+              moduleName: item.name,
+            })
+          }
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.primaryBackgroundDefaultColor,
+              borderColor: theme.borderSubtle01Color,
+            },
+          ]}>
+          <View style={styles.rowBetween}>
+            <View style={styles.rowStart}>
+              <View style={styles.iconBox}>
+                <SvgAssets.module
+                  width={20}
+                  height={20}
+                  color={statusMeta?.color ?? theme.primaryColour}
+                />
+              </View>
+              <View>
+                <CustomText variant="Medium" weight="Semibold">
+                  {item.name}
+                </CustomText>
+                <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+                  {statusMeta?.name ?? item.status ?? 'Backlog'}
+                </CustomText>
+              </View>
+            </View>
+
+            <AnimatedScalePressable
+              scaleTo={0.85}
+              onPress={() =>
+                slug &&
+                dispatch(
+                  toggleFavoriteModule({
+                    slug,
+                    projectId,
+                    moduleId: item.id,
+                    isFavorite: Boolean(item.is_favorite),
+                  }),
+                )
+              }>
+              <Star
+                size={19}
+                color={item.is_favorite ? '#F59E0B' : theme.placeholderTextColor}
+                fill={item.is_favorite ? '#F59E0B' : 'transparent'}
               />
-            </View>
-            <View>
-              <CustomText variant="Medium" weight="Semibold">
-                {item.name}
-              </CustomText>
-              <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-                {statusMeta?.name ?? item.status ?? 'Backlog'}
-              </CustomText>
-            </View>
+            </AnimatedScalePressable>
           </View>
 
-          <TouchableOpacity
-            onPress={() =>
-              slug &&
-              dispatch(
-                toggleFavoriteModule({
-                  slug,
-                  projectId,
-                  moduleId: item.id,
-                  isFavorite: Boolean(item.is_favorite),
-                }),
-              )
-            }>
-            <Star
-              size={19}
-              color={item.is_favorite ? '#F59E0B' : theme.placeholderTextColor}
-              fill={item.is_favorite ? '#F59E0B' : 'transparent'}
-            />
-          </TouchableOpacity>
-        </View>
+          <View
+            style={[
+              styles.progressTrack,
+              { backgroundColor: theme.tertiaryBackgroundDefaultColor },
+            ]}>
+            <View style={[styles.progressFill, { width: `${pct}%` }]} />
+          </View>
 
-        <View
-          style={[
-            styles.progressTrack,
-            { backgroundColor: theme.tertiaryBackgroundDefaultColor },
-          ]}>
-          <View style={[styles.progressFill, { width: `${pct}%` }]} />
-        </View>
-
-        <View style={styles.rowBetween}>
-          <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-            {`${pct}% complete · ${done}/${total} issues`}
-          </CustomText>
-          {item.start_date || item.target_date ? (
-            <View style={styles.rowStart}>
-              <Calendar size={13} color={theme.placeholderTextColor} />
-              <CustomText
-                variant="XSmall"
-                color={theme.placeholderTextColor}
-                style={styles.ml6}>
-                {`${formatMonthDay(item.start_date)} → ${formatMonthDay(item.target_date)}`}
-              </CustomText>
-            </View>
-          ) : null}
-        </View>
-      </TouchableOpacity>
+          <View style={styles.rowBetween}>
+            <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+              {`${pct}% complete · ${done}/${total} issues`}
+            </CustomText>
+            {item.start_date || item.target_date ? (
+              <View style={styles.rowStart}>
+                <Calendar size={13} color={theme.placeholderTextColor} />
+                <CustomText
+                  variant="XSmall"
+                  color={theme.placeholderTextColor}
+                  style={styles.ml6}>
+                  {`${formatMonthDay(item.start_date)} → ${formatMonthDay(item.target_date)}`}
+                </CustomText>
+              </View>
+            ) : null}
+          </View>
+        </AnimatedScalePressable>
+      </AnimatedListItem>
     );
   };
 

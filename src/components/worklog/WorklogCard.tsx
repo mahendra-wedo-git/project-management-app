@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {
   CalendarFold,
   FolderKanban,
@@ -17,6 +17,7 @@ import {
   formatWorklogDate,
   formatWorklogDuration,
 } from '../../utils/worklogHelper';
+import { AnimatedScalePressable } from '../AnimatedListPrimitives';
 import { MemberAvatar } from '../Avatar';
 import { CustomText } from '../CustomText';
 import { WorklogTypeBadge } from './WorklogTypeBadge';
@@ -59,8 +60,8 @@ export const WorklogCard: React.FC<WorklogCardProps> = ({
     .join(' · ');
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.78}
+    <AnimatedScalePressable
+      scaleTo={0.98}
       onPress={onPress}
       style={[
         styles.card,
@@ -94,7 +95,8 @@ export const WorklogCard: React.FC<WorklogCardProps> = ({
             </View>
           ) : null}
         </View>
-        <TouchableOpacity
+        <AnimatedScalePressable
+          scaleTo={0.86}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           onPress={e => {
             e.stopPropagation?.();
@@ -104,7 +106,7 @@ export const WorklogCard: React.FC<WorklogCardProps> = ({
           accessibilityLabel="Worklog actions"
           style={styles.moreBtn}>
           <MoreVertical size={17} color={theme.tertiaryTextColor} />
-        </TouchableOpacity>
+        </AnimatedScalePressable>
       </View>
 
       {/* Description / Title */}
@@ -218,7 +220,7 @@ export const WorklogCard: React.FC<WorklogCardProps> = ({
           ) : null}
         </View>
       ) : null}
-    </TouchableOpacity>
+    </AnimatedScalePressable>
   );
 };
 

@@ -1,11 +1,7 @@
 import React, { useEffect } from 'react';
 import {
-  Pressable,
-  PressableProps,
-  StyleProp,
   StyleSheet,
   View,
-  ViewStyle,
 } from 'react-native';
 import Animated, {
   interpolate,
@@ -20,59 +16,10 @@ import { useTheme } from '../../store/hooks';
 import { ShimmerBox } from '../ShimmerLoader';
 import { CustomText } from '../CustomText';
 
-const AnimatedPressableBase = Animated.createAnimatedComponent(Pressable);
-
-interface AnimatedScalePressableProps extends PressableProps {
-  scaleTo?: number;
-  style?: StyleProp<ViewStyle>;
-  children: React.ReactNode;
-}
-
-/**
- * UI-thread spring press-scale button wrapper for tactile micro-interactions.
- */
-export const AnimatedScalePressable: React.FC<AnimatedScalePressableProps> = ({
-  scaleTo = 0.94,
-  style,
-  onPressIn,
-  onPressOut,
-  disabled,
-  children,
-  ...rest
-}) => {
-  const scale = useSharedValue(1);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
-  return (
-    <AnimatedPressableBase
-      disabled={disabled}
-      onPressIn={e => {
-        if (!disabled) {
-          scale.value = withSpring(scaleTo, {
-            damping: 16,
-            stiffness: 380,
-            mass: 0.6,
-          });
-        }
-        onPressIn?.(e);
-      }}
-      onPressOut={e => {
-        scale.value = withSpring(1, {
-          damping: 14,
-          stiffness: 300,
-          mass: 0.7,
-        });
-        onPressOut?.(e);
-      }}
-      style={[animatedStyle, style]}
-      {...rest}>
-      {children}
-    </AnimatedPressableBase>
-  );
-};
+export {
+  AnimatedScalePressable,
+  type AnimatedScalePressableProps,
+} from '../AnimatedListPrimitives';
 
 /**
  * Individual animated typing dot used inside TypingIndicatorDots.

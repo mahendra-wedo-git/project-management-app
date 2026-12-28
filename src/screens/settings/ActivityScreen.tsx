@@ -7,6 +7,7 @@ import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import { fetchWorkspaceActivities } from '../../store/slices/profileSlice';
 import { StateEnum } from '../../types/enums';
 import { timeAgo } from '../../utils/timeManager';
+import { AnimatedListItem } from '../../components/AnimatedListPrimitives';
 import { Avatar } from '../../components/Avatar';
 import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomText } from '../../components/CustomText';
@@ -52,31 +53,37 @@ export const ActivityScreen: React.FC<Props> = ({ navigation }) => {
               />
             </View>
           }
-          renderItem={({ item }) => {
+          renderItem={({ item, index }) => {
             const actor =
               item.actor_detail?.display_name ||
               item.actor_detail?.first_name ||
               'Team Member';
             return (
-              <View style={[styles.row, { borderBottomColor: theme.borderSubtle01Color }]}>
-                <Avatar
-                  name={actor}
-                  uri={item.actor_detail?.avatar_url || item.actor_detail?.avatar}
-                  size={34}
-                />
-                <View style={styles.body}>
-                  <CustomText variant="Small">
-                    <CustomText variant="Small" weight="Semibold">
-                      {actor}{' '}
+              <AnimatedListItem
+                index={index}
+                staggerMs={30}
+                maxStaggerIndex={11}
+                translateY={10}>
+                <View style={[styles.row, { borderBottomColor: theme.borderSubtle01Color }]}>
+                  <Avatar
+                    name={actor}
+                    uri={item.actor_detail?.avatar_url || item.actor_detail?.avatar}
+                    size={34}
+                  />
+                  <View style={styles.body}>
+                    <CustomText variant="Small">
+                      <CustomText variant="Small" weight="Semibold">
+                        {actor}{' '}
+                      </CustomText>
+                      {item.field ? `updated ${item.field}` : item.verb || 'updated'}{' '}
+                      {item.issue_detail?.name ? `on "${item.issue_detail.name}"` : ''}
                     </CustomText>
-                    {item.field ? `updated ${item.field}` : item.verb || 'updated'}{' '}
-                    {item.issue_detail?.name ? `on "${item.issue_detail.name}"` : ''}
-                  </CustomText>
-                  <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-                    {timeAgo(item.created_at)}
-                  </CustomText>
+                    <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+                      {timeAgo(item.created_at)}
+                    </CustomText>
+                  </View>
                 </View>
-              </View>
+              </AnimatedListItem>
             );
           }}
         />

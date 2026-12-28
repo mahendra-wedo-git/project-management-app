@@ -33,6 +33,7 @@ import type {
 } from '../../types/models';
 import { formatReactionEmoji } from '../../utils/htmlUtils';
 import { formatShortDate } from '../../utils/timeManager';
+import { AnimatedScalePressable } from '../AnimatedListPrimitives';
 import { MemberAvatar, MemberAvatarStack } from '../Avatar';
 import { CustomButton } from '../CustomButton';
 import { CustomText } from '../CustomText';
@@ -260,8 +261,8 @@ export const ProjectListCard: React.FC<ProjectListCardProps> = ({
     : 'Deadline';
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.85}
+    <AnimatedScalePressable
+      scaleTo={0.975}
       onPress={onPress}
       style={[
         styles.card,
@@ -328,15 +329,17 @@ export const ProjectListCard: React.FC<ProjectListCardProps> = ({
           </View>
 
           <View style={styles.coverActions}>
-            <TouchableOpacity
+            <AnimatedScalePressable
+              scaleTo={0.86}
               accessibilityRole="button"
               accessibilityLabel="Share project link"
               onPress={handleShareLink}
               hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               style={styles.coverActionBtn}>
               <Link2 size={14} color="#FFFFFF" />
-            </TouchableOpacity>
-            <TouchableOpacity
+            </AnimatedScalePressable>
+            <AnimatedScalePressable
+              scaleTo={0.86}
               accessibilityRole="button"
               accessibilityLabel="Toggle favorite"
               onPress={onToggleFavorite}
@@ -347,7 +350,7 @@ export const ProjectListCard: React.FC<ProjectListCardProps> = ({
                 color={project.is_favorite ? '#F59E0B' : '#FFFFFF'}
                 fill={project.is_favorite ? '#F59E0B' : 'transparent'}
               />
-            </TouchableOpacity>
+            </AnimatedScalePressable>
           </View>
         </View>
       </View>
@@ -592,7 +595,7 @@ export const ProjectListCard: React.FC<ProjectListCardProps> = ({
           </View>
         </View>
       </View>
-    </TouchableOpacity>
+    </AnimatedScalePressable>
   );
 };
 

@@ -10,6 +10,10 @@ import { mutateState } from '../../../store/slices/projectsSlice';
 import { showToast } from '../../../store/slices/uiSlice';
 import { CRUD, Role, ToastType } from '../../../types/enums';
 import type { StateItem } from '../../../types/models';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../../components/AnimatedListPrimitives';
 import { CustomAppBar } from '../../../components/CustomAppBar';
 import { CustomText } from '../../../components/CustomText';
 import { StateGroupIcon } from '../../../components/StateAndPriorityIcons';
@@ -88,62 +92,73 @@ export const ProjectSettingsStatesPanel: React.FC<{ projectId: string }> = ({ pr
               ) : null}
             </View>
 
-            {items.map(state => (
-              <View
+            {items.map((state, idx) => (
+              <AnimatedListItem
                 key={state.id}
-                style={[
-                  styles.stateCard,
-                  {
-                    backgroundColor: theme.secondaryBackgroundDefaultColor,
-                    borderColor: theme.borderSubtle01Color,
-                  },
-                ]}>
-                <StateGroupIcon group={state.group} color={state.color} size={18} />
-                <View style={styles.stateInfo}>
-                  <CustomText variant="Medium" weight="Medium">
-                    {state.name}
-                  </CustomText>
-                  {state.description ? (
-                    <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-                      {state.description}
+                index={idx}
+                staggerMs={30}
+                maxStaggerIndex={8}
+                translateY={8}>
+                <View
+                  style={[
+                    styles.stateCard,
+                    {
+                      backgroundColor: theme.secondaryBackgroundDefaultColor,
+                      borderColor: theme.borderSubtle01Color,
+                    },
+                  ]}>
+                  <StateGroupIcon group={state.group} color={state.color} size={18} />
+                  <View style={styles.stateInfo}>
+                    <CustomText variant="Medium" weight="Medium">
+                      {state.name}
                     </CustomText>
-                  ) : null}
-                </View>
-
-                {canEdit ? (
-                  <View style={styles.stateActions}>
-                    <TouchableOpacity
-                      onPress={() => handleSetDefault(state)}
-                      style={[
-                        styles.defaultPill,
-                        {
-                          backgroundColor: state.default
-                            ? theme.primaryBackgroundSelectedColour
-                            : 'transparent',
-                          borderColor: theme.borderSubtle01Color,
-                        },
-                      ]}>
-                      <CustomText
-                        variant="XSmall"
-                        color={state.default ? theme.primaryColour : theme.placeholderTextColor}>
-                        {state.default ? 'Default' : 'Set default'}
+                    {state.description ? (
+                      <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+                        {state.description}
                       </CustomText>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() =>
-                        navigation.navigate('CreateState', { projectId, stateId: state.id })
-                      }
-                      style={styles.iconBtn}>
-                      <Pencil size={15} color={theme.placeholderTextColor} />
-                    </TouchableOpacity>
-                    {!state.default && items.length > 1 ? (
-                      <TouchableOpacity onPress={() => handleDelete(state)} style={styles.iconBtn}>
-                        <Trash2 size={15} color={theme.textErrorColor} />
-                      </TouchableOpacity>
                     ) : null}
                   </View>
-                ) : null}
-              </View>
+
+                  {canEdit ? (
+                    <View style={styles.stateActions}>
+                      <AnimatedScalePressable
+                        scaleTo={0.94}
+                        onPress={() => handleSetDefault(state)}
+                        style={[
+                          styles.defaultPill,
+                          {
+                            backgroundColor: state.default
+                              ? theme.primaryBackgroundSelectedColour
+                              : 'transparent',
+                            borderColor: theme.borderSubtle01Color,
+                          },
+                        ]}>
+                        <CustomText
+                          variant="XSmall"
+                          color={state.default ? theme.primaryColour : theme.placeholderTextColor}>
+                          {state.default ? 'Default' : 'Set default'}
+                        </CustomText>
+                      </AnimatedScalePressable>
+                      <AnimatedScalePressable
+                        scaleTo={0.86}
+                        onPress={() =>
+                          navigation.navigate('CreateState', { projectId, stateId: state.id })
+                        }
+                        style={styles.iconBtn}>
+                        <Pencil size={15} color={theme.placeholderTextColor} />
+                      </AnimatedScalePressable>
+                      {!state.default && items.length > 1 ? (
+                        <AnimatedScalePressable
+                          scaleTo={0.86}
+                          onPress={() => handleDelete(state)}
+                          style={styles.iconBtn}>
+                          <Trash2 size={15} color={theme.textErrorColor} />
+                        </AnimatedScalePressable>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
+              </AnimatedListItem>
             ))}
           </View>
         );

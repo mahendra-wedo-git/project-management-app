@@ -26,6 +26,10 @@ import {
 } from 'lucide-react-native';
 import Svg, { Circle, G, Line, Path, Text as SvgText } from 'react-native-svg';
 import { ImageAssets } from '../../assets';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../components/AnimatedListPrimitives';
 import { MemberAvatar } from '../../components/Avatar';
 import { AppBottomSheet } from '../../components/AppBottomSheet';
 import { CustomButton } from '../../components/CustomButton';
@@ -1070,43 +1074,49 @@ export const DashboardScreen: React.FC = () => {
               </View>
             ) : (
               overdueIssues.slice(0, 5).map((issue, idx) => (
-                <TouchableOpacity
+                <AnimatedListItem
                   key={`${issue.id}-${idx}`}
-                  activeOpacity={0.7}
-                  onPress={() =>
-                    navigation.navigate('IssueDetail', {
-                      projectId:
-                        issue.project_id ??
-                        issue.project ??
-                        issue.project_detail?.id,
-                      issueId: issue.id,
-                      title: `${issue.project__identifier ??
-                        issue.project_detail?.identifier ??
-                        ''
-                        }-${issue.sequence_id ?? ''}`,
-                    })
-                  }
-                  style={styles.overdueRow}>
-                  <CustomText
-                    variant="Small"
-                    weight="Medium"
-                    color={theme.textErrorColor}
-                    style={styles.overdueColDays}>
-                    {getOverdueDaysLabel(issue.target_date)}
-                  </CustomText>
-                  <CustomText
-                    variant="Small"
-                    numberOfLines={1}
-                    style={styles.overdueColIssue}>
-                    {issue.name}
-                  </CustomText>
-                  <CustomText
-                    variant="Small"
-                    textAlign="right"
-                    style={styles.overdueColDate}>
-                    {formatMonthDay(issue.target_date)}
-                  </CustomText>
-                </TouchableOpacity>
+                  index={idx}
+                  staggerMs={35}
+                  maxStaggerIndex={4}
+                  translateY={8}>
+                  <AnimatedScalePressable
+                    scaleTo={0.985}
+                    onPress={() =>
+                      navigation.navigate('IssueDetail', {
+                        projectId:
+                          issue.project_id ??
+                          issue.project ??
+                          issue.project_detail?.id,
+                        issueId: issue.id,
+                        title: `${issue.project__identifier ??
+                          issue.project_detail?.identifier ??
+                          ''
+                          }-${issue.sequence_id ?? ''}`,
+                      })
+                    }
+                    style={styles.overdueRow}>
+                    <CustomText
+                      variant="Small"
+                      weight="Medium"
+                      color={theme.textErrorColor}
+                      style={styles.overdueColDays}>
+                      {getOverdueDaysLabel(issue.target_date)}
+                    </CustomText>
+                    <CustomText
+                      variant="Small"
+                      numberOfLines={1}
+                      style={styles.overdueColIssue}>
+                      {issue.name}
+                    </CustomText>
+                    <CustomText
+                      variant="Small"
+                      textAlign="right"
+                      style={styles.overdueColDate}>
+                      {formatMonthDay(issue.target_date)}
+                    </CustomText>
+                  </AnimatedScalePressable>
+                </AnimatedListItem>
               ))
             )}
           </View>

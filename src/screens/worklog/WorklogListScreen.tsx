@@ -26,6 +26,10 @@ import {
   X,
 } from 'lucide-react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../components/AnimatedListPrimitives';
 import { MemberAvatar } from '../../components/Avatar';
 import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomText } from '../../components/CustomText';
@@ -666,8 +670,8 @@ export const WorklogListScreen: React.FC = () => {
               item.user?.avatar;
 
             return (
-              <TouchableOpacity
-                activeOpacity={0.75}
+              <AnimatedScalePressable
+                scaleTo={0.99}
                 onPress={() => openDetail(item)}
                 style={[
                   styles.tableRow,
@@ -768,12 +772,13 @@ export const WorklogListScreen: React.FC = () => {
                   </View>
                 ))}
 
-                <TouchableOpacity
+                <AnimatedScalePressable
+                  scaleTo={0.86}
                   onPress={() => setActionWorklog(item)}
                   style={styles.tableActionCell}>
                   <MoreVertical size={16} color={theme.tertiaryTextColor} />
-                </TouchableOpacity>
-              </TouchableOpacity>
+                </AnimatedScalePressable>
+              </AnimatedScalePressable>
             );
           }}
           ListFooterComponent={
@@ -1021,19 +1026,25 @@ export const WorklogListScreen: React.FC = () => {
             }
             onEndReached={onLoadMore}
             onEndReachedThreshold={0.4}
-            renderItem={({ item }) => {
+            renderItem={({ item, index }) => {
               const memberMeta = item.created_by
                 ? memberMap.get(item.created_by)
                 : undefined;
               return (
-                <WorklogCard
-                  worklog={item}
-                  displayProperties={displayProperties}
-                  resolvedUserName={memberMeta?.name}
-                  resolvedUserAvatar={memberMeta?.avatar}
-                  onPress={() => openDetail(item)}
-                  onMorePress={() => setActionWorklog(item)}
-                />
+                <AnimatedListItem
+                  index={index}
+                  staggerMs={32}
+                  maxStaggerIndex={8}
+                  translateY={10}>
+                  <WorklogCard
+                    worklog={item}
+                    displayProperties={displayProperties}
+                    resolvedUserName={memberMeta?.name}
+                    resolvedUserAvatar={memberMeta?.avatar}
+                    onPress={() => openDetail(item)}
+                    onMorePress={() => setActionWorklog(item)}
+                  />
+                </AnimatedListItem>
               );
             }}
             ListFooterComponent={

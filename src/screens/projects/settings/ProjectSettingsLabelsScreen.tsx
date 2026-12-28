@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pencil, Plus, Trash2 } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -10,6 +10,10 @@ import { mutateLabel } from '../../../store/slices/projectsSlice';
 import { showToast } from '../../../store/slices/uiSlice';
 import { CRUD, Role, ToastType } from '../../../types/enums';
 import type { LabelItem } from '../../../types/models';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../../components/AnimatedListPrimitives';
 import { CustomAppBar } from '../../../components/CustomAppBar';
 import { CustomText } from '../../../components/CustomText';
 import { EmptyState } from '../../../components/EmptyState';
@@ -62,67 +66,81 @@ export const ProjectSettingsLabelsPanel: React.FC<{ projectId: string }> = ({ pr
   return (
     <View style={styles.flex}>
       <ScrollView contentContainerStyle={styles.content}>
-        {topLevel.map(lbl => {
+        {topLevel.map((lbl, idx) => {
           const children = labels.filter(c => c.parent === lbl.id);
           return (
-            <View
+            <AnimatedListItem
               key={lbl.id}
-              style={[
-                styles.card,
-                {
-                  backgroundColor: theme.secondaryBackgroundDefaultColor,
-                  borderColor: theme.borderSubtle01Color,
-                },
-              ]}>
-              <View style={styles.row}>
-                <View style={[styles.dot, { backgroundColor: lbl.color || theme.primaryColour }]} />
-                <CustomText variant="Medium" weight="Medium" style={styles.name}>
-                  {lbl.name}
-                </CustomText>
-                {canEdit ? (
-                  <View style={styles.actions}>
-                    <TouchableOpacity
-                      onPress={() =>
-                        navigation.navigate('CreateLabel', { projectId, labelId: lbl.id })
-                      }
-                      style={styles.iconBtn}>
-                      <Pencil size={15} color={theme.placeholderTextColor} />
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => handleDelete(lbl)} style={styles.iconBtn}>
-                      <Trash2 size={15} color={theme.textErrorColor} />
-                    </TouchableOpacity>
-                  </View>
-                ) : null}
-              </View>
-
-              {children.map(child => (
-                <View
-                  key={child.id}
-                  style={[styles.childRow, { borderTopColor: theme.borderSubtle01Color }]}>
-                  <View
-                    style={[styles.dot, { backgroundColor: child.color || theme.primaryColour }]}
-                  />
-                  <CustomText variant="Small" style={styles.name}>
-                    {child.name}
+              index={idx}
+              staggerMs={32}
+              maxStaggerIndex={9}
+              translateY={10}>
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: theme.secondaryBackgroundDefaultColor,
+                    borderColor: theme.borderSubtle01Color,
+                  },
+                ]}>
+                <View style={styles.row}>
+                  <View style={[styles.dot, { backgroundColor: lbl.color || theme.primaryColour }]} />
+                  <CustomText variant="Medium" weight="Medium" style={styles.name}>
+                    {lbl.name}
                   </CustomText>
                   {canEdit ? (
-                    <TouchableOpacity onPress={() => handleDelete(child)} style={styles.iconBtn}>
-                      <Trash2 size={14} color={theme.textErrorColor} />
-                    </TouchableOpacity>
+                    <View style={styles.actions}>
+                      <AnimatedScalePressable
+                        scaleTo={0.86}
+                        onPress={() =>
+                          navigation.navigate('CreateLabel', { projectId, labelId: lbl.id })
+                        }
+                        style={styles.iconBtn}>
+                        <Pencil size={15} color={theme.placeholderTextColor} />
+                      </AnimatedScalePressable>
+                      <AnimatedScalePressable
+                        scaleTo={0.86}
+                        onPress={() => handleDelete(lbl)}
+                        style={styles.iconBtn}>
+                        <Trash2 size={15} color={theme.textErrorColor} />
+                      </AnimatedScalePressable>
+                    </View>
                   ) : null}
                 </View>
-              ))}
-            </View>
+
+                {children.map(child => (
+                  <View
+                    key={child.id}
+                    style={[styles.childRow, { borderTopColor: theme.borderSubtle01Color }]}>
+                    <View
+                      style={[styles.dot, { backgroundColor: child.color || theme.primaryColour }]}
+                    />
+                    <CustomText variant="Small" style={styles.name}>
+                      {child.name}
+                    </CustomText>
+                    {canEdit ? (
+                      <AnimatedScalePressable
+                        scaleTo={0.86}
+                        onPress={() => handleDelete(child)}
+                        style={styles.iconBtn}>
+                        <Trash2 size={14} color={theme.textErrorColor} />
+                      </AnimatedScalePressable>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+            </AnimatedListItem>
           );
         })}
       </ScrollView>
 
       {canEdit ? (
-        <TouchableOpacity
+        <AnimatedScalePressable
+          scaleTo={0.9}
           onPress={() => navigation.navigate('CreateLabel', { projectId })}
           style={[styles.fab, { backgroundColor: theme.primaryColour }]}>
           <Plus size={22} color="#FFFFFF" />
-        </TouchableOpacity>
+        </AnimatedScalePressable>
       ) : null}
     </View>
   );

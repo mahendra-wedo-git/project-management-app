@@ -32,6 +32,10 @@ import { showToast } from '../../store/slices/uiSlice';
 import { StateEnum, ToastType } from '../../types/enums';
 import type { NotificationItem } from '../../types/models';
 import { timeAgo } from '../../utils/timeManager';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../components/AnimatedListPrimitives';
 import { Avatar } from '../../components/Avatar';
 import { CustomText } from '../../components/CustomText';
 import { EmptyState } from '../../components/EmptyState';
@@ -132,46 +136,55 @@ export const InboxScreen: React.FC = () => {
             />
           </View>
         }
-        renderItem={({ item }) => {
+        renderItem={({ item, index }) => {
           const actor =
             item.triggered_by_details?.display_name ||
             item.triggered_by_details?.first_name ||
             'Someone';
           const unread = !item.read_at;
           return (
-            <TouchableOpacity
-              activeOpacity={0.75}
-              onPress={() => handleOpenNotif(item)}
-              style={[
-                styles.notifCard,
-                {
-                  backgroundColor: unread
-                    ? theme.primaryBackgroundSelectedColour
-                    : theme.primaryBackgroundDefaultColor,
-                  borderBottomColor: theme.borderSubtle01Color,
-                },
-              ]}>
-              <Avatar
-                name={actor}
-                uri={item.triggered_by_details?.avatar_url || item.triggered_by_details?.avatar}
-                size={38}
-              />
-              <View style={styles.notifBody}>
-                <CustomText variant="Small" numberOfLines={2}>
-                  <CustomText variant="Small" weight="Semibold">
-                    {actor}{' '}
+            <AnimatedListItem
+              index={index}
+              staggerMs={30}
+              maxStaggerIndex={10}
+              translateY={10}>
+              <AnimatedScalePressable
+                scaleTo={0.985}
+                onPress={() => handleOpenNotif(item)}
+                style={[
+                  styles.notifCard,
+                  {
+                    backgroundColor: unread
+                      ? theme.primaryBackgroundSelectedColour
+                      : theme.primaryBackgroundDefaultColor,
+                    borderBottomColor: theme.borderSubtle01Color,
+                  },
+                ]}>
+                <Avatar
+                  name={actor}
+                  uri={item.triggered_by_details?.avatar_url || item.triggered_by_details?.avatar}
+                  size={38}
+                />
+                <View style={styles.notifBody}>
+                  <CustomText variant="Small" numberOfLines={2}>
+                    <CustomText variant="Small" weight="Semibold">
+                      {actor}{' '}
+                    </CustomText>
+                    {item.data?.issue_activity?.verb || 'updated'}{' '}
+                    {item.data?.issue?.name ? `"${item.data.issue.name}"` : 'an issue'}
                   </CustomText>
-                  {item.data?.issue_activity?.verb || 'updated'}{' '}
-                  {item.data?.issue?.name ? `"${item.data.issue.name}"` : 'an issue'}
-                </CustomText>
-                <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-                  {timeAgo(item.created_at)}
-                </CustomText>
-              </View>
-              <TouchableOpacity onPress={() => setSelectedNotif(item)} style={styles.moreBtn}>
-                <MoreVertical size={18} color={theme.placeholderTextColor} />
-              </TouchableOpacity>
-            </TouchableOpacity>
+                  <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+                    {timeAgo(item.created_at)}
+                  </CustomText>
+                </View>
+                <AnimatedScalePressable
+                  scaleTo={0.86}
+                  onPress={() => setSelectedNotif(item)}
+                  style={styles.moreBtn}>
+                  <MoreVertical size={18} color={theme.placeholderTextColor} />
+                </AnimatedScalePressable>
+              </AnimatedScalePressable>
+            </AnimatedListItem>
           );
         }}
       />
@@ -187,21 +200,24 @@ export const InboxScreen: React.FC = () => {
           Notifications
         </CustomText>
         <View style={styles.headerActions}>
-          <TouchableOpacity
+          <AnimatedScalePressable
+            scaleTo={0.88}
             onPress={loadAll}
             style={[styles.circleBtn, { backgroundColor: theme.primaryBackgroundSelectedColour }]}>
             <RefreshCw size={18} color={theme.secondaryTextColor} />
-          </TouchableOpacity>
-          <TouchableOpacity
+          </AnimatedScalePressable>
+          <AnimatedScalePressable
+            scaleTo={0.88}
             onPress={() => setFilterModal(true)}
             style={[styles.circleBtn, { backgroundColor: theme.primaryBackgroundSelectedColour }]}>
             <Filter size={18} color={theme.secondaryTextColor} />
-          </TouchableOpacity>
-          <TouchableOpacity
+          </AnimatedScalePressable>
+          <AnimatedScalePressable
+            scaleTo={0.88}
             onPress={handleMarkAllRead}
             style={[styles.circleBtn, { backgroundColor: theme.primaryBackgroundSelectedColour }]}>
             <CheckCheck size={18} color={theme.primaryColour} />
-          </TouchableOpacity>
+          </AnimatedScalePressable>
         </View>
       </View>
 
@@ -238,8 +254,9 @@ export const InboxScreen: React.FC = () => {
                 { key: 'snoozed', label: 'Snoozed Notifications' },
               ] as const
             ).map(opt => (
-              <TouchableOpacity
+              <AnimatedScalePressable
                 key={opt.key}
+                scaleTo={0.98}
                 onPress={() => {
                   setFilterModal(false);
                   navigation.navigate('NotificationExtra', { tab: opt.key });
@@ -247,7 +264,7 @@ export const InboxScreen: React.FC = () => {
                 style={[styles.sheetRow, { borderBottomColor: theme.borderSubtle01Color }]}>
                 <Bell size={17} color={theme.primaryTextColor} />
                 <CustomText variant="Medium">{opt.label}</CustomText>
-              </TouchableOpacity>
+              </AnimatedScalePressable>
             ))}
           </View>
         </TouchableOpacity>
@@ -266,7 +283,8 @@ export const InboxScreen: React.FC = () => {
           <View style={[styles.sheet, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>
             {selectedNotif ? (
               <>
-                <TouchableOpacity
+                <AnimatedScalePressable
+                  scaleTo={0.98}
                   onPress={() => {
                     const item = selectedNotif;
                     setSelectedNotif(null);
@@ -285,8 +303,9 @@ export const InboxScreen: React.FC = () => {
                   <CustomText variant="Medium">
                     {selectedNotif.read_at ? 'Mark as Unread' : 'Mark as Read'}
                   </CustomText>
-                </TouchableOpacity>
-                <TouchableOpacity
+                </AnimatedScalePressable>
+                <AnimatedScalePressable
+                  scaleTo={0.98}
                   onPress={() => {
                     const item = selectedNotif;
                     setSelectedNotif(null);
@@ -305,13 +324,14 @@ export const InboxScreen: React.FC = () => {
                   <CustomText variant="Medium">
                     {selectedNotif.archived_at ? 'Unarchive' : 'Archive'}
                   </CustomText>
-                </TouchableOpacity>
-                <TouchableOpacity
+                </AnimatedScalePressable>
+                <AnimatedScalePressable
+                  scaleTo={0.98}
                   onPress={() => handleSnooze(selectedNotif, 4)}
                   style={styles.sheetRow}>
                   <Clock size={17} color={theme.primaryTextColor} />
                   <CustomText variant="Medium">Snooze for 4 hours</CustomText>
-                </TouchableOpacity>
+                </AnimatedScalePressable>
               </>
             ) : null}
           </View>

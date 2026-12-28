@@ -4,7 +4,6 @@ import {
   Modal,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,6 +18,10 @@ import {
 import { showToast } from '../../../store/slices/uiSlice';
 import { CRUD, Role, ToastType } from '../../../types/enums';
 import { parseRole } from '../../../utils/issueNormalizer';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from '../../../components/AnimatedListPrimitives';
 import { Avatar } from '../../../components/Avatar';
 import { CustomAppBar } from '../../../components/CustomAppBar';
 import { CustomButton } from '../../../components/CustomButton';
@@ -133,7 +136,7 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
   const renderMembersTab = () => (
     <View style={styles.flex}>
       <ScrollView contentContainerStyle={styles.membersList}>
-        {projectMembers.map(pm => {
+        {projectMembers.map((pm, idx) => {
           const name =
             pm.member?.display_name ||
             `${pm.member?.first_name || ''} ${pm.member?.last_name || ''}`.trim() ||
@@ -142,53 +145,62 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
           const memberRole = parseRole(pm.role);
           const isMe = pm.member?.id === currentUserId;
           return (
-            <View
+            <AnimatedListItem
               key={pm.id}
-              style={[
-                styles.memberCard,
-                {
-                  backgroundColor: theme.secondaryBackgroundDefaultColor,
-                  borderColor: theme.borderSubtle01Color,
-                },
-              ]}>
-              <Avatar
-                name={name}
-                uri={pm.member?.avatar_url || pm.member?.avatar}
-                size={36}
-              />
-              <View style={styles.memberInfo}>
-                <CustomText variant="Medium" weight="Medium">
-                  {name}
-                  {isMe ? ' (You)' : ''}
-                </CustomText>
-                <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-                  {pm.member?.email || ''}
-                </CustomText>
+              index={idx}
+              staggerMs={32}
+              maxStaggerIndex={9}
+              translateY={10}>
+              <View
+                style={[
+                  styles.memberCard,
+                  {
+                    backgroundColor: theme.secondaryBackgroundDefaultColor,
+                    borderColor: theme.borderSubtle01Color,
+                  },
+                ]}>
+                <Avatar
+                  name={name}
+                  uri={pm.member?.avatar_url || pm.member?.avatar}
+                  size={36}
+                />
+                <View style={styles.memberInfo}>
+                  <CustomText variant="Medium" weight="Medium">
+                    {name}
+                    {isMe ? ' (You)' : ''}
+                  </CustomText>
+                  <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+                    {pm.member?.email || ''}
+                  </CustomText>
+                </View>
+                <AnimatedScalePressable
+                  scaleTo={0.94}
+                  disabled={!isAdmin || isMe || !pm.id}
+                  onPress={() => pm.id && handleCycleRole(pm.id, memberRole)}
+                  style={[styles.roleBadge, { borderColor: theme.borderSubtle01Color }]}>
+                  <CustomText variant="XSmall">{roleLabel(memberRole)}</CustomText>
+                </AnimatedScalePressable>
+                {isAdmin && !isMe && pm.id ? (
+                  <AnimatedScalePressable
+                    scaleTo={0.86}
+                    onPress={() => pm.id && handleRemoveMember(pm.id, name)}
+                    style={styles.iconBtn}>
+                    <Trash2 size={16} color={theme.textErrorColor} />
+                  </AnimatedScalePressable>
+                ) : null}
               </View>
-              <TouchableOpacity
-                disabled={!isAdmin || isMe || !pm.id}
-                onPress={() => pm.id && handleCycleRole(pm.id, memberRole)}
-                style={[styles.roleBadge, { borderColor: theme.borderSubtle01Color }]}>
-                <CustomText variant="XSmall">{roleLabel(memberRole)}</CustomText>
-              </TouchableOpacity>
-              {isAdmin && !isMe && pm.id ? (
-                <TouchableOpacity
-                  onPress={() => pm.id && handleRemoveMember(pm.id, name)}
-                  style={styles.iconBtn}>
-                  <Trash2 size={16} color={theme.textErrorColor} />
-                </TouchableOpacity>
-              ) : null}
-            </View>
+            </AnimatedListItem>
           );
         })}
       </ScrollView>
 
       {isAdmin ? (
-        <TouchableOpacity
+        <AnimatedScalePressable
+          scaleTo={0.9}
           onPress={() => setInviteModalVisible(true)}
           style={[styles.fab, { backgroundColor: theme.primaryColour }]}>
           <Plus size={22} color="#FFFFFF" />
-        </TouchableOpacity>
+        </AnimatedScalePressable>
       ) : null}
 
       <Modal
@@ -214,8 +226,9 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
                     wm.member?.email ||
                     'Member';
                   return (
-                    <TouchableOpacity
+                    <AnimatedScalePressable
                       key={wm.id}
+                      scaleTo={0.98}
                       onPress={() => wm.member?.id && handleAddMember(wm.member.id)}
                       style={[
                         styles.availRow,
@@ -232,7 +245,7 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
                       <CustomText variant="Small" color={theme.primaryColour}>
                         Add
                       </CustomText>
-                    </TouchableOpacity>
+                    </AnimatedScalePressable>
                   );
                 })
               )}

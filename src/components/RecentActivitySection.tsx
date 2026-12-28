@@ -3,7 +3,6 @@ import {
   Image,
   Linking,
   StyleSheet,
-  TouchableOpacity,
   View,
   type StyleProp,
   type ViewStyle,
@@ -11,6 +10,10 @@ import {
 import { resolveAssetUrl } from '../api/endpoints';
 import { useTheme } from '../store/hooks';
 import { BorderRadius, BorderWidth, Shadows } from '../theme/tokens';
+import {
+  AnimatedListItem,
+  AnimatedScalePressable,
+} from './AnimatedListPrimitives';
 import { CustomText } from './CustomText';
 import { ShimmerBox } from './ShimmerLoader';
 
@@ -125,63 +128,69 @@ export const RecentActivitySection: React.FC<RecentActivitySectionProps> = ({
                 : `${actorName} ${act.comment || act.verb || 'updated'}${issueRef ? ` for ${issueRef}` : ''}`;
 
             return (
-              <TouchableOpacity
+              <AnimatedListItem
                 key={act.id || String(idx)}
-                activeOpacity={0.75}
-                onPress={() => {
-                  const linkUrl = act.new_value || act.old_value;
-                  if (
-                    (act.field === 'link' ||
-                      (act.field === 'attachment' && act.verb === 'created')) &&
-                    typeof linkUrl === 'string' &&
-                    linkUrl.startsWith('http')
-                  ) {
-                    Linking.openURL(linkUrl).catch(() => {});
-                    return;
-                  }
-                  const pid = act.project_detail?.id || act.project;
-                  const iid = act.issue_detail?.id || act.issue;
-                  if (pid && iid) {
-                    onPressIssue({
-                      projectId: String(pid),
-                      issueId: String(iid),
-                      title: String(act.issue_detail?.name || issueRef),
-                    });
-                  }
-                }}
-                style={styles.activityItem}>
-                {actorAvatar ? (
-                  <Image
-                    source={{ uri: actorAvatar }}
-                    style={styles.activityAvatarImg}
-                    resizeMode="cover"
-                  />
-                ) : (
-                  <View
-                    style={[
-                      styles.activityAvatarBox,
-                      {
-                        backgroundColor: theme.tertiaryBackgroundDefaultColor,
-                        borderColor: theme.primaryTextColor,
-                      },
-                    ]}>
-                    <CustomText variant="XSmall" weight="Medium">
-                      {actorName.charAt(0).toUpperCase()}
+                index={idx}
+                staggerMs={30}
+                maxStaggerIndex={9}
+                translateY={8}>
+                <AnimatedScalePressable
+                  scaleTo={0.985}
+                  onPress={() => {
+                    const linkUrl = act.new_value || act.old_value;
+                    if (
+                      (act.field === 'link' ||
+                        (act.field === 'attachment' && act.verb === 'created')) &&
+                      typeof linkUrl === 'string' &&
+                      linkUrl.startsWith('http')
+                    ) {
+                      Linking.openURL(linkUrl).catch(() => {});
+                      return;
+                    }
+                    const pid = act.project_detail?.id || act.project;
+                    const iid = act.issue_detail?.id || act.issue;
+                    if (pid && iid) {
+                      onPressIssue({
+                        projectId: String(pid),
+                        issueId: String(iid),
+                        title: String(act.issue_detail?.name || issueRef),
+                      });
+                    }
+                  }}
+                  style={styles.activityItem}>
+                  {actorAvatar ? (
+                    <Image
+                      source={{ uri: actorAvatar }}
+                      style={styles.activityAvatarImg}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View
+                      style={[
+                        styles.activityAvatarBox,
+                        {
+                          backgroundColor: theme.tertiaryBackgroundDefaultColor,
+                          borderColor: theme.primaryTextColor,
+                        },
+                      ]}>
+                      <CustomText variant="XSmall" weight="Medium">
+                        {actorName.charAt(0).toUpperCase()}
+                      </CustomText>
+                    </View>
+                  )}
+                  <View style={styles.activityTextCol}>
+                    <CustomText variant="Small" numberOfLines={2}>
+                      {summary}
+                    </CustomText>
+                    <CustomText
+                      variant="XSmall"
+                      color={theme.placeholderTextColor}
+                      style={styles.activityTime}>
+                      {formatActivityAgo(act.created_at)}
                     </CustomText>
                   </View>
-                )}
-                <View style={styles.activityTextCol}>
-                  <CustomText variant="Small" numberOfLines={2}>
-                    {summary}
-                  </CustomText>
-                  <CustomText
-                    variant="XSmall"
-                    color={theme.placeholderTextColor}
-                    style={styles.activityTime}>
-                    {formatActivityAgo(act.created_at)}
-                  </CustomText>
-                </View>
-              </TouchableOpacity>
+                </AnimatedScalePressable>
+              </AnimatedListItem>
             );
           })}
         </View>
