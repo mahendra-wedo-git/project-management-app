@@ -21,7 +21,6 @@ import {
   LogOut,
   Shapes,
   SlidersHorizontal,
-  User,
   Users,
   X,
 } from 'lucide-react-native';
@@ -122,12 +121,6 @@ export const SettingsHomeScreen: React.FC = () => {
   };
 
   const profileItems: MenuRowConfig[] = [
-    {
-      title: 'General',
-      subtitle: 'Name, email & account details',
-      icon: <User size={17} color={theme.secondaryTextColor} />,
-      onPress: () => navigation.navigate('ProfileDetail'),
-    },
     {
       title: 'Activity',
       subtitle: 'Recent updates & history',
@@ -287,9 +280,7 @@ export const SettingsHomeScreen: React.FC = () => {
         {/* Profile Hero Card */}
         <TouchableOpacity
           activeOpacity={0.82}
-          onPress={() =>
-            navigation.navigate('UserProfile', { userId: profile.id })
-          }
+          onPress={() => navigation.navigate('ProfileDetail')}
           style={[
             styles.profileCard,
             {

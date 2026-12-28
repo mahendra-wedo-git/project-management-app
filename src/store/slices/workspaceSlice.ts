@@ -1,6 +1,6 @@
 import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { APIs } from '../../api/endpoints';
-import { apiRequest, extractErrorMessage } from '../../api/httpClient';
+import { apiRequest, extractErrorMessage, uploadMultipart } from '../../api/httpClient';
 import { CRUD, HttpMethod, Role, StateEnum } from '../../types/enums';
 import type {
   GlobalSearchResults,
@@ -199,6 +199,54 @@ export const createWorkspace = createAsyncThunk<
         data: { last_workspace_id: res.data.id },
       });
       return mapWorkspace(res.data, webUrl);
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
+export const uploadWorkspaceLogo = createAsyncThunk<
+  WorkspaceModel,
+  {
+    slug: string;
+    workspaceId: string;
+    webUrl: string;
+    file: { uri: string; name: string; type: string };
+  }
+>(
+  'workspace/uploadWorkspaceLogo',
+  async ({ slug, workspaceId, webUrl, file }, { rejectWithValue }) => {
+    try {
+      const formData = new FormData();
+      formData.append('file', {
+        uri: file.uri,
+        name: file.name,
+        type: file.type,
+      } as any);
+      formData.append('entity_identifier', workspaceId);
+      formData.append('entity_type', 'WORKSPACE_LOGO');
+
+      const uploadUrl = APIs.chatAssetUpload(slug);
+      const res = await uploadMultipart({ url: uploadUrl, formData });
+      const assetId = res.data?.asset_id;
+      if (assetId) {
+        await apiRequest({
+          url: `${uploadUrl}${encodeURIComponent(String(assetId))}/`,
+          method: HttpMethod.patch,
+          hasAuth: true,
+          hasBody: false,
+        });
+      }
+      const logoUrl = String(
+        res.data?.asset_url ?? res.data?.asset ?? res.data?.url ?? '',
+      );
+      const patchRes = await apiRequest({
+        url: APIs.retrieveWorkspace(slug),
+        method: HttpMethod.patch,
+        hasAuth: true,
+        data: { logo_url: logoUrl },
+      });
+      return mapWorkspace(patchRes.data, webUrl);
     } catch (err) {
       return rejectWithValue(extractErrorMessage(err));
     }
@@ -1106,6 +1154,12 @@ const workspaceSlice = createSlice({
       .addCase(createWorkspace.rejected, (state, action) => {
         state.actionState = StateEnum.error;
         state.error = String(action.payload ?? 'Failed to create workspace');
+      })
+      .addCase(uploadWorkspaceLogo.fulfilled, (state, action) => {
+        state.selectedWorkspace = action.payload;
+        state.workspaces = state.workspaces.map(w =>
+          w.id === action.payload.id ? action.payload : w,
+        );
       })
       .addCase(updateWorkspace.pending, state => {
         state.actionState = StateEnum.loading;

@@ -103,8 +103,12 @@ export const setupWorkspaceSchema = yup.object({
 });
 
 export const workspaceGeneralSchema = yup.object({
-  name: yup.string().trim().required('Workspace name is required'),
-  organizationSize: yup.string().required('Select company size'),
+  name: yup
+    .string()
+    .trim()
+    .required('Workspace name is required')
+    .max(80, 'Workspace name must be 80 characters or less'),
+  timezone: yup.string().optional(),
 });
 
 export const inviteMembersSchema = yup.object({
