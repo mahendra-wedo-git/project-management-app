@@ -674,24 +674,53 @@ const profileSlice = createSlice({
         state.updateProfileState = StateEnum.loading;
       })
       .addCase(updateProfile.fulfilled, (state, action) => {
-        state.userProfile = action.payload;
+        const req = action.meta.arg ?? {};
+        const prev = state.userProfile;
+        const next = action.payload;
+
+        const explicitlyUpdatedAvatar =
+          'avatar' in req || 'avatar_url' in req;
+        const explicitlyUpdatedCover =
+          'cover_image' in req || 'cover_image_url' in req;
+
+        const avatar = !explicitlyUpdatedAvatar
+          ? prev.avatar_url || prev.avatar || next.avatar_url || next.avatar || ''
+          : next.avatar_url || next.avatar || '';
+        const cover = !explicitlyUpdatedCover
+          ? prev.cover_image_url ||
+            prev.cover_image ||
+            next.cover_image_url ||
+            next.cover_image ||
+            ''
+          : next.cover_image_url || next.cover_image || '';
+
+        const merged: UserProfile = {
+          ...prev,
+          ...next,
+          avatar,
+          avatar_url: avatar,
+          cover_image: cover,
+          cover_image_url: cover,
+        };
+
+        state.userProfile = merged;
         state.updateProfileState = StateEnum.success;
         if (
           state.memberProfile?.user_data &&
-          state.memberProfile.user_data.id === action.payload.id
+          state.memberProfile.user_data.id === merged.id
         ) {
           state.memberProfile = {
             ...state.memberProfile,
             user_data: {
               ...state.memberProfile.user_data,
-              first_name: action.payload.first_name,
-              last_name: action.payload.last_name,
-              display_name: action.payload.display_name,
-              avatar: action.payload.avatar,
-              avatar_url: action.payload.avatar_url,
-              cover_image: action.payload.cover_image,
-              cover_image_url: action.payload.cover_image_url,
-              user_timezone: action.payload.user_timezone,
+              first_name: merged.first_name,
+              last_name: merged.last_name,
+              display_name: merged.display_name,
+              avatar: merged.avatar,
+              avatar_url: merged.avatar_url,
+              cover_image: merged.cover_image,
+              cover_image_url: merged.cover_image_url,
+              user_timezone: merged.user_timezone,
             },
           };
         }
