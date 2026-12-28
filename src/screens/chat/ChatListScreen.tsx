@@ -59,7 +59,6 @@ import { ChatGroupAvatar } from '../../components/chat/ChatGroupAvatar';
 import {
   AnimatedScalePressable,
   ChatListRedesignSkeleton,
-  ConnectionPulseDot,
   TypingIndicatorDots,
 } from '../../components/chat/ChatPrimitives';
 import { ChatSheetModal } from '../../components/chat/ChatSheetModal';
@@ -286,7 +285,6 @@ export const ChatListScreen: React.FC = () => {
   const {
     groupsState,
     currentWorkspaceSlug,
-    isSocketConnected,
     groupMap,
     membersById,
     lastMessages,
@@ -637,34 +635,9 @@ export const ChatListScreen: React.FC = () => {
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.titleBlock}>
-          <View style={styles.titleRow}>
-            <CustomText variant="H3" weight="Bold">
-              Chats
-            </CustomText>
-            <View
-              style={[
-                styles.connectionPill,
-                {
-                  backgroundColor: isSocketConnected
-                    ? theme.isDark
-                      ? 'rgba(16, 185, 129, 0.14)'
-                      : 'rgba(16, 185, 129, 0.1)'
-                    : theme.toastWarningColor,
-                  borderColor: isSocketConnected
-                    ? 'rgba(16, 185, 129, 0.25)'
-                    : theme.toastWarningBorderColor,
-                },
-              ]}>
-              <ConnectionPulseDot connected={isSocketConnected} size={6} />
-              <CustomText
-                fontSize={10.5}
-                lineHeight={13}
-                weight="Semibold"
-                color={isSocketConnected ? '#10B981' : theme.toastWarningTextColor}>
-                {isSocketConnected ? 'Live' : 'Connecting'}
-              </CustomText>
-            </View>
-          </View>
+          <CustomText variant="H3" weight="Bold">
+            Chats
+          </CustomText>
         </View>
 
         <View style={styles.headerActions}>
@@ -1246,20 +1219,6 @@ const styles = StyleSheet.create({
   },
   titleBlock: {
     flex: 1,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  connectionPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   headerActions: {
     flexDirection: 'row',

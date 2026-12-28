@@ -343,17 +343,15 @@ def main() -> int:
         for d in ["Create group chat", "New direct message"]:
             assert find_node(r, desc=d), f"Missing header button: {d}"
         assert not find_node(r, desc="Chat requests"), "Chat requests button should be removed"
-        has_status = find_node(r, text="Live") or find_node(r, text="Connecting")
-        assert has_status, "Missing Live/Connecting status pill"
         rows = find_chat_list_rows(r, screen_h)
         first_chat_row_bounds.clear()
         for row in rows:
             b = parse_bounds(row.get("bounds", ""))
             if b:
                 first_chat_row_bounds.append(b)
-        return f"status={has_status.get('text')}, visible_rows={len(rows)}"
+        return f"visible_rows={len(rows)}"
 
-    run_case("CHAT-01", "ChatListScreen header & live status pill", tc01)
+    run_case("CHAT-01", "ChatListScreen header", tc01)
 
     # --- CHAT-02: Filter Pills & Search Bar Presence ---
     def tc02():
