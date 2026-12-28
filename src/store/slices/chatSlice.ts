@@ -956,6 +956,33 @@ export const fetchChatGroups = createAsyncThunk<
   }
 });
 
+export const fetchChatGroupDetails = createAsyncThunk<
+  { group: ChatGroup; membersById: Record<string, Record<string, any>> },
+  { slug: string; groupId: string }
+>('chat/fetchGroupDetails', async ({ slug, groupId }, { rejectWithValue }) => {
+  try {
+    const res = await apiRequest({
+      url: APIs.chatGroupDetails(slug, groupId),
+      method: HttpMethod.get,
+      hasAuth: true,
+      hasBody: false,
+    });
+    const raw = res.data;
+    const membersById: Record<string, Record<string, any>> = {};
+    if (Array.isArray(raw?.members)) {
+      raw.members.forEach((m: any) => collectMemberIntoMap(m, membersById));
+    }
+    if (Array.isArray(raw?.member_details)) {
+      raw.member_details.forEach((m: any) =>
+        collectMemberIntoMap(m, membersById),
+      );
+    }
+    return { group: parseChatGroup(raw), membersById };
+  } catch (err) {
+    return rejectWithValue(extractErrorMessage(err));
+  }
+});
+
 export const openChatGroup = createAsyncThunk<
   void,
   { slug: string; groupId: string; currentUserId: string }
@@ -968,6 +995,7 @@ export const openChatGroup = createAsyncThunk<
   const tasks: Array<Promise<any>> = [
     dispatch(fetchChatMessages({ slug, groupId })),
     dispatch(fetchGroupLogs({ slug, groupId })),
+    dispatch(fetchChatGroupDetails({ slug, groupId })),
   ];
   if (!preState?.chat?.groupMap?.[groupId]) {
     tasks.push(dispatch(fetchChatGroups({ slug })));
@@ -1697,6 +1725,26 @@ const chatSlice = createSlice({
       })
       .addCase(fetchGroupLogs.fulfilled, (state, action) => {
         state.logsByGroup[action.payload.groupId] = action.payload.logs;
+      })
+      .addCase(fetchChatGroupDetails.fulfilled, (state, action) => {
+        const fetched = action.payload.group;
+        if (fetched.id) {
+          const prev = state.groupMap[fetched.id];
+          state.groupMap[fetched.id] = prev
+            ? {
+                ...prev,
+                ...fetched,
+                readStatus:
+                  fetched.readStatus && fetched.readStatus.length > 0
+                    ? fetched.readStatus
+                    : prev.readStatus ?? [],
+              }
+            : fetched;
+        }
+        state.membersById = {
+          ...state.membersById,
+          ...action.payload.membersById,
+        };
       })
       .addCase(createChatGroup.fulfilled, (state, action) => {
         state.groupMap[action.payload.id] = action.payload;

@@ -1,4 +1,5 @@
 import chatReducer, {
+  fetchChatGroupDetails,
   handleChatSocketEvent,
   parseChatGroup,
   parseChatMessage,
@@ -10,6 +11,7 @@ import {
   formatGroupLogMessage,
   formatMessageDateHeader,
   getChatGroupDisplay,
+  getGroupMessageReadReceipt,
   isDirectMessageGroup,
   isEmojiOnlyText,
   isImageAttachment,
@@ -287,5 +289,65 @@ describe('chatUtils', () => {
     );
     expect(state.groupMap.g1.readStatus?.[0]?.user).toBe('u2');
     expect(state.groupMap.g1.readStatus?.[0]?.lastReadMessage).toBe('m-99');
+  });
+
+  it('computes group message read receipts accurately matching timely-fronted', () => {
+    const group: ChatGroup = {
+      id: 'g-team',
+      name: 'Engineering',
+      groupName: 'Engineering',
+      isPrivate: false,
+      members: ['u-me', 'u-alice', 'u-bob', 'u-carol'],
+      isPinned: false,
+      isMuted: false,
+      isIntegration: false,
+      readStatus: [
+        // Read after message time
+        {
+          user: 'u-alice',
+          lastReadMessage: 'm-latest',
+          updatedAt: '2026-12-28T10:15:00.000Z',
+        },
+        // Points directly to target message (minor clock skew guard)
+        {
+          user: 'u-bob',
+          lastReadMessage: 'm-target',
+          updatedAt: '2026-12-28T10:09:58.000Z',
+        },
+        // No lastReadMessage -> ignored
+        {
+          user: 'u-carol',
+          lastReadMessage: null,
+          updatedAt: '2026-12-28T10:20:00.000Z',
+        },
+      ],
+    };
+
+    const receipt = getGroupMessageReadReceipt(
+      group,
+      { id: 'm-target', createdAt: '2026-12-28T10:10:00.000Z' },
+      'u-me',
+      {
+        'u-alice': { id: 'u-alice', display_name: 'Alice', email: 'a@x.com' },
+        'u-bob': { id: 'u-bob', display_name: 'Bob', email: 'b@x.com' },
+        'u-carol': { id: 'u-carol', display_name: 'Carol', email: 'c@x.com' },
+      },
+    );
+
+    expect(receipt.totalRecipients).toBe(3);
+    expect(receipt.readBy.map(r => r.userId)).toEqual(['u-alice', 'u-bob']);
+    expect(receipt.remaining.map(r => r.userId)).toEqual(['u-carol']);
+
+    // Also verifies fetchChatGroupDetails.fulfilled refreshes readStatus cleanly
+    let state = chatReducer(undefined, { type: '@@INIT' });
+    state = chatReducer(state, {
+      type: fetchChatGroupDetails.fulfilled.type,
+      payload: {
+        group,
+        membersById: { 'u-alice': { id: 'u-alice', display_name: 'Alice' } },
+      },
+    });
+    expect(state.groupMap['g-team'].readStatus).toHaveLength(3);
+    expect(state.membersById['u-alice'].display_name).toBe('Alice');
   });
 });

@@ -5,6 +5,7 @@ import { authHeaders } from '../api/httpClient';
 import type {
   ChatGroup,
   ChatGroupLog,
+  ChatMessage,
   GroupAttachment,
   UserProfile,
   WorkspaceMember,
@@ -159,6 +160,96 @@ export function getChatGroupDisplay(
     avatar: nonEmpty(group.groupAvatar),
     subtitle: `${group.members.length} members`,
     isDm: false,
+  };
+}
+
+export interface GroupReadMemberItem {
+  userId: string;
+  name: string;
+  email: string;
+  avatar?: string;
+  readAt?: string | null;
+}
+
+export interface GroupMessageReadReceipt {
+  totalRecipients: number;
+  readBy: GroupReadMemberItem[];
+  remaining: GroupReadMemberItem[];
+}
+
+/**
+ * Computes which group members have read a message (matches timely-fronted MessageInfoModal).
+ * A member counts as having read the message when their group `read_status` has a
+ * `last_read_message` and either `updated_at >= message.createdAt` or it directly points
+ * to `message.id` (guarding against minor client/server clock skew).
+ */
+export function getGroupMessageReadReceipt(
+  group: ChatGroup | null | undefined,
+  message: Pick<ChatMessage, 'id' | 'createdAt'> | null | undefined,
+  currentUserId: string,
+  memberMap: Record<string, ChatMemberRecord>,
+): GroupMessageReadReceipt {
+  if (!group || !message) {
+    return { totalRecipients: 0, readBy: [], remaining: [] };
+  }
+
+  const uniqueOtherIds = Array.from(
+    new Set(
+      (group.members ?? [])
+        .map(id => String(id ?? '').trim())
+        .filter(id => id.length > 0 && id !== currentUserId),
+    ),
+  );
+
+  const readStatusByUser = new Map<
+    string,
+    { lastReadMessage?: string | null; updatedAt?: string | null }
+  >();
+  (group.readStatus ?? []).forEach(rs => {
+    if (rs?.user) {
+      readStatusByUser.set(String(rs.user), rs);
+    }
+  });
+
+  const msgTime = message.createdAt ? Date.parse(message.createdAt) : NaN;
+  const readBy: GroupReadMemberItem[] = [];
+  const remaining: GroupReadMemberItem[] = [];
+
+  uniqueOtherIds.forEach(userId => {
+    const member = memberMap[userId];
+    const base: GroupReadMemberItem = {
+      userId,
+      name: getChatMemberName(member, 'Member'),
+      email: nonEmpty(member?.email) ?? '',
+      avatar: getChatMemberAvatar(member),
+    };
+    const status = readStatusByUser.get(userId);
+    if (!status?.lastReadMessage) {
+      remaining.push(base);
+      return;
+    }
+    const readTime = status.updatedAt ? Date.parse(status.updatedAt) : NaN;
+    const matchedDirect = status.lastReadMessage === message.id;
+    const matchedByTime =
+      !Number.isNaN(readTime) && !Number.isNaN(msgTime) && readTime >= msgTime;
+
+    if (matchedDirect || matchedByTime) {
+      readBy.push({ ...base, readAt: status.updatedAt ?? null });
+    } else {
+      remaining.push(base);
+    }
+  });
+
+  readBy.sort((a, b) => {
+    const ta = a.readAt ? Date.parse(a.readAt) : 0;
+    const tb = b.readAt ? Date.parse(b.readAt) : 0;
+    return tb - ta;
+  });
+
+  return {
+    totalRecipients: uniqueOtherIds.length,
+    readBy,
+    remaining,
   };
 }
 

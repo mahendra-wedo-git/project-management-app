@@ -44,6 +44,7 @@ import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import {
   deleteMessageOptimistic,
   editMessageOptimistic,
+  fetchChatGroupDetails,
   fetchChatMessages,
   openChatGroup,
   sendMessageOptimistic,
@@ -80,6 +81,7 @@ import {
   EmojiPickerModal,
   ForwardMessageModal,
   ImagePreviewModal,
+  MessageInfoModal,
   SearchMessagesModal,
 } from '../../components/chat/ChatModals';
 import {
@@ -159,6 +161,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     'composer' | ChatMessage | null
   >(null);
   const [selectedMessage, setSelectedMessage] = useState<ChatMessage | null>(null);
+  const [messageInfoTarget, setMessageInfoTarget] = useState<ChatMessage | null>(null);
   const [forwardingMessage, setForwardingMessage] = useState<ChatMessage | null>(null);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [previewImage, setPreviewImage] = useState<{
@@ -1236,6 +1239,34 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
               {selectedMessage.sender === currentUserId ? (
                 <>
+                  {!headerDisplay.isDm && !selectedMessage.isDeleted ? (
+                    <AnimatedScalePressable
+                      scaleTo={0.98}
+                      onPress={() => {
+                        const target = selectedMessage;
+                        setSelectedMessage(null);
+                        if (slug) {
+                          dispatch(fetchChatGroupDetails({ slug, groupId }));
+                        }
+                        setMessageInfoTarget(target);
+                      }}
+                      style={[
+                        styles.actionRow,
+                        { borderBottomColor: theme.borderSubtle00Color },
+                      ]}>
+                      <View
+                        style={[
+                          styles.actionIconWrap,
+                          { backgroundColor: theme.secondaryBackgroundActiveColor },
+                        ]}>
+                        <Info size={16} color={theme.primaryColour} />
+                      </View>
+                      <CustomText variant="Medium" weight="Medium">
+                        Message Info
+                      </CustomText>
+                    </AnimatedScalePressable>
+                  ) : null}
+
                   <AnimatedScalePressable
                     scaleTo={0.98}
                     onPress={() => {
@@ -1300,6 +1331,12 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       <ForwardMessageModal
         message={forwardingMessage}
         onClose={() => setForwardingMessage(null)}
+      />
+
+      <MessageInfoModal
+        message={messageInfoTarget}
+        group={group ?? null}
+        onClose={() => setMessageInfoTarget(null)}
       />
 
       <SearchMessagesModal

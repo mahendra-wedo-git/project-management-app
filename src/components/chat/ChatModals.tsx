@@ -14,6 +14,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ArrowRight,
   Check,
+  CheckCheck,
+  Clock,
   ExternalLink,
   Search,
   Send,
@@ -34,6 +36,7 @@ import {
   getChatGroupDisplay,
   getChatMemberAvatar,
   getChatMemberName,
+  getGroupMessageReadReceipt,
   getMessagePreviewText,
   openExternalUrl,
   resolveChatImageSource,
@@ -895,6 +898,264 @@ export const AddGroupMembersModal: React.FC<{
   );
 };
 
+export const MessageInfoModal: React.FC<{
+  message: ChatMessage | null;
+  group: ChatGroup | null;
+  onClose: () => void;
+}> = ({ message, group, onClose }) => {
+  const theme = useTheme();
+  const userProfile = useAppSelector(s => s.profile.userProfile);
+  const currentUserId = userProfile?.id || '';
+  const workspaceMembers = useAppSelector(s => s.workspace.workspaceMembers);
+  const membersById = useAppSelector(s => s.chat.membersById);
+
+  const memberMap = useMemo(
+    () => buildChatMemberMap(membersById, workspaceMembers, userProfile),
+    [membersById, workspaceMembers, userProfile],
+  );
+
+  const receipt = useMemo(
+    () => getGroupMessageReadReceipt(group, message, currentUserId, memberMap),
+    [group, message, currentUserId, memberMap],
+  );
+
+  const senderRecord = message ? memberMap[message.sender] : undefined;
+  const senderName = message
+    ? message.sender === currentUserId
+      ? 'You'
+      : getChatMemberName(senderRecord)
+    : '';
+  const previewText = message
+    ? getMessagePreviewText(message.content, message.attachments, message.isDeleted)
+    : '';
+
+  const sentTimeLabel = useMemo(() => {
+    if (!message?.createdAt) return '';
+    const dt = new Date(message.createdAt);
+    if (Number.isNaN(dt.getTime())) return '';
+    return dt.toLocaleString([], {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }, [message?.createdAt]);
+
+  const formatReadTime = (iso?: string | null): string => {
+    if (!iso) return '';
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return '';
+    const now = new Date();
+    const sameDay =
+      dt.getFullYear() === now.getFullYear() &&
+      dt.getMonth() === now.getMonth() &&
+      dt.getDate() === now.getDate();
+    if (sameDay) {
+      return dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    return dt.toLocaleString([], {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
+  return (
+    <ChatSheetModal
+      visible={message !== null}
+      onClose={onClose}
+      title="Message Info"
+      subtitle={
+        receipt.totalRecipients > 0
+          ? `Read by ${receipt.readBy.length} of ${receipt.totalRecipients} member${
+              receipt.totalRecipients === 1 ? '' : 's'
+            }`
+          : 'Group read receipts'
+      }
+      maxHeightRatio={0.82}>
+      {message ? (
+        <ScrollView
+          style={styles.infoScroll}
+          showsVerticalScrollIndicator={false}>
+          {/* Message Preview Card (matches timely-fronted) */}
+          <View
+            style={[
+              styles.forwardPreviewCard,
+              {
+                backgroundColor: theme.secondaryBackgroundDefaultColor,
+                borderColor: theme.borderSubtle01Color,
+              },
+            ]}>
+            <View
+              style={[
+                styles.forwardAccentBar,
+                { backgroundColor: theme.primaryColour },
+              ]}
+            />
+            <View style={styles.forwardPreviewBody}>
+              <View style={styles.infoPreviewHeader}>
+                <Avatar
+                  name={getChatMemberName(senderRecord, senderName)}
+                  uri={getChatMemberAvatar(senderRecord)}
+                  size={20}
+                  rounded
+                  fallbackBackgroundColor={theme.primary500Color}
+                />
+                <CustomText
+                  variant="XSmall"
+                  weight="Semibold"
+                  color={theme.primaryColour}
+                  numberOfLines={1}
+                  style={styles.flex1}>
+                  {senderName}
+                </CustomText>
+                {sentTimeLabel ? (
+                  <CustomText
+                    fontSize={10.5}
+                    lineHeight={14}
+                    color={theme.placeholderTextColor}>
+                    {sentTimeLabel}
+                  </CustomText>
+                ) : null}
+              </View>
+              <CustomText
+                variant="Small"
+                color={theme.primaryTextColor}
+                numberOfLines={3}>
+                {previewText || 'Attachment'}
+              </CustomText>
+            </View>
+          </View>
+
+          {/* Read By List */}
+          <View style={styles.infoSectionHeader}>
+            <CheckCheck size={15} color="#10B981" />
+            <CustomText
+              variant="Small"
+              weight="Semibold"
+              color={theme.primaryTextColor}>
+              Read by
+            </CustomText>
+          </View>
+
+          {receipt.readBy.length === 0 ? (
+            <View
+              style={[
+                styles.infoEmptyCard,
+                {
+                  backgroundColor: theme.secondaryBackgroundDefaultColor,
+                  borderColor: theme.borderSubtle01Color,
+                },
+              ]}>
+              <CustomText variant="Small" color={theme.placeholderTextColor}>
+                No one has read yet
+              </CustomText>
+            </View>
+          ) : (
+            <View style={styles.infoListWrap}>
+              {receipt.readBy.map(member => (
+                <View
+                  key={member.userId}
+                  style={[
+                    styles.infoMemberRow,
+                    { borderBottomColor: theme.borderSubtle00Color },
+                  ]}>
+                  <Avatar
+                    name={member.name}
+                    uri={member.avatar}
+                    size={36}
+                    rounded
+                    fallbackBackgroundColor={theme.primary500Color}
+                  />
+                  <View style={styles.flex1}>
+                    <CustomText
+                      variant="Medium"
+                      weight="Medium"
+                      color={theme.primaryTextColor}
+                      numberOfLines={1}>
+                      {member.name}
+                    </CustomText>
+                    {member.email ? (
+                      <CustomText
+                        variant="XSmall"
+                        color={theme.placeholderTextColor}
+                        numberOfLines={1}>
+                        {member.email}
+                      </CustomText>
+                    ) : null}
+                  </View>
+                  {member.readAt ? (
+                    <View style={styles.infoTimeBadge}>
+                      <CheckCheck size={13} color="#10B981" />
+                      <CustomText
+                        fontSize={11}
+                        lineHeight={14}
+                        color={theme.placeholderTextColor}>
+                        {formatReadTime(member.readAt)}
+                      </CustomText>
+                    </View>
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Yet to Read List */}
+          {receipt.remaining.length > 0 ? (
+            <>
+              <View style={[styles.infoSectionHeader, styles.infoSectionSpacing]}>
+                <Clock size={14} color={theme.placeholderTextColor} />
+                <CustomText
+                  variant="Small"
+                  weight="Semibold"
+                  color={theme.secondaryTextColor}>
+                  Yet to read ({receipt.remaining.length})
+                </CustomText>
+              </View>
+              <View style={styles.infoListWrap}>
+                {receipt.remaining.map(member => (
+                  <View
+                    key={member.userId}
+                    style={[
+                      styles.infoMemberRow,
+                      { borderBottomColor: theme.borderSubtle00Color },
+                    ]}>
+                    <Avatar
+                      name={member.name}
+                      uri={member.avatar}
+                      size={36}
+                      rounded
+                      fallbackBackgroundColor={theme.primary500Color}
+                    />
+                    <View style={styles.flex1}>
+                      <CustomText
+                        variant="Medium"
+                        weight="Medium"
+                        color={theme.secondaryTextColor}
+                        numberOfLines={1}>
+                        {member.name}
+                      </CustomText>
+                      {member.email ? (
+                        <CustomText
+                          variant="XSmall"
+                          color={theme.placeholderTextColor}
+                          numberOfLines={1}>
+                          {member.email}
+                        </CustomText>
+                      ) : null}
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </>
+          ) : null}
+        </ScrollView>
+      ) : null}
+    </ChatSheetModal>
+  );
+};
+
 const styles = StyleSheet.create({
   flex1: { flex: 1 },
   richText: { fontSize: 14.5, lineHeight: 20.5 },
@@ -1076,5 +1337,44 @@ const styles = StyleSheet.create({
   emptyCopy: {
     paddingVertical: 28,
     textAlign: 'center',
+  },
+  infoScroll: {
+    maxHeight: 440,
+  },
+  infoPreviewHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
+  infoSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 8,
+  },
+  infoSectionSpacing: {
+    marginTop: 16,
+  },
+  infoEmptyCard: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+  },
+  infoListWrap: {
+    marginBottom: 4,
+  },
+  infoMemberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 9,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  infoTimeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
 });
