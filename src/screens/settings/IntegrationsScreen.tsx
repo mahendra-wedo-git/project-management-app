@@ -48,7 +48,7 @@ export const IntegrationsScreen: React.FC<Props> = ({ navigation }) => {
               <CustomText
                 variant="XSmall"
                 weight="Semibold"
-                color={hasSlack ? '#10B981' : theme.placeholderTextColor}>
+                color={hasSlack ? theme.textSuccessColor : theme.placeholderTextColor}>
                 {hasSlack ? 'Installed' : 'Not connected'}
               </CustomText>
             </View>
@@ -75,7 +75,7 @@ export const IntegrationsScreen: React.FC<Props> = ({ navigation }) => {
               <CustomText
                 variant="XSmall"
                 weight="Semibold"
-                color={hasGithub ? '#10B981' : theme.placeholderTextColor}>
+                color={hasGithub ? theme.textSuccessColor : theme.placeholderTextColor}>
                 {hasGithub ? 'Installed' : 'Not connected'}
               </CustomText>
             </View>

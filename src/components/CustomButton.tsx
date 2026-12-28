@@ -7,12 +7,24 @@ import {
   ViewStyle,
 } from 'react-native';
 import { useTheme } from '../store/hooks';
-import { Colors } from '../theme/colors';
+import { BorderRadius, BorderWidth, ControlHeight, Shadows } from '../theme/tokens';
 import { CustomText } from './CustomText';
+
+export type ButtonVariant =
+  | 'primary'
+  | 'accent-primary'
+  | 'outline-primary'
+  | 'neutral-primary'
+  | 'danger'
+  | 'outline-danger'
+  | 'link-primary'
+  | 'link-neutral';
 
 export interface CustomButtonProps {
   text: string;
   onPress?: () => void;
+  variant?: ButtonVariant;
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   filled?: boolean;
   disabled?: boolean;
   loading?: boolean;
@@ -25,9 +37,21 @@ export interface CustomButtonProps {
   testID?: string;
 }
 
+const SIZE_MAP: Record<
+  NonNullable<CustomButtonProps['size']>,
+  { height: number; paddingHorizontal: number; textVariant: 'Small' | 'Medium' }
+> = {
+  sm: { height: ControlHeight.buttonSm, paddingHorizontal: 12, textVariant: 'Small' },
+  md: { height: ControlHeight.buttonMd, paddingHorizontal: 16, textVariant: 'Medium' },
+  lg: { height: ControlHeight.buttonLg, paddingHorizontal: 20, textVariant: 'Medium' },
+  xl: { height: ControlHeight.buttonTouch, paddingHorizontal: 20, textVariant: 'Medium' },
+};
+
 export const CustomButton: React.FC<CustomButtonProps> = ({
   text,
   onPress,
+  variant,
+  size = 'xl',
   filled = true,
   disabled = false,
   loading = false,
@@ -41,54 +65,121 @@ export const CustomButton: React.FC<CustomButtonProps> = ({
 }) => {
   const theme = useTheme();
   const isDisabled = disabled || loading;
+  const resolvedVariant: ButtonVariant =
+    variant ?? (filled ? 'primary' : 'neutral-primary');
+  const sizeTokens = SIZE_MAP[size];
 
-  const backgroundColor =
-    color ??
-    (filled && !isDisabled
-      ? theme.primaryColour
-      : isDisabled && filled
-      ? Colors.lightGreeyColor
-      : 'transparent');
+  let backgroundColor: string = 'transparent';
+  let resolvedTextColor: string = theme.primaryTextColor;
+  let resolvedBorderColor: string | undefined;
+  let applyShadow = false;
 
-  const resolvedTextColor =
-    textColor ??
-    (filled && !isDisabled
-      ? '#FFFFFF'
-      : isDisabled && filled
-      ? theme.textOnColorDisabled
-      : theme.primaryTextColor);
+  switch (resolvedVariant) {
+    case 'primary':
+      backgroundColor = isDisabled
+        ? theme.primaryDisabledColor
+        : theme.primaryColour;
+      resolvedTextColor = theme.textOnColor;
+      break;
+    case 'accent-primary':
+      backgroundColor = theme.primaryAccentBgColor;
+      resolvedTextColor = isDisabled
+        ? theme.primaryDisabledColor
+        : theme.primaryColour;
+      break;
+    case 'outline-primary':
+      backgroundColor = 'transparent';
+      resolvedTextColor = isDisabled
+        ? theme.primaryDisabledColor
+        : theme.primaryColour;
+      resolvedBorderColor = isDisabled
+        ? theme.primaryDisabledColor
+        : theme.primaryColour;
+      break;
+    case 'neutral-primary':
+      backgroundColor = theme.primaryBackgroundDefaultColor;
+      resolvedTextColor = isDisabled
+        ? theme.placeholderTextColor
+        : theme.secondaryTextColor;
+      resolvedBorderColor = theme.borderSubtle01Color;
+      applyShadow = !isDisabled;
+      break;
+    case 'danger':
+      backgroundColor = isDisabled
+        ? theme.borderErrorColor
+        : theme.textErrorColor;
+      resolvedTextColor = theme.textOnColor;
+      break;
+    case 'outline-danger':
+      backgroundColor = 'transparent';
+      resolvedTextColor = isDisabled
+        ? theme.borderErrorColor
+        : theme.textErrorColor;
+      resolvedBorderColor = isDisabled
+        ? theme.borderErrorColor
+        : theme.textErrorColor;
+      break;
+    case 'link-primary':
+      backgroundColor = 'transparent';
+      resolvedTextColor = isDisabled
+        ? theme.primaryDisabledColor
+        : theme.primaryColour;
+      break;
+    case 'link-neutral':
+      backgroundColor = 'transparent';
+      resolvedTextColor = isDisabled
+        ? theme.placeholderTextColor
+        : theme.tertiaryTextColor;
+      break;
+  }
+
+  if (color) {
+    backgroundColor = color;
+  }
+  if (textColor) {
+    resolvedTextColor = textColor;
+  }
 
   const borderStyle: ViewStyle =
-    filled || removeStroke
+    removeStroke || (!resolvedBorderColor && !borderColor)
       ? {}
       : {
-          borderWidth: 1,
-          borderColor: borderColor ?? theme.borderSubtle01Color,
+          borderWidth: BorderWidth.default,
+          borderColor: borderColor ?? resolvedBorderColor,
         };
 
   return (
     <TouchableOpacity
       testID={testID}
-      activeOpacity={0.75}
+      activeOpacity={0.78}
       disabled={isDisabled}
       onPress={onPress}
       style={[
         styles.button,
-        { backgroundColor },
+        {
+          height: sizeTokens.height,
+          paddingHorizontal: sizeTokens.paddingHorizontal,
+          backgroundColor,
+        },
         borderStyle,
+        applyShadow && !removeStroke ? Shadows.raised100 : null,
         style,
       ]}>
       {loading ? (
         <ActivityIndicator
           size="small"
-          color={filled ? '#FFFFFF' : theme.primaryColour}
+          color={
+            resolvedVariant === 'primary' || resolvedVariant === 'danger'
+              ? theme.textOnColor
+              : theme.primaryColour
+          }
         />
       ) : (
         <View style={styles.row}>
           {leftIcon ? <View style={styles.iconWrap}>{leftIcon}</View> : null}
           <CustomText
-            variant="Medium"
-            weight="Semibold"
+            variant={sizeTokens.textVariant}
+            weight="Medium"
             overrideColor
             color={resolvedTextColor}>
             {text}
@@ -101,12 +192,10 @@ export const CustomButton: React.FC<CustomButtonProps> = ({
 
 const styles = StyleSheet.create({
   button: {
-    height: 48,
     width: '100%',
-    borderRadius: 6,
+    borderRadius: BorderRadius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
   },
   row: {
     flexDirection: 'row',
@@ -114,6 +203,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconWrap: {
-    marginRight: 10,
+    marginRight: 8,
   },
 });

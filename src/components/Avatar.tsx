@@ -4,7 +4,6 @@ import { SvgUri } from 'react-native-svg';
 import { getBaseApi, resolveAssetUrl } from '../api/endpoints';
 import { authHeaders } from '../api/httpClient';
 import { useTheme } from '../store/hooks';
-import { getPaletteColor } from '../theme/colors';
 import type { MemberUser, ProjectModel } from '../types/models';
 import { formatReactionEmoji } from '../utils/htmlUtils';
 import { CustomText } from './CustomText';
@@ -22,7 +21,7 @@ export const MemberAvatar: React.FC<{
   avatar,
   name,
   size = 28,
-  index = 0,
+  index: _index = 0,
   rounded = true,
   fallbackBackgroundColor,
   fallbackIcon,
@@ -96,7 +95,7 @@ export const MemberAvatar: React.FC<{
           width: size,
           height: size,
           borderRadius: radius,
-          backgroundColor: fallbackBackgroundColor ?? getPaletteColor(index),
+          backgroundColor: fallbackBackgroundColor ?? theme.primary500Color,
         },
         style,
       ]}>
@@ -170,9 +169,7 @@ export const MemberAvatarStack: React.FC<{
               borderRadius: badgeRadius,
               marginLeft: -(size * 0.3),
               zIndex: visible.length + 1,
-              backgroundColor: theme.isDark
-                ? theme.tertiaryBackgroundDefaultColor
-                : theme.primaryBackgroundSelectedColour,
+              backgroundColor: theme.secondaryBackgroundActiveColor,
               borderColor: theme.primaryBackgroundDefaultColor,
             },
           ]}>
@@ -180,7 +177,7 @@ export const MemberAvatarStack: React.FC<{
             variant="XSmall"
             weight="Semibold"
             overrideColor
-            color={theme.isDark ? theme.primaryTextColor : theme.primaryColour}
+            color={theme.primaryColour}
             fontSize={9}>
             {`+${extra}`}
           </CustomText>

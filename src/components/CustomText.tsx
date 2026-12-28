@@ -5,6 +5,7 @@ import {
   FONT_FAMILY,
   FONT_SIZE,
   FONT_WEIGHT_MAP,
+  LETTER_SPACING,
   LINE_HEIGHT_RATIO,
 } from '../theme/typography';
 import type { FontWeightName, TextVariant } from '../types/enums';
@@ -38,7 +39,7 @@ export const CustomText: React.FC<CustomTextProps> = ({
   const resolvedLineHeight =
     lineHeight ?? Math.round(resolvedSize * LINE_HEIGHT_RATIO[variant]);
   const resolvedLetterSpacing =
-    letterSpacing ?? (variant ? -(resolvedSize * 0.02) : 0);
+    letterSpacing ?? (variant ? LETTER_SPACING[variant] : 0);
 
   const computedStyle: TextStyle = {
     fontFamily: FONT_FAMILY,

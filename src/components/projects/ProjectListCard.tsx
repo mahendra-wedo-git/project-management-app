@@ -23,6 +23,7 @@ import {
 import { getBaseApi, resolveAssetUrl } from '../../api/endpoints';
 import { authHeaders } from '../../api/httpClient';
 import { useTheme } from '../../store/hooks';
+import { BorderRadius, BorderWidth, Shadows } from '../../theme/tokens';
 import type {
   LabelItem,
   MemberUser,
@@ -93,6 +94,7 @@ export const ProjectCardSkeleton: React.FC = () => {
     <View
       style={[
         styles.card,
+        Shadows.raised100,
         {
           backgroundColor: theme.primaryBackgroundDefaultColor,
           borderColor: theme.borderSubtle01Color,
@@ -596,8 +598,8 @@ export const ProjectListCard: React.FC<ProjectListCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1,
-    borderRadius: 12,
+    borderWidth: BorderWidth.hairline,
+    borderRadius: BorderRadius.lg,
     overflow: 'hidden',
     marginBottom: 14,
   },

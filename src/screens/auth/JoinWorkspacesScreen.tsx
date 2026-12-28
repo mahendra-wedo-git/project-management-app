@@ -16,7 +16,6 @@ import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
 import { ShimmerCardList } from '../../components/ShimmerLoader';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
-import { getPaletteColor } from '../../theme/colors';
 import { updateIsOnboarded, updateProfile } from '../../store/slices/profileSlice';
 import { showToast } from '../../store/slices/uiSlice';
 import {
@@ -148,7 +147,7 @@ export const JoinWorkspacesScreen: React.FC = () => {
           <FlatList
             data={invitations}
             keyExtractor={(item, idx) => String(item?.id ?? idx)}
-            renderItem={({ item, index }) => {
+            renderItem={({ item }) => {
               const id = String(item.id);
               const selected = selectedIds.includes(id);
               const ws = item.workspace ?? {};
@@ -164,7 +163,7 @@ export const JoinWorkspacesScreen: React.FC = () => {
                         style={[
                           styles.logo,
                           styles.logoFallback,
-                          { backgroundColor: getPaletteColor(index) },
+                          { backgroundColor: theme.primary500Color },
                         ]}>
                         <CustomText
                           variant="Small"

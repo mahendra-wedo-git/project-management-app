@@ -1,6 +1,6 @@
 import { ThemeModeOption } from '../types/enums';
 import type { CustomThemeColors } from '../types/models';
-import { Colors } from './colors';
+import { Colors, PrimaryScale } from './colors';
 
 export const THEME_KEYS = {
   LIGHT: 'light',
@@ -16,7 +16,7 @@ export const DEFAULT_CUSTOM_THEME: CustomThemeColors = {
   primary: '#3F76FF',
   background: '#FFFFFF',
   text: '#171717',
-  sidebarBackground: '#FAFAFA',
+  sidebarBackground: '#F5F5F5',
   sidebarText: '#171717',
 };
 
@@ -62,7 +62,7 @@ export function convertHexToSpecificShade(shade: number, color: string): string 
     const newB = Math.floor(b + (255 - b) * decimalValue);
     return `rgba(${newR}, ${newG}, ${newB}, 1)`;
   }
-  const decimalValue = 1 - (shade - 100) / 100 / 10;
+  const decimalValue = 1 - Math.ceil((shade - 100) / 100) / 10;
   const newR = Math.ceil(r * decimalValue);
   const newG = Math.ceil(g * decimalValue);
   const newB = Math.ceil(b * decimalValue);
@@ -116,21 +116,39 @@ export interface ThemeTokens {
   primaryTextColor: string;
   secondaryTextColor: string;
   tertiaryTextColor: string;
+  text350Color: string;
   placeholderTextColor: string;
+  textPrimaryAccentColor: string;
   textOnColor: string;
   textOnColorDisabled: string;
   textErrorColor: string;
+  dangerPrimaryColor: string;
+  dangerSecondaryColor: string;
   textWarningColor: string;
   textSuccessColor: string;
   textDisabledColor: string;
   disabledButtonColor: string;
   primaryColour: string;
+  primaryHoverColor: string;
+  primary300Color: string;
+  primary500Color: string;
+  primaryDisabledColor: string;
+  primaryAccentBgColor: string;
   primaryBackgroundDefaultColor: string;
   secondaryBackgroundDefaultColor: string;
   tertiaryBackgroundDefaultColor: string;
+  canvasBackgroundColor: string;
+  layer2BackgroundColor: string;
+  errorBackgroundColor: string;
+  ghostHoverColor: string;
+  ghostActiveColor: string;
+  ghostSelectedColor: string;
   borderSubtle00Color: string;
   borderSubtle01Color: string;
   borderStrong01Color: string;
+  borderStrong02Color: string;
+  borderPrimaryColor: string;
+  borderErrorColor: string;
   borderDisabledColor: string;
   secondaryIcon: string;
   primaryBackgroundSelectedColour: string;
@@ -146,6 +164,21 @@ export interface ThemeTokens {
   toastSuccessBorderColor: string;
   toastWarningBorderColor: string;
   toastErrorBorderColor: string;
+  toastDefaultTextColor: string;
+  toastSuccessTextColor: string;
+  toastWarningTextColor: string;
+  toastErrorTextColor: string;
+  toastLoadingTextColor: string;
+  onboardingBackground100: string;
+  onboardingBackground200: string;
+  onboardingBackground300: string;
+  onboardingText100: string;
+  onboardingText200: string;
+  onboardingText300: string;
+  onboardingText400: string;
+  onboardingBorder100: string;
+  onboardingBorder200: string;
+  onboardingBorder300: string;
   shadowColorXS: string;
   navBarBackgroundColor: string;
   navBarTextColor: string;
@@ -170,6 +203,26 @@ export function buildThemeTokens(
   const primaryColour =
     theme === ThemeModeOption.custom ? custom.primary : Colors.primaryColor;
 
+  const primaryHoverColor =
+    theme === ThemeModeOption.custom
+      ? convertHexToSpecificShade(200, custom.primary)
+      : PrimaryScale[200];
+
+  const primary300Color =
+    theme === ThemeModeOption.custom
+      ? convertHexToSpecificShade(300, custom.primary)
+      : PrimaryScale[300];
+
+  const primary500Color =
+    theme === ThemeModeOption.custom
+      ? convertHexToSpecificShade(500, custom.primary)
+      : PrimaryScale[500];
+
+  const primaryDisabledColor =
+    theme === ThemeModeOption.custom
+      ? convertHexToSpecificShade(60, custom.primary)
+      : PrimaryScale[60];
+
   const primaryTextColor =
     theme === ThemeModeOption.light
       ? Colors.lightPrimaryTextColor
@@ -186,9 +239,10 @@ export function buildThemeTokens(
       ? Colors.lightPlaceholderTextColor
       : theme === ThemeModeOption.dark
       ? Colors.darkPlaceholderTextColor
-      : theme === ThemeModeOption.lightHighContrast ||
-        theme === ThemeModeOption.darkHighContrast
+      : theme === ThemeModeOption.lightHighContrast
       ? Colors.lightContrastPlaceholderTextColor
+      : theme === ThemeModeOption.darkHighContrast
+      ? Colors.darkContrastPlaceholderTextColor
       : custom.text;
 
   const secondaryTextColor =
@@ -213,16 +267,27 @@ export function buildThemeTokens(
       ? Colors.darkContrastTertiaryTextColor
       : custom.text;
 
+  const text350Color =
+    theme === ThemeModeOption.light
+      ? Colors.lightText350Color
+      : theme === ThemeModeOption.dark
+      ? Colors.darkText350Color
+      : theme === ThemeModeOption.lightHighContrast
+      ? Colors.lightContrastText350Color
+      : theme === ThemeModeOption.darkHighContrast
+      ? Colors.darkContrastText350Color
+      : custom.text;
+
   const borderSubtle00Color =
     theme === ThemeModeOption.light
       ? Colors.lightBorderSubtle00Color
       : theme === ThemeModeOption.dark
       ? Colors.darkBorderSubtle00Color
       : theme === ThemeModeOption.lightHighContrast
-      ? Colors.darkBorderSubtle00Color
+      ? Colors.lightContrastBorderSubtle00Color
       : theme === ThemeModeOption.darkHighContrast
-      ? Colors.lightBorderSubtle00Color
-      : convertHexToSpecificShade(100, custom.background);
+      ? Colors.darkContrastBorderSubtle00Color
+      : convertHexToSpecificShade(70, custom.background);
 
   const borderSubtle01Color =
     theme === ThemeModeOption.light
@@ -230,10 +295,10 @@ export function buildThemeTokens(
       : theme === ThemeModeOption.dark
       ? Colors.darkBorderSubtle01Color
       : theme === ThemeModeOption.lightHighContrast
-      ? Colors.darkBorderSubtle01Color
+      ? Colors.lightContrastBorderSubtle01Color
       : theme === ThemeModeOption.darkHighContrast
-      ? Colors.lightBorderSubtle01Color
-      : convertHexToSpecificShade(200, custom.background);
+      ? Colors.darkContrastBorderSubtle01Color
+      : convertHexToSpecificShade(80, custom.background);
 
   const borderStrong01Color =
     theme === ThemeModeOption.light
@@ -244,7 +309,18 @@ export function buildThemeTokens(
       ? Colors.lightContrastBorderStrongColor
       : theme === ThemeModeOption.darkHighContrast
       ? Colors.darkContrastBorderStrongColor
-      : convertHexToSpecificShade(300, custom.background);
+      : convertHexToSpecificShade(90, custom.background);
+
+  const borderStrong02Color =
+    theme === ThemeModeOption.light
+      ? Colors.lightBorderStrong02Color
+      : theme === ThemeModeOption.dark
+      ? Colors.darkBorderStrong02Color
+      : theme === ThemeModeOption.lightHighContrast
+      ? Colors.lightContrastBorderStrong02Color
+      : theme === ThemeModeOption.darkHighContrast
+      ? Colors.darkContrastBorderStrong02Color
+      : convertHexToSpecificShade(100, custom.background);
 
   const borderDisabledColor =
     theme === ThemeModeOption.light
@@ -252,10 +328,10 @@ export function buildThemeTokens(
       : theme === ThemeModeOption.dark
       ? Colors.darkBorderDisabledColor
       : theme === ThemeModeOption.lightHighContrast
-      ? Colors.darkBorderDisabledColor
+      ? Colors.lightContrastBorderSubtle00Color
       : theme === ThemeModeOption.darkHighContrast
-      ? Colors.lightBorderDisabledColor
-      : convertHexToSpecificShade(150, custom.background);
+      ? Colors.darkContrastBorderSubtle00Color
+      : convertHexToSpecificShade(80, custom.background);
 
   const primaryBackgroundDefaultColor =
     theme === ThemeModeOption.light || theme === ThemeModeOption.lightHighContrast
@@ -281,6 +357,20 @@ export function buildThemeTokens(
       ? Colors.darkTertiaryBackgroundDefaultColor
       : convertHexToSpecificShade(80, custom.background);
 
+  const canvasBackgroundColor =
+    theme === ThemeModeOption.custom
+      ? convertHexToSpecificShade(90, custom.background)
+      : isDark
+      ? Colors.darkCanvasBackgroundColor
+      : Colors.lightCanvasBackgroundColor;
+
+  const layer2BackgroundColor =
+    theme === ThemeModeOption.custom
+      ? convertHexToSpecificShade(100, custom.background)
+      : isDark
+      ? Colors.darkLayer2BackgroundColor
+      : Colors.lightLayer2BackgroundColor;
+
   const primaryBackgroundSelectedColour =
     theme === ThemeModeOption.light || theme === ThemeModeOption.lightHighContrast
       ? Colors.lightPrimaryBackgroundSelectedColor
@@ -305,13 +395,27 @@ export function buildThemeTokens(
           convertHexToSpecificShade(100, primaryColour),
         );
 
+  const primaryAccentBgColor =
+    theme === ThemeModeOption.custom
+      ? convertHexToSpecificShade(10, primaryColour)
+      : isDark
+      ? Colors.darkSecondaryBackgroundDefaultColor
+      : PrimaryScale[10];
+
   return {
     theme,
     isDark,
     primaryTextColor,
     secondaryTextColor,
     tertiaryTextColor,
+    text350Color,
     placeholderTextColor,
+    textPrimaryAccentColor:
+      theme === ThemeModeOption.custom
+        ? primaryColour
+        : isDark
+        ? Colors.darkTextPrimaryAccentColor
+        : Colors.lightTextPrimaryAccentColor,
     textOnColor: Colors.lightTextOnColorColor,
     textOnColorDisabled:
       theme === ThemeModeOption.light ||
@@ -327,6 +431,12 @@ export function buildThemeTokens(
         : isDark
         ? Colors.darkTextErrorColor
         : Colors.lightTextErrorColor,
+    dangerPrimaryColor: isDark
+      ? Colors.darkDangerPrimaryColor
+      : Colors.lightDangerPrimaryColor,
+    dangerSecondaryColor: isDark
+      ? Colors.darkDangerSecondaryColor
+      : Colors.lightDangerSecondaryColor,
     textWarningColor: isDark
       ? Colors.darkTextWarningColor
       : Colors.lightTextWarningColor,
@@ -345,12 +455,41 @@ export function buildThemeTokens(
         ? Colors.lightDisabledButtonColor
         : Colors.darkDisabledButtonColor,
     primaryColour,
+    primaryHoverColor,
+    primary300Color,
+    primary500Color,
+    primaryDisabledColor,
+    primaryAccentBgColor,
     primaryBackgroundDefaultColor,
     secondaryBackgroundDefaultColor,
     tertiaryBackgroundDefaultColor,
+    canvasBackgroundColor,
+    layer2BackgroundColor,
+    errorBackgroundColor: isDark
+      ? Colors.darkErrorBackgroundColor
+      : Colors.lightErrorBackgroundColor,
+    ghostHoverColor: isDark
+      ? Colors.darkGhostHoverColor
+      : Colors.lightGhostHoverColor,
+    ghostActiveColor: isDark
+      ? Colors.darkGhostActiveColor
+      : Colors.lightGhostActiveColor,
+    ghostSelectedColor: isDark
+      ? Colors.darkGhostSelectedColor
+      : Colors.lightGhostSelectedColor,
     borderSubtle00Color,
     borderSubtle01Color,
     borderStrong01Color,
+    borderStrong02Color,
+    borderPrimaryColor:
+      theme === ThemeModeOption.custom
+        ? convertHexToSpecificShade(40, primaryColour)
+        : isDark
+        ? Colors.darkBorderPrimaryColor
+        : Colors.lightBorderPrimaryColor,
+    borderErrorColor: isDark
+      ? Colors.darkBorderErrorColor
+      : Colors.lightBorderErrorColor,
     borderDisabledColor,
     secondaryIcon:
       theme === ThemeModeOption.light ||
@@ -381,10 +520,63 @@ export function buildThemeTokens(
     toastErrorColor: isDark
       ? Colors.toastErrorColorDark
       : Colors.toastErrorColorLight,
-    toastDefaultBorderColor: Colors.toastDefaultBorderColor,
-    toastSuccessBorderColor: Colors.toastSuccessBorderColor,
-    toastWarningBorderColor: Colors.toastWarningBorderColor,
-    toastErrorBorderColor: Colors.toastErrorBorderColor,
+    toastDefaultBorderColor: isDark
+      ? Colors.toastDefaultBorderColorDark
+      : Colors.toastDefaultBorderColorLight,
+    toastSuccessBorderColor: isDark
+      ? Colors.toastSuccessBorderColorDark
+      : Colors.toastSuccessBorderColorLight,
+    toastWarningBorderColor: isDark
+      ? Colors.toastWarningBorderColorDark
+      : Colors.toastWarningBorderColorLight,
+    toastErrorBorderColor: isDark
+      ? Colors.toastErrorBorderColorDark
+      : Colors.toastErrorBorderColorLight,
+    toastDefaultTextColor: isDark
+      ? Colors.toastDefaultTextColorDark
+      : Colors.toastDefaultTextColorLight,
+    toastSuccessTextColor: isDark
+      ? Colors.toastSuccessTextColorDark
+      : Colors.toastSuccessTextColorLight,
+    toastWarningTextColor: isDark
+      ? Colors.toastWarningTextColorDark
+      : Colors.toastWarningTextColorLight,
+    toastErrorTextColor: isDark
+      ? Colors.toastErrorTextColorDark
+      : Colors.toastErrorTextColorLight,
+    toastLoadingTextColor: isDark
+      ? Colors.toastLoadingTextColorDark
+      : Colors.toastLoadingTextColorLight,
+    onboardingBackground100: isDark
+      ? Colors.darkOnboardingBackground100
+      : Colors.lightOnboardingBackground100,
+    onboardingBackground200: isDark
+      ? Colors.darkOnboardingBackground200
+      : Colors.lightOnboardingBackground200,
+    onboardingBackground300: isDark
+      ? Colors.darkOnboardingBackground300
+      : Colors.lightOnboardingBackground300,
+    onboardingText100: isDark
+      ? Colors.darkOnboardingText100
+      : Colors.lightOnboardingText100,
+    onboardingText200: isDark
+      ? Colors.darkOnboardingText200
+      : Colors.lightOnboardingText200,
+    onboardingText300: isDark
+      ? Colors.darkOnboardingText300
+      : Colors.lightOnboardingText300,
+    onboardingText400: isDark
+      ? Colors.darkOnboardingText400
+      : Colors.lightOnboardingText400,
+    onboardingBorder100: isDark
+      ? Colors.darkOnboardingBorder100
+      : Colors.lightOnboardingBorder100,
+    onboardingBorder200: isDark
+      ? Colors.darkOnboardingBorder200
+      : Colors.lightOnboardingBorder200,
+    onboardingBorder300: isDark
+      ? Colors.darkOnboardingBorder300
+      : Colors.lightOnboardingBorder300,
     shadowColorXS: isDark ? Colors.darkShadowColorXS : Colors.lightShadowColorXS,
     navBarBackgroundColor:
       theme === ThemeModeOption.custom

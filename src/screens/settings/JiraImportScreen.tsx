@@ -68,7 +68,7 @@ export const JiraImportScreen: React.FC<Props> = ({ navigation }) => {
                     styles.stepCircle,
                     {
                       backgroundColor: done
-                        ? '#10B981'
+                        ? theme.textSuccessColor
                         : active
                         ? theme.primaryColour
                         : theme.secondaryBackgroundDefaultColor,

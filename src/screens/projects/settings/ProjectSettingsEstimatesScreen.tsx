@@ -235,7 +235,7 @@ export const ProjectSettingsEstimatesPanel: React.FC<{ projectId: string }> = ({
                         <Pencil size={15} color={theme.placeholderTextColor} />
                       </TouchableOpacity>
                       <TouchableOpacity onPress={() => handleDelete(est)} style={styles.iconBtn}>
-                        <Trash2 size={15} color="#EF4444" />
+                        <Trash2 size={15} color={theme.textErrorColor} />
                       </TouchableOpacity>
                     </View>
                   ) : null}

@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { resolveAssetUrl } from '../api/endpoints';
 import { useTheme } from '../store/hooks';
+import { BorderRadius, BorderWidth, Shadows } from '../theme/tokens';
 import { CustomText } from './CustomText';
 import { ShimmerBox } from './ShimmerLoader';
 
@@ -64,12 +65,13 @@ export const RecentActivitySection: React.FC<RecentActivitySectionProps> = ({
   containerStyle,
   titleWeight = 'Semibold',
   cardBackgroundColor,
-  cardBorderRadius = 8,
+  cardBorderRadius = BorderRadius.lg,
   maxItems = 20,
 }) => {
   const theme = useTheme();
   const cardSurfaceStyle = {
     borderColor: theme.borderSubtle01Color,
+    borderWidth: BorderWidth.hairline,
     borderRadius: cardBorderRadius,
     ...(cardBackgroundColor ? { backgroundColor: cardBackgroundColor } : null),
   };
@@ -103,7 +105,7 @@ export const RecentActivitySection: React.FC<RecentActivitySectionProps> = ({
           </CustomText>
         </View>
       ) : (
-        <View style={[styles.activityCard, cardSurfaceStyle]}>
+        <View style={[styles.activityCard, Shadows.raised100, cardSurfaceStyle]}>
           {activities.slice(0, maxItems).map((act: any, idx: number) => {
             const actorName = String(
               act.actor_detail?.display_name ||

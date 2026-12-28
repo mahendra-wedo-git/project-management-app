@@ -295,7 +295,7 @@ export const ChatListScreen: React.FC = () => {
           uri={avatar}
           size={38}
           rounded
-          fallbackBackgroundColor={theme.primaryColour}
+          fallbackBackgroundColor={theme.primary500Color}
           fallbackIcon={!isDm ? <Users size={17} color="#FFFFFF" /> : undefined}
         />
         <View style={styles.chatInfo}>
@@ -547,7 +547,12 @@ export const ChatListScreen: React.FC = () => {
                   key={m.id}
                   onPress={() => handleStartDm(m.id)}
                   style={[styles.memberRow, { borderBottomColor: theme.borderSubtle01Color }]}>
-                  <Avatar name={m.name} uri={m.avatar} size={36} />
+                  <Avatar
+                    name={m.name}
+                    uri={m.avatar}
+                    size={36}
+                    fallbackBackgroundColor={theme.primary500Color}
+                  />
                   <View style={styles.memberText}>
                     <CustomText variant="Medium" weight="Medium">
                       {m.name}
@@ -609,7 +614,12 @@ export const ChatListScreen: React.FC = () => {
                       )
                     }
                     style={[styles.memberRow, { borderBottomColor: theme.borderSubtle01Color }]}>
-                    <Avatar name={m.name} uri={m.avatar} size={32} />
+                    <Avatar
+                      name={m.name}
+                      uri={m.avatar}
+                      size={32}
+                      fallbackBackgroundColor={theme.primary500Color}
+                    />
                     <CustomText variant="Medium" style={styles.memberNameFlex}>
                       {m.name}
                     </CustomText>
@@ -794,7 +804,12 @@ export const ChatListScreen: React.FC = () => {
                     }
                   }}
                   style={[styles.memberRow, { borderBottomColor: theme.borderSubtle01Color }]}>
-                  <Avatar name={m.name} uri={m.avatar} size={30} />
+                  <Avatar
+                    name={m.name}
+                    uri={m.avatar}
+                    size={30}
+                    fallbackBackgroundColor={theme.primary500Color}
+                  />
                   <CustomText variant="Small" style={styles.memberNameFlex}>
                     {m.name}
                   </CustomText>

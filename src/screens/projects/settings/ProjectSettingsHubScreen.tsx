@@ -175,7 +175,7 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
                 <TouchableOpacity
                   onPress={() => pm.id && handleRemoveMember(pm.id, name)}
                   style={styles.iconBtn}>
-                  <Trash2 size={16} color="#EF4444" />
+                  <Trash2 size={16} color={theme.textErrorColor} />
                 </TouchableOpacity>
               ) : null}
             </View>

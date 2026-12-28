@@ -180,7 +180,7 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
                     <TouchableOpacity
                       onPress={() => wm.id && handleRemoveMember(wm.id, name)}
                       style={styles.iconBtn}>
-                      <Trash2 size={16} color="#EF4444" />
+                      <Trash2 size={16} color={theme.textErrorColor} />
                     </TouchableOpacity>
                   ) : null}
                 </TouchableOpacity>
@@ -221,7 +221,7 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
                   <TouchableOpacity
                     onPress={() => handleCancelInvite(inv.id, inv.email)}
                     style={styles.iconBtn}>
-                    <Trash2 size={16} color="#EF4444" />
+                    <Trash2 size={16} color={theme.textErrorColor} />
                   </TouchableOpacity>
                 ) : null}
               </View>

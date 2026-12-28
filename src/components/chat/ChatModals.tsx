@@ -297,7 +297,12 @@ export const ForwardMessageModal: React.FC<{
                     styles.row,
                     { borderBottomColor: theme.borderSubtle01Color },
                   ]}>
-                  <Avatar name={display.title} uri={display.avatar} size={36} />
+                  <Avatar
+                    name={display.title}
+                    uri={display.avatar}
+                    size={36}
+                    fallbackBackgroundColor={theme.primary500Color}
+                  />
                   <View style={styles.flex1}>
                     <CustomText variant="Medium" weight="Medium">
                       {display.title}
@@ -588,7 +593,12 @@ export const AddGroupMembersModal: React.FC<{
                       styles.row,
                       { borderBottomColor: theme.borderSubtle01Color },
                     ]}>
-                    <Avatar name={m.name} uri={m.avatar} size={34} />
+                    <Avatar
+                      name={m.name}
+                      uri={m.avatar}
+                      size={34}
+                      fallbackBackgroundColor={theme.primary500Color}
+                    />
                     <View style={styles.flex1}>
                       <CustomText variant="Medium" weight="Medium">
                         {m.name}

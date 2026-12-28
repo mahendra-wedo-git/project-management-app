@@ -244,16 +244,13 @@ export const ProjectSettingsGeneralPanel: React.FC<{ projectId: string }> = ({ p
       <View style={[styles.dangerSection, { borderTopColor: theme.borderSubtle01Color }]}>
         <CustomButton
           text="Leave Project"
-          filled={false}
-          borderColor="#EF4444"
-          textColor="#EF4444"
+          variant="outline-danger"
           onPress={handleLeave}
         />
         {isAdmin ? (
           <CustomButton
             text="Delete Project"
-            color="#EF4444"
-            textColor="#FFFFFF"
+            variant="danger"
             onPress={handleDelete}
           />
         ) : null}

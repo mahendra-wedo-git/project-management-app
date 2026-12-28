@@ -301,7 +301,7 @@ export const PageDetailScreen: React.FC<Props> = ({ navigation, route }) => {
             ) : null}
             {canEdit ? (
               <TouchableOpacity onPress={handleDeletePage} style={styles.iconBtn}>
-                <Trash2 size={19} color="#EF4444" />
+                <Trash2 size={19} color={theme.textErrorColor} />
               </TouchableOpacity>
             ) : null}
           </View>

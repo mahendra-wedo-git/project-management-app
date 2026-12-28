@@ -15,6 +15,8 @@ import {
 } from 'react-hook-form';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { useTheme } from '../store/hooks';
+import { BorderRadius, BorderWidth, ControlHeight, Spacing } from '../theme/tokens';
+import { FONT_FAMILY } from '../theme/typography';
 import { CustomText } from './CustomText';
 
 interface FormInputProps<T extends FieldValues>
@@ -50,11 +52,10 @@ export function FormInput<T extends FieldValues>({
       name={name}
       render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => {
         const borderColor = error
-          ? '#FD1100'
+          ? theme.textErrorColor
           : focused
           ? theme.primaryColour
           : theme.borderSubtle01Color;
-        const borderWidth = error || focused ? 2 : 1;
 
         return (
           <View style={[styles.container, containerStyle]}>
@@ -63,7 +64,7 @@ export function FormInput<T extends FieldValues>({
                 <CustomText
                   variant="Small"
                   weight="Medium"
-                  color={theme.tertiaryTextColor}>
+                  color={theme.secondaryTextColor}>
                   {label}
                 </CustomText>
                 {required ? (
@@ -82,11 +83,27 @@ export function FormInput<T extends FieldValues>({
                 styles.inputWrap,
                 {
                   borderColor,
-                  borderWidth,
+                  borderWidth: BorderWidth.default,
                   backgroundColor: theme.primaryBackgroundDefaultColor,
-                  minHeight: multiline ? 96 : 48,
+                  minHeight: multiline ? 96 : ControlHeight.inputTouch,
                   alignItems: multiline ? 'flex-start' : 'center',
                 },
+                focused && !error
+                  ? {
+                      shadowColor: theme.primaryColour,
+                      shadowOffset: { width: 0, height: 0 },
+                      shadowOpacity: 0.2,
+                      shadowRadius: 3,
+                    }
+                  : null,
+                error
+                  ? {
+                      shadowColor: theme.textErrorColor,
+                      shadowOffset: { width: 0, height: 0 },
+                      shadowOpacity: 0.2,
+                      shadowRadius: 3,
+                    }
+                  : null,
               ]}>
               <TextInput
                 value={value != null ? String(value) : ''}
@@ -143,28 +160,29 @@ export function FormInput<T extends FieldValues>({
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 14,
+    marginBottom: Spacing[3.5],
   },
   labelRow: {
     flexDirection: 'row',
-    marginBottom: 6,
+    marginBottom: Spacing[1.5],
   },
   inputWrap: {
     flexDirection: 'row',
-    borderRadius: 6,
-    paddingHorizontal: 14,
+    borderRadius: BorderRadius.md,
+    paddingHorizontal: Spacing[3],
   },
   input: {
     flex: 1,
-    fontSize: 14,
-    fontWeight: '500',
+    fontFamily: FONT_FAMILY,
+    fontSize: 13, // matches timely-fronted Input text-body-xs-regular
+    fontWeight: '400',
     paddingVertical: 10,
   },
   eyeBtn: {
-    paddingLeft: 8,
+    paddingLeft: Spacing[2],
     justifyContent: 'center',
   },
   errorText: {
-    marginTop: 4,
+    marginTop: Spacing[1],
   },
 });

@@ -53,7 +53,7 @@ export const BillingPlansScreen: React.FC<Props> = ({ navigation }) => {
             'Custom workflows, states, and labels',
           ].map(feat => (
             <View key={feat} style={styles.featRow}>
-              <CheckCircle2 size={16} color="#10B981" />
+              <CheckCircle2 size={16} color={theme.textSuccessColor} />
               <CustomText variant="Small">{feat}</CustomText>
             </View>
           ))}

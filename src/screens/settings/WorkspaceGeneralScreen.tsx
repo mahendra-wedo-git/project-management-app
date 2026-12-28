@@ -234,16 +234,13 @@ export const WorkspaceGeneralScreen: React.FC<Props> = ({ navigation }) => {
         <View style={[styles.dangerSection, { borderTopColor: theme.borderSubtle01Color }]}>
           <CustomButton
             text="Leave Workspace"
-            filled={false}
-            borderColor="#EF4444"
-            textColor="#EF4444"
+            variant="outline-danger"
             onPress={handleLeave}
           />
           {isAdmin ? (
             <CustomButton
               text="Delete Workspace"
-              color="#EF4444"
-              textColor="#FFFFFF"
+              variant="danger"
               onPress={handleDelete}
             />
           ) : null}

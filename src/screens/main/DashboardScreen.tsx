@@ -35,7 +35,8 @@ import { RecentActivitySection } from '../../components/RecentActivitySection';
 import { GlobalSearchSheet } from '../../sheets/GlobalSearchSheet';
 import { WorkspaceSwitcherSheet } from '../../sheets/WorkspaceSwitcherSheet';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
-import { getPaletteColor } from '../../theme/colors';
+import { ErrorScale, getPaletteColor } from '../../theme/colors';
+import { BorderRadius, BorderWidth, Shadows } from '../../theme/tokens';
 import {
   fetchDashboard,
   fetchIssuesClosedByMonth,
@@ -627,8 +628,8 @@ export const DashboardScreen: React.FC = () => {
   );
 
   const overdueHeaderBg = theme.isDark
-    ? 'rgba(239, 68, 68, 0.14)'
-    : '#FDF2F2';
+    ? 'rgba(220, 62, 62, 0.14)'
+    : ErrorScale[20];
   const isDashboardLoading =
     dashboardState === StateEnum.loading && !refreshing;
   const isClosedLoading =
@@ -755,8 +756,9 @@ export const DashboardScreen: React.FC = () => {
           <View
             style={[
               styles.createProjectCard,
+              Shadows.raised100,
               {
-                backgroundColor: theme.secondaryBackgroundDefaultColor,
+                backgroundColor: theme.primaryBackgroundDefaultColor,
                 borderColor: theme.borderSubtle01Color,
               },
             ]}>
@@ -787,6 +789,7 @@ export const DashboardScreen: React.FC = () => {
                   key={card.key}
                   style={[
                     styles.gridCard,
+                    Shadows.raised100,
                     {
                       backgroundColor: theme.primaryBackgroundDefaultColor,
                       borderColor: theme.borderSubtle01Color,
@@ -839,6 +842,7 @@ export const DashboardScreen: React.FC = () => {
             style={[
               styles.box,
               styles.stateCard,
+              Shadows.raised100,
               {
                 backgroundColor: theme.primaryBackgroundDefaultColor,
                 borderColor: theme.borderSubtle01Color,
@@ -944,6 +948,7 @@ export const DashboardScreen: React.FC = () => {
             style={[
               styles.box,
               styles.closedCard,
+              Shadows.raised100,
               {
                 backgroundColor: theme.primaryBackgroundDefaultColor,
                 borderColor: theme.borderSubtle01Color,
@@ -1006,6 +1011,7 @@ export const DashboardScreen: React.FC = () => {
           <View
             style={[
               styles.box,
+              Shadows.raised100,
               {
                 backgroundColor: theme.primaryBackgroundDefaultColor,
                 borderColor: theme.borderSubtle01Color,
@@ -1226,8 +1232,8 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   createProjectCard: {
-    borderWidth: 1,
-    borderRadius: 8,
+    borderWidth: BorderWidth.hairline,
+    borderRadius: BorderRadius.lg,
     padding: 16,
     marginBottom: 18,
   },
@@ -1243,8 +1249,8 @@ const styles = StyleSheet.create({
   },
   gridCard: {
     flex: 1,
-    borderWidth: 1,
-    borderRadius: 8,
+    borderWidth: BorderWidth.hairline,
+    borderRadius: BorderRadius.lg,
     padding: 14,
   },
   statValue: {
@@ -1257,8 +1263,8 @@ const styles = StyleSheet.create({
     marginTop: 22,
   },
   box: {
-    borderWidth: 1,
-    borderRadius: 8,
+    borderWidth: BorderWidth.hairline,
+    borderRadius: BorderRadius.lg,
     overflow: 'hidden',
   },
   overdueHeaderRow: {

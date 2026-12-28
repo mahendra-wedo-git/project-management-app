@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { ArrowLeft, ChevronLeft, X } from 'lucide-react-native';
 import { useTheme } from '../store/hooks';
+import { BorderWidth, ControlHeight, Spacing } from '../theme/tokens';
 import { CustomText } from './CustomText';
 
 interface CustomAppBarProps {
@@ -32,7 +33,7 @@ export const CustomAppBar: React.FC<CustomAppBarProps> = ({
         {
           backgroundColor: backgroundColor ?? theme.primaryBackgroundDefaultColor,
           borderBottomColor: theme.borderSubtle01Color,
-          borderBottomWidth: elevation ? 1 : 0,
+          borderBottomWidth: elevation ? BorderWidth.default : 0,
         },
       ]}>
       <View style={styles.leftSlot}>
@@ -69,10 +70,10 @@ export const CustomAppBar: React.FC<CustomAppBarProps> = ({
 
 const styles = StyleSheet.create({
   bar: {
-    height: 52,
+    height: ControlHeight.appBar,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: Spacing[3],
   },
   leftSlot: {
     minWidth: 40,

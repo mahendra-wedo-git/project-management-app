@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../store/hooks';
+import { BorderRadius, BorderWidth, Shadows } from '../theme/tokens';
 import { CustomText } from './CustomText';
 
 interface AppBottomSheetProps {
@@ -95,8 +96,11 @@ export const AppBottomSheet: React.FC<AppBottomSheetProps> = ({
             onPress={() => {}}
             style={[
               styles.sheet,
+              Shadows.md,
               {
-                backgroundColor: theme.primaryBackgroundDefaultColor,
+                backgroundColor: theme.layer2BackgroundColor,
+                borderTopColor: theme.borderSubtle01Color,
+                borderTopWidth: BorderWidth.hairline,
                 maxHeight,
                 paddingBottom: Math.max(insets.bottom, 16),
               },
@@ -153,8 +157,8 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    borderTopLeftRadius: BorderRadius.sheet,
+    borderTopRightRadius: BorderRadius.sheet,
     paddingTop: 10,
     width: '100%',
   },

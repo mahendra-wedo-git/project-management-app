@@ -138,7 +138,7 @@ export const ProjectSettingsStatesPanel: React.FC<{ projectId: string }> = ({ pr
                     </TouchableOpacity>
                     {!state.default && items.length > 1 ? (
                       <TouchableOpacity onPress={() => handleDelete(state)} style={styles.iconBtn}>
-                        <Trash2 size={15} color="#EF4444" />
+                        <Trash2 size={15} color={theme.textErrorColor} />
                       </TouchableOpacity>
                     ) : null}
                   </View>

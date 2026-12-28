@@ -16,7 +16,7 @@ import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
 import { clearAllAppState } from '../../store/bootstrap';
 import { useAppDispatch, useTheme } from '../../store/hooks';
-import { Colors } from '../../theme/colors';
+import { BorderRadius, BorderWidth, Shadows } from '../../theme/tokens';
 import type { RootStackParamList } from '../../navigation/types';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -61,9 +61,13 @@ export const OnboardingScreen: React.FC = () => {
         <View
           style={[
             styles.card,
-            { backgroundColor: theme.secondaryBackgroundDefaultColor },
+            Shadows.onboardingSm,
+            {
+              backgroundColor: theme.onboardingBackground200,
+              borderColor: theme.onboardingBorder200,
+            },
           ]}>
-          <CustomText variant="Small" color="rgba(82, 82, 82, 1)">
+          <CustomText variant="Small" color={theme.tertiaryTextColor}>
             FIR 3
           </CustomText>
           <CustomText
@@ -75,30 +79,30 @@ export const OnboardingScreen: React.FC = () => {
             Add Responsive Design Landing Page
           </CustomText>
           <View style={styles.chipRow}>
-            <View style={styles.chipBox}>
+            <View style={[styles.chipBox, { borderColor: theme.borderStrong01Color }]}>
               <SvgAssets.graphIcon width={12} height={12} color="#F97316" />
             </View>
             <View style={styles.avatarRow}>
-              <Image source={ImageAssets.avatar2} style={styles.miniAvatar} />
+              <Image source={ImageAssets.avatar2} style={[styles.miniAvatar, { borderColor: theme.borderStrong01Color }]} />
               <Image
                 source={ImageAssets.avatar1}
-                style={[styles.miniAvatar, styles.overlapAvatar]}
+                style={[styles.miniAvatar, styles.overlapAvatar, { borderColor: theme.borderStrong01Color }]}
               />
-              <View style={[styles.miniAvatar, styles.overlapAvatar, styles.plusBadge]}>
-                <CustomText variant="XSmall" weight="Medium" color="#525252">
+              <View style={[styles.miniAvatar, styles.overlapAvatar, styles.plusBadge, { backgroundColor: theme.secondaryBackgroundDefaultColor, borderColor: theme.borderStrong01Color }]}>
+                <CustomText variant="XSmall" weight="Medium" color={theme.tertiaryTextColor}>
                   +2
                 </CustomText>
               </View>
             </View>
-            <View style={styles.chipBox}>
+            <View style={[styles.chipBox, { borderColor: theme.borderStrong01Color }]}>
               <View style={styles.purpleDot} />
-              <CustomText variant="XSmall" color="#686868">
+              <CustomText variant="XSmall" color={theme.tertiaryTextColor}>
                 3 Labels
               </CustomText>
             </View>
-            <View style={styles.chipBox}>
-              <Calendar size={13} color={Colors.lightTextErrorColor} />
-              <CustomText variant="XSmall" color="#686868" style={styles.ml4}>
+            <View style={[styles.chipBox, { borderColor: theme.borderStrong01Color }]}>
+              <Calendar size={13} color={theme.textErrorColor} />
+              <CustomText variant="XSmall" color={theme.tertiaryTextColor} style={styles.ml4}>
                 21 Jun
               </CustomText>
             </View>
@@ -112,11 +116,15 @@ export const OnboardingScreen: React.FC = () => {
         <View
           style={[
             styles.card,
-            { backgroundColor: theme.primaryBackgroundDefaultColor },
+            Shadows.onboardingSm,
+            {
+              backgroundColor: theme.onboardingBackground200,
+              borderColor: theme.onboardingBorder200,
+            },
           ]}>
           <View style={styles.rowStart}>
-            <View style={styles.greenIconBox}>
-              <SvgAssets.cyclesIcon width={20} height={20} color="#16A34A" />
+            <View style={[styles.greenIconBox, { backgroundColor: theme.successBackgroundColor }]}>
+              <SvgAssets.cyclesIcon width={20} height={20} color={theme.textSuccessColor} />
             </View>
             <View>
               <CustomText
@@ -125,42 +133,43 @@ export const OnboardingScreen: React.FC = () => {
                 color={theme.primaryTextColor}>
                 Release 0.9
               </CustomText>
-              <CustomText variant="XSmall" color="#A3A3A3">
+              <CustomText variant="XSmall" color={theme.placeholderTextColor}>
                 Current
               </CustomText>
             </View>
           </View>
           <View style={[styles.rowBetween, styles.mt12]}>
-            <View style={styles.datePill}>
-              <CustomText variant="XSmall" weight="Medium" color="#686868">
+            <View style={[styles.datePill, { backgroundColor: theme.secondaryBackgroundDefaultColor }]}>
+              <CustomText variant="XSmall" weight="Medium" color={theme.tertiaryTextColor}>
                 24 Jul → 12 Aug
               </CustomText>
             </View>
             <View style={styles.avatarRow}>
-              <Image source={ImageAssets.avatar2} style={styles.miniAvatarSm} />
+              <Image source={ImageAssets.avatar2} style={[styles.miniAvatarSm, { borderColor: theme.borderStrong01Color }]} />
               <Image
                 source={ImageAssets.avatar1}
-                style={[styles.miniAvatarSm, styles.overlapAvatar]}
+                style={[styles.miniAvatarSm, styles.overlapAvatar, { borderColor: theme.borderStrong01Color }]}
               />
               <View
                 style={[
                   styles.miniAvatarSm,
                   styles.overlapAvatar,
                   styles.plusBadge,
+                  { backgroundColor: theme.secondaryBackgroundDefaultColor, borderColor: theme.borderStrong01Color },
                 ]}>
-                <CustomText fontSize={10} weight="Medium" color="#525252">
+                <CustomText fontSize={10} weight="Medium" color={theme.tertiaryTextColor}>
                   +2
                 </CustomText>
               </View>
             </View>
           </View>
           <View style={[styles.rowBetween, styles.mt12]}>
-            <CustomText variant="Small" weight="Medium" color="#525252">
+            <CustomText variant="Small" weight="Medium" color={theme.tertiaryTextColor}>
               5 days left
             </CustomText>
             <View style={styles.rowStart}>
-              <Star size={16} color="#525252" />
-              <MoreHorizontal size={16} color="#525252" style={styles.ml12} />
+              <Star size={16} color={theme.tertiaryTextColor} />
+              <MoreHorizontal size={16} color={theme.tertiaryTextColor} style={styles.ml12} />
             </View>
           </View>
         </View>
@@ -171,11 +180,15 @@ export const OnboardingScreen: React.FC = () => {
       <View
         style={[
           styles.card,
-          { backgroundColor: theme.primaryBackgroundDefaultColor },
+          Shadows.onboardingSm,
+          {
+            backgroundColor: theme.onboardingBackground200,
+            borderColor: theme.onboardingBorder200,
+          },
         ]}>
         <View style={styles.rowStart}>
-          <View style={styles.greenIconBox}>
-            <SvgAssets.cyclesIcon width={20} height={20} color="#16A34A" />
+          <View style={[styles.greenIconBox, { backgroundColor: theme.successBackgroundColor }]}>
+            <SvgAssets.cyclesIcon width={20} height={20} color={theme.textSuccessColor} />
           </View>
           <View>
             <CustomText
@@ -184,29 +197,29 @@ export const OnboardingScreen: React.FC = () => {
               color={theme.primaryTextColor}>
               Module Title
             </CustomText>
-            <CustomText variant="XSmall" color="#A3A3A3">
+            <CustomText variant="XSmall" color={theme.placeholderTextColor}>
               In Progress
             </CustomText>
           </View>
         </View>
         <View style={[styles.rowBetween, styles.mt12]}>
-          <CustomText variant="XSmall" weight="Medium" color="#262626">
+          <CustomText variant="XSmall" weight="Medium" color={theme.secondaryTextColor}>
             30% complete
           </CustomText>
-          <CustomText variant="XSmall" weight="Medium" color="#262626">
+          <CustomText variant="XSmall" weight="Medium" color={theme.secondaryTextColor}>
             6 days left
           </CustomText>
         </View>
-        <View style={styles.progressTrack}>
-          <View style={styles.progressFill} />
+        <View style={[styles.progressTrack, { backgroundColor: theme.borderSubtle01Color }]}>
+          <View style={[styles.progressFill, { backgroundColor: theme.textSuccessColor }]} />
         </View>
         <View style={styles.rowBetween}>
-          <CustomText variant="XSmall" color="#686868">
+          <CustomText variant="XSmall" color={theme.tertiaryTextColor}>
             Start Jun 21 · End Jul 16
           </CustomText>
           <View style={styles.rowStart}>
-            <Star size={16} color="#525252" />
-            <MoreHorizontal size={16} color="#525252" style={styles.ml12} />
+            <Star size={16} color={theme.tertiaryTextColor} />
+            <MoreHorizontal size={16} color={theme.tertiaryTextColor} style={styles.ml12} />
           </View>
         </View>
       </View>
@@ -217,7 +230,11 @@ export const OnboardingScreen: React.FC = () => {
     <SafeAreaView
       style={[
         styles.root,
-        { backgroundColor: '#F4F7FB' },
+        {
+          backgroundColor: theme.isDark
+            ? theme.canvasBackgroundColor
+            : theme.onboardingBackground100,
+        },
       ]}>
       <View style={styles.topSpacer} />
       <ScrollView
@@ -301,13 +318,9 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 460,
-    borderRadius: 6,
+    borderRadius: BorderRadius.lg,
+    borderWidth: BorderWidth.hairline,
     padding: 16,
-    shadowColor: Colors.primaryColor,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
-    elevation: 4,
   },
   cardTitle: {
     marginTop: 8,
@@ -404,7 +417,6 @@ const styles = StyleSheet.create({
   progressFill: {
     width: '33%',
     height: 4,
-    backgroundColor: '#16A34A',
   },
   slideTitle: {
     marginTop: 28,

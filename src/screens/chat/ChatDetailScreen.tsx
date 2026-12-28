@@ -438,7 +438,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                 uri={getChatMemberAvatar(sender)}
                 size={30}
                 rounded
-                fallbackBackgroundColor={theme.primaryColour}
+                fallbackBackgroundColor={theme.primary500Color}
               />
             ) : (
               <View style={styles.avatarSpacer} />
@@ -450,10 +450,10 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
               styles.bubble,
               {
                 backgroundColor: isMe
-                  ? theme.primaryColour
+                  ? theme.primary300Color
                   : theme.secondaryBackgroundDefaultColor,
                 borderColor: isMe
-                  ? theme.primaryColour
+                  ? theme.primary300Color
                   : theme.borderSubtle01Color,
               },
             ]}>
@@ -461,7 +461,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
               <CustomText
                 variant="XSmall"
                 weight="Semibold"
-                color={theme.primaryColour}>
+                color={theme.primary500Color}>
                 {senderName}
               </CustomText>
             ) : null}
@@ -495,7 +495,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                   <ChatRichText
                     text={plain}
                     color={isMe ? '#FFFFFF' : theme.primaryTextColor}
-                    linkColor={isMe ? '#FFFFFF' : theme.primaryColour}
+                    linkColor={isMe ? '#FFFFFF' : theme.primary300Color}
                   />
                 ) : null}
 
@@ -627,7 +627,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
             uri={headerDisplay.avatar}
             size={36}
             rounded
-            fallbackBackgroundColor={theme.primaryColour}
+            fallbackBackgroundColor={theme.primary500Color}
             fallbackIcon={
               !headerDisplay.isDm ? (
                 <Users size={16} color="#FFFFFF" />
@@ -988,8 +988,8 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                     <TouchableOpacity
                       onPress={() => handleDeleteMsg(selectedMessage)}
                       style={styles.sheetRow}>
-                      <Trash2 size={18} color="#EF4444" />
-                      <CustomText variant="Medium" color="#EF4444">
+                      <Trash2 size={18} color={theme.textErrorColor} />
+                      <CustomText variant="Medium" color={theme.textErrorColor}>
                         Delete Message
                       </CustomText>
                     </TouchableOpacity>

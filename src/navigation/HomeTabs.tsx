@@ -26,6 +26,7 @@ import { initializeChatWorkspace } from '../store/slices/chatSlice';
 import { setSelectedTabIndex } from '../store/slices/uiSlice';
 import { ThemeModeOption } from '../types/enums';
 import { CustomText } from '../components/CustomText';
+import { BorderWidth, Shadows } from '../theme/tokens';
 import { convertHexToSpecificShade } from '../theme/themeManager';
 import type { HomeTabParamList } from './types';
 import { DashboardScreen } from '../screens/main/DashboardScreen';
@@ -258,12 +259,14 @@ const FloatingTabBar: React.FC<
         }}
         style={[
           styles.tabBar,
+          Shadows.sm,
           {
             backgroundColor:
               theme.theme === ThemeModeOption.custom
                 ? theme.navBarBackgroundColor
-                : theme.primaryBackgroundDefaultColor,
+                : theme.layer2BackgroundColor,
             borderColor: theme.borderSubtle01Color,
+            borderWidth: BorderWidth.default,
           },
         ]}
       >
@@ -357,13 +360,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     height: 60,
     borderRadius: 32,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: BorderWidth.default,
     paddingHorizontal: 6,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 8,
   },
   tabItem: {
     position: 'relative',

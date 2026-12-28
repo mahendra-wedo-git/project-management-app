@@ -10,6 +10,7 @@ import {
 } from 'lucide-react-native';
 import { useAppDispatch, useAppSelector, useTheme } from '../store/hooks';
 import { hideToast } from '../store/slices/uiSlice';
+import { BorderRadius, BorderWidth, Shadows, Spacing } from '../theme/tokens';
 import { ToastType } from '../types/enums';
 import { CustomText } from './CustomText';
 
@@ -47,6 +48,15 @@ export const ToastBanner: React.FC = () => {
       ? theme.toastErrorBorderColor
       : theme.toastDefaultBorderColor;
 
+  const textColor =
+    toast.type === ToastType.success
+      ? theme.toastSuccessTextColor
+      : toast.type === ToastType.warning
+      ? theme.toastWarningTextColor
+      : toast.type === ToastType.failure
+      ? theme.toastErrorTextColor
+      : theme.toastDefaultTextColor;
+
   const IconComponent =
     toast.type === ToastType.success
       ? CheckCircle2
@@ -56,25 +66,22 @@ export const ToastBanner: React.FC = () => {
       ? AlertTriangle
       : Info;
 
-  const iconColor =
-    toast.type === ToastType.success
-      ? theme.textSuccessColor
-      : toast.type === ToastType.failure
-      ? theme.textErrorColor
-      : toast.type === ToastType.warning
-      ? '#F59E0B'
-      : theme.primaryColour;
-
   return (
     <View
       pointerEvents="box-none"
       style={[styles.wrapper, { bottom: Math.max(insets.bottom + 16, 24) }]}>
-      <View style={[styles.card, { backgroundColor: bg, borderColor }]}>
-        <IconComponent size={20} color={iconColor} />
+      <View
+        style={[
+          styles.card,
+          Shadows.sm,
+          { backgroundColor: bg, borderColor },
+        ]}>
+        <IconComponent size={18} color={textColor} />
         <CustomText
           variant="Small"
-          weight="Medium"
-          color={theme.isDark ? '#FFFFFF' : '#000000'}
+          weight="Semibold"
+          overrideColor
+          color={textColor}
           numberOfLines={3}
           style={styles.message}>
           {toast.message}
@@ -82,7 +89,7 @@ export const ToastBanner: React.FC = () => {
         <TouchableOpacity
           onPress={() => dispatch(hideToast())}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <X size={18} color={theme.primaryTextColor} />
+          <X size={16} color={theme.tertiaryTextColor} />
         </TouchableOpacity>
       </View>
     </View>
@@ -92,25 +99,20 @@ export const ToastBanner: React.FC = () => {
 const styles = StyleSheet.create({
   wrapper: {
     position: 'absolute',
-    left: 16,
-    right: 16,
+    left: Spacing[4],
+    right: Spacing[4],
     zIndex: 9999,
   },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
-    elevation: 8,
+    borderWidth: BorderWidth.default,
+    borderRadius: BorderRadius.lg, // matches timely-fronted Toast rounded-lg
+    paddingHorizontal: Spacing[4],
+    paddingVertical: Spacing[3.5],
   },
   message: {
     flex: 1,
-    marginHorizontal: 10,
+    marginHorizontal: Spacing[2.5],
   },
 });

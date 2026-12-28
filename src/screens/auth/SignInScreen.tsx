@@ -174,7 +174,7 @@ export const SignInScreen: React.FC = () => {
 
         {sentCode ? (
           <View style={styles.sentBanner}>
-            <CheckCircle size={18} color="#09A953" />
+            <CheckCircle size={18} color={theme.textSuccessColor} />
             <CustomText
               variant="Small"
               weight="Medium"

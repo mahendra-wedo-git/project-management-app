@@ -89,7 +89,7 @@ export const ProjectSettingsLabelsPanel: React.FC<{ projectId: string }> = ({ pr
                       <Pencil size={15} color={theme.placeholderTextColor} />
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => handleDelete(lbl)} style={styles.iconBtn}>
-                      <Trash2 size={15} color="#EF4444" />
+                      <Trash2 size={15} color={theme.textErrorColor} />
                     </TouchableOpacity>
                   </View>
                 ) : null}
@@ -107,7 +107,7 @@ export const ProjectSettingsLabelsPanel: React.FC<{ projectId: string }> = ({ pr
                   </CustomText>
                   {canEdit ? (
                     <TouchableOpacity onPress={() => handleDelete(child)} style={styles.iconBtn}>
-                      <Trash2 size={14} color="#EF4444" />
+                      <Trash2 size={14} color={theme.textErrorColor} />
                     </TouchableOpacity>
                   ) : null}
                 </View>

@@ -250,9 +250,9 @@ export const DisplaySheet: React.FC<DisplaySheetProps> = ({
           }
           trackColor={{
             false: theme.tertiaryBackgroundDefaultColor,
-            true: '#16A34A',
+            true: theme.primaryColour,
           }}
-          thumbColor="#FFFFFF"
+          thumbColor={theme.textOnColor}
         />
       </View>
 
@@ -267,9 +267,9 @@ export const DisplaySheet: React.FC<DisplaySheetProps> = ({
           }
           trackColor={{
             false: theme.tertiaryBackgroundDefaultColor,
-            true: '#16A34A',
+            true: theme.primaryColour,
           }}
-          thumbColor="#FFFFFF"
+          thumbColor={theme.textOnColor}
         />
       </View>
 

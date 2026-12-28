@@ -117,7 +117,7 @@ export const SettingsHomeScreen: React.FC = () => {
               style={[
                 styles.wsLogo,
                 styles.wsLogoFallback,
-                { backgroundColor: theme.primaryColour },
+                { backgroundColor: theme.primary500Color },
               ]}>
               <CustomText
                 variant="H5"

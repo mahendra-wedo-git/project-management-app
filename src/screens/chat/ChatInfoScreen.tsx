@@ -235,7 +235,7 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
             uri={displayAvatar}
             size={74}
             rounded
-            fallbackBackgroundColor={theme.primaryColour}
+            fallbackBackgroundColor={theme.primary500Color}
             fallbackIcon={
               isGroup ? <Users size={32} color="#FFFFFF" /> : undefined
             }
@@ -312,8 +312,8 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                 <TouchableOpacity
                   onPress={handleLeaveGroup}
                   style={[styles.quickBtn, { borderColor: theme.borderSubtle01Color }]}>
-                  <LogOut size={16} color="#EF4444" />
-                  <CustomText variant="Small" color="#EF4444">
+                  <LogOut size={16} color={theme.textErrorColor} />
+                  <CustomText variant="Small" color={theme.textErrorColor}>
                     Leave
                   </CustomText>
                 </TouchableOpacity>
@@ -343,7 +343,7 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                     uri={getChatMemberAvatar(m)}
                     size={36}
                     rounded
-                    fallbackBackgroundColor={theme.primaryColour}
+                    fallbackBackgroundColor={theme.primary500Color}
                   />
                   <View style={styles.rowText}>
                     <CustomText variant="Medium" weight="Medium">
@@ -360,7 +360,7 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                     <TouchableOpacity
                       onPress={() => handleRemoveMember(uid)}
                       style={styles.removeBtn}>
-                      <Trash2 size={17} color="#EF4444" />
+                      <Trash2 size={17} color={theme.textErrorColor} />
                     </TouchableOpacity>
                   ) : null}
                 </TouchableOpacity>
