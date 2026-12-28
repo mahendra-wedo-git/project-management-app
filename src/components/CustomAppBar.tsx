@@ -40,6 +40,8 @@ export const CustomAppBar: React.FC<CustomAppBarProps> = ({
         {leftIcon !== 'none' && onLeftPress ? (
           <TouchableOpacity
             onPress={onLeftPress}
+            accessibilityRole="button"
+            accessibilityLabel={leftIcon === 'close' ? 'Close' : 'Back'}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             style={styles.iconBtn}>
             {leftIcon === 'close' ? (

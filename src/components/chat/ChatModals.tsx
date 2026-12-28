@@ -11,7 +11,15 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, Search, X } from 'lucide-react-native';
+import {
+  ArrowRight,
+  Check,
+  ExternalLink,
+  Search,
+  Send,
+  Users,
+  X,
+} from 'lucide-react-native';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import {
   addMembersToGroup,
@@ -27,6 +35,7 @@ import {
   getChatGroupDisplay,
   getChatMemberAvatar,
   getChatMemberName,
+  getMessagePreviewText,
   openExternalUrl,
   resolveChatMediaUrl,
 } from '../../utils/chatUtils';
@@ -35,6 +44,8 @@ import { timeAgo } from '../../utils/timeManager';
 import { Avatar } from '../Avatar';
 import { CustomButton } from '../CustomButton';
 import { CustomText } from '../CustomText';
+import { AnimatedScalePressable } from './ChatPrimitives';
+import { ChatSheetModal } from './ChatSheetModal';
 
 /** Renders plain text extracted from HTML with tappable HTTP/HTTPS links. */
 export const ChatRichText: React.FC<{
@@ -88,21 +99,34 @@ export const ImagePreviewModal: React.FC<{
       visible={visible}
       transparent={false}
       animationType="fade"
+      statusBarTranslucent
       onRequestClose={onClose}>
       <SafeAreaView style={styles.previewRoot}>
         <View style={styles.previewBar}>
-          <CustomText
-            variant="Medium"
-            weight="Semibold"
-            overrideColor
-            color="#FFFFFF"
-            numberOfLines={1}
-            style={styles.flex1}>
-            {title || 'Image'}
-          </CustomText>
-          <TouchableOpacity onPress={onClose} style={styles.iconBtn}>
-            <X size={22} color="#FFFFFF" />
-          </TouchableOpacity>
+          <View style={styles.flex1}>
+            <CustomText
+              variant="Medium"
+              weight="Semibold"
+              overrideColor
+              color="#FFFFFF"
+              numberOfLines={1}>
+              {title || 'Image Preview'}
+            </CustomText>
+          </View>
+          {resolved ? (
+            <AnimatedScalePressable
+              scaleTo={0.9}
+              onPress={() => openExternalUrl(resolved)}
+              style={styles.previewActionBtn}>
+              <ExternalLink size={18} color="#FFFFFF" />
+            </AnimatedScalePressable>
+          ) : null}
+          <AnimatedScalePressable
+            scaleTo={0.9}
+            onPress={onClose}
+            style={styles.previewActionBtn}>
+            <X size={20} color="#FFFFFF" />
+          </AnimatedScalePressable>
         </View>
         <ScrollView
           contentContainerStyle={styles.previewBody}
@@ -129,54 +153,75 @@ export const EmojiPickerModal: React.FC<{
   onClose: () => void;
 }> = ({ visible, title = 'Pick an emoji', onSelect, onClose }) => {
   const theme = useTheme();
+  const [activeCat, setActiveCat] = useState(0);
+
+  useEffect(() => {
+    if (visible) {
+      setActiveCat(0);
+    }
+  }, [visible]);
+
+  const currentCategory = CHAT_EMOJI_CATEGORIES[activeCat] ?? CHAT_EMOJI_CATEGORIES[0];
+
   return (
-    <Modal
+    <ChatSheetModal
       visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}>
-      <TouchableOpacity
-        activeOpacity={1}
-        onPress={onClose}
-        style={styles.overlay}>
-        <View
-          style={[
-            styles.sheet,
-            { backgroundColor: theme.primaryBackgroundDefaultColor },
-          ]}>
-          <View style={styles.sheetHeader}>
-            <CustomText variant="H6" weight="Semibold">
-              {title}
+      onClose={onClose}
+      title={title}
+      maxHeightRatio={0.62}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.catTabs}>
+        {CHAT_EMOJI_CATEGORIES.map((cat, idx) => {
+          const active = idx === activeCat;
+          return (
+            <AnimatedScalePressable
+              key={cat.label}
+              scaleTo={0.94}
+              onPress={() => setActiveCat(idx)}
+              style={[
+                styles.catPill,
+                {
+                  backgroundColor: active
+                    ? theme.secondaryBackgroundActiveColor
+                    : theme.secondaryBackgroundDefaultColor,
+                  borderColor: active
+                    ? theme.primaryColour
+                    : theme.borderSubtle01Color,
+                },
+              ]}>
+              <CustomText
+                variant="XSmall"
+                weight={active ? 'Semibold' : 'Medium'}
+                color={active ? theme.primaryColour : theme.secondaryTextColor}>
+                {cat.label}
+              </CustomText>
+            </AnimatedScalePressable>
+          );
+        })}
+      </ScrollView>
+
+      <ScrollView
+        style={styles.emojiScroll}
+        contentContainerStyle={styles.emojiGrid}
+        showsVerticalScrollIndicator={false}>
+        {currentCategory.emojis.map(em => (
+          <AnimatedScalePressable
+            key={em}
+            scaleTo={0.82}
+            onPress={() => onSelect(em)}
+            style={[
+              styles.emojiCell,
+              { backgroundColor: theme.secondaryBackgroundDefaultColor },
+            ]}>
+            <CustomText fontSize={24} lineHeight={28}>
+              {em}
             </CustomText>
-            <TouchableOpacity onPress={onClose}>
-              <X size={20} color={theme.primaryTextColor} />
-            </TouchableOpacity>
-          </View>
-          <ScrollView style={styles.emojiScroll}>
-            {CHAT_EMOJI_CATEGORIES.map(cat => (
-              <View key={cat.label} style={styles.emojiCat}>
-                <CustomText
-                  variant="XSmall"
-                  weight="Semibold"
-                  color={theme.placeholderTextColor}>
-                  {cat.label.toUpperCase()}
-                </CustomText>
-                <View style={styles.emojiGrid}>
-                  {cat.emojis.map(em => (
-                    <TouchableOpacity
-                      key={em}
-                      onPress={() => onSelect(em)}
-                      style={styles.emojiCell}>
-                      <CustomText variant="H4">{em}</CustomText>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-            ))}
-          </ScrollView>
-        </View>
-      </TouchableOpacity>
-    </Modal>
+          </AnimatedScalePressable>
+        ))}
+      </ScrollView>
+    </ChatSheetModal>
   );
 };
 
@@ -227,115 +272,229 @@ export const ForwardMessageModal: React.FC<{
         note,
       }),
     );
-    dispatch(showToast({ message: 'Message forwarded', type: ToastType.success }));
+    dispatch(
+      showToast({
+        message:
+          selectedIds.length === 1
+            ? 'Message forwarded'
+            : `Forwarded to ${selectedIds.length} chats`,
+        type: ToastType.success,
+      }),
+    );
     onClose();
   };
 
+  const forwardPreview = message
+    ? getMessagePreviewText(message.content, message.attachments, message.isDeleted)
+    : '';
+
   return (
-    <Modal
+    <ChatSheetModal
       visible={message !== null}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      onClose={onClose}
+      title="Forward Message"
+      subtitle="Select one or more conversations"
+      maxHeightRatio={0.85}>
+      {message ? (
         <View
           style={[
-            styles.sheet,
-            { backgroundColor: theme.primaryBackgroundDefaultColor },
+            styles.forwardPreviewCard,
+            {
+              backgroundColor: theme.secondaryBackgroundDefaultColor,
+              borderColor: theme.borderSubtle01Color,
+            },
           ]}>
-          <View style={styles.sheetHeader}>
-            <CustomText variant="H6" weight="Semibold">
-              Forward Message
+          <View
+            style={[
+              styles.forwardAccentBar,
+              { backgroundColor: theme.primaryColour },
+            ]}
+          />
+          <View style={styles.forwardPreviewBody}>
+            <CustomText
+              variant="XSmall"
+              weight="Semibold"
+              color={theme.primaryColour}>
+              {getChatMemberName(memberMap[message.sender])}
             </CustomText>
-            <TouchableOpacity onPress={onClose}>
-              <X size={20} color={theme.primaryTextColor} />
-            </TouchableOpacity>
+            <CustomText
+              variant="Small"
+              color={theme.secondaryTextColor}
+              numberOfLines={2}>
+              {forwardPreview || 'Attachment'}
+            </CustomText>
           </View>
-          <TextInput
-            value={note}
-            onChangeText={setNote}
-            placeholder="Add a note (optional)..."
-            placeholderTextColor={theme.placeholderTextColor}
-            style={[
-              styles.inputBox,
-              {
-                color: theme.primaryTextColor,
-                backgroundColor: theme.secondaryBackgroundDefaultColor,
-                borderColor: theme.borderSubtle01Color,
-              },
-            ]}
-          />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search chats..."
-            placeholderTextColor={theme.placeholderTextColor}
-            style={[
-              styles.inputBox,
-              {
-                color: theme.primaryTextColor,
-                backgroundColor: theme.secondaryBackgroundDefaultColor,
-                borderColor: theme.borderSubtle01Color,
-              },
-            ]}
-          />
-          <ScrollView style={styles.listScroll}>
-            {groups.map(g => {
-              const display = getChatGroupDisplay(g, currentUserId, memberMap);
-              const selected = selectedIds.includes(g.id);
-              return (
-                <TouchableOpacity
-                  key={g.id}
-                  onPress={() =>
-                    setSelectedIds(prev =>
-                      selected
-                        ? prev.filter(id => id !== g.id)
-                        : [...prev, g.id],
-                    )
-                  }
-                  style={[
-                    styles.row,
-                    { borderBottomColor: theme.borderSubtle01Color },
-                  ]}>
-                  <Avatar
-                    name={display.title}
-                    uri={display.avatar}
-                    size={36}
-                    fallbackBackgroundColor={theme.primary500Color}
-                  />
-                  <View style={styles.flex1}>
-                    <CustomText variant="Medium" weight="Medium">
-                      {display.title}
-                    </CustomText>
-                    <CustomText
-                      variant="XSmall"
-                      color={theme.placeholderTextColor}>
-                      {display.subtitle}
-                    </CustomText>
-                  </View>
-                  {selected ? (
-                    <Check size={18} color={theme.primaryColour} />
-                  ) : null}
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-          <CustomButton
-            text={`Send (${selectedIds.length})`}
-            disabled={selectedIds.length === 0}
-            onPress={handleForward}
-          />
         </View>
+      ) : null}
+
+      <TextInput
+        value={note}
+        onChangeText={setNote}
+        placeholder="Add an optional note..."
+        placeholderTextColor={theme.placeholderTextColor}
+        style={[
+          styles.textInputBox,
+          {
+            color: theme.primaryTextColor,
+            backgroundColor: theme.secondaryBackgroundDefaultColor,
+            borderColor: theme.borderSubtle01Color,
+          },
+        ]}
+      />
+
+      <View
+        style={[
+          styles.searchInputWrap,
+          {
+            backgroundColor: theme.secondaryBackgroundDefaultColor,
+            borderColor: theme.borderSubtle01Color,
+          },
+        ]}>
+        <Search size={16} color={theme.placeholderTextColor} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search people or groups..."
+          placeholderTextColor={theme.placeholderTextColor}
+          style={[styles.searchField, { color: theme.primaryTextColor }]}
+        />
+        {query.length > 0 ? (
+          <TouchableOpacity onPress={() => setQuery('')}>
+            <X size={15} color={theme.placeholderTextColor} />
+          </TouchableOpacity>
+        ) : null}
       </View>
-    </Modal>
+
+      {selectedIds.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipStrip}>
+          {selectedIds.map(id => {
+            const g = groupMap[id];
+            if (!g) return null;
+            const d = getChatGroupDisplay(g, currentUserId, memberMap);
+            return (
+              <TouchableOpacity
+                key={id}
+                onPress={() => setSelectedIds(prev => prev.filter(x => x !== id))}
+                style={[
+                  styles.selectedChip,
+                  {
+                    backgroundColor: theme.secondaryBackgroundActiveColor,
+                    borderColor: theme.borderPrimaryColor,
+                  },
+                ]}>
+                <CustomText
+                  variant="XSmall"
+                  weight="Medium"
+                  color={theme.primaryColour}
+                  numberOfLines={1}>
+                  {d.title}
+                </CustomText>
+                <X size={12} color={theme.primaryColour} />
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+
+      <ScrollView style={styles.listScroll} showsVerticalScrollIndicator={false}>
+        {groups.length === 0 ? (
+          <CustomText
+            variant="Small"
+            color={theme.placeholderTextColor}
+            style={styles.emptyCopy}>
+            No matching conversations found
+          </CustomText>
+        ) : (
+          groups.map(g => {
+            const display = getChatGroupDisplay(g, currentUserId, memberMap);
+            const selected = selectedIds.includes(g.id);
+            return (
+              <AnimatedScalePressable
+                key={g.id}
+                scaleTo={0.98}
+                onPress={() =>
+                  setSelectedIds(prev =>
+                    selected
+                      ? prev.filter(id => id !== g.id)
+                      : [...prev, g.id],
+                  )
+                }
+                style={[
+                  styles.row,
+                  {
+                    borderBottomColor: theme.borderSubtle00Color,
+                    backgroundColor: selected
+                      ? theme.secondaryBackgroundActiveColor
+                      : 'transparent',
+                  },
+                ]}>
+                <Avatar
+                  name={display.title}
+                  uri={display.avatar}
+                  size={40}
+                  rounded
+                  fallbackBackgroundColor={theme.primary500Color}
+                  fallbackIcon={
+                    !display.isDm ? (
+                      <Users size={18} color="#FFFFFF" />
+                    ) : undefined
+                  }
+                />
+                <View style={styles.flex1}>
+                  <CustomText variant="Medium" weight="Medium" numberOfLines={1}>
+                    {display.title}
+                  </CustomText>
+                  <CustomText
+                    variant="XSmall"
+                    color={theme.placeholderTextColor}>
+                    {display.subtitle}
+                  </CustomText>
+                </View>
+                <View
+                  style={[
+                    styles.checkCircle,
+                    {
+                      backgroundColor: selected
+                        ? theme.primaryColour
+                        : 'transparent',
+                      borderColor: selected
+                        ? theme.primaryColour
+                        : theme.borderStrong01Color,
+                    },
+                  ]}>
+                  {selected ? <Check size={13} color="#FFFFFF" /> : null}
+                </View>
+              </AnimatedScalePressable>
+            );
+          })
+        )}
+      </ScrollView>
+
+      <View style={styles.footerBtnWrap}>
+        <CustomButton
+          text={
+            selectedIds.length > 0
+              ? `Forward to ${selectedIds.length}`
+              : 'Select chats to forward'
+          }
+          leftIcon={<Send size={15} color="#FFFFFF" />}
+          disabled={selectedIds.length === 0}
+          onPress={handleForward}
+        />
+      </View>
+    </ChatSheetModal>
   );
 };
 
 export const SearchMessagesModal: React.FC<{
   visible: boolean;
   groupId: string;
+  onSelectMessage?: (messageId: string) => void;
   onClose: () => void;
-}> = ({ visible, groupId, onClose }) => {
+}> = ({ visible, groupId, onSelectMessage, onClose }) => {
   const theme = useTheme();
   const dispatch = useAppDispatch();
   const slug = useAppSelector(s => s.workspace.selectedWorkspace?.slug || '');
@@ -346,12 +505,14 @@ export const SearchMessagesModal: React.FC<{
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
 
   useEffect(() => {
     if (!visible) {
       setQuery('');
       setResults([]);
       setLoading(false);
+      setHasSearched(false);
     }
   }, [visible]);
 
@@ -363,9 +524,11 @@ export const SearchMessagesModal: React.FC<{
   const runSearch = async () => {
     if (!slug || !query.trim()) {
       setResults([]);
+      setHasSearched(false);
       return;
     }
     setLoading(true);
+    setHasSearched(true);
     const res = await dispatch(
       searchGroupMessages({ slug, groupId, query: query.trim() }),
     );
@@ -376,97 +539,145 @@ export const SearchMessagesModal: React.FC<{
   };
 
   return (
-    <Modal
+    <ChatSheetModal
       visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      onClose={onClose}
+      title="Search in Chat"
+      subtitle={
+        hasSearched && !loading
+          ? `${results.length} result${results.length === 1 ? '' : 's'}`
+          : 'Find messages by keyword'
+      }
+      maxHeightRatio={0.82}>
+      <View style={styles.searchBarRow}>
         <View
           style={[
-            styles.sheet,
-            { backgroundColor: theme.primaryBackgroundDefaultColor },
+            styles.searchInputWrap,
+            styles.flex1,
+            {
+              backgroundColor: theme.secondaryBackgroundDefaultColor,
+              borderColor: theme.borderSubtle01Color,
+            },
           ]}>
-          <View style={styles.sheetHeader}>
-            <CustomText variant="H6" weight="Semibold">
-              Search Messages
-            </CustomText>
-            <TouchableOpacity onPress={onClose}>
-              <X size={20} color={theme.primaryTextColor} />
-            </TouchableOpacity>
-          </View>
-          <View style={styles.searchBarRow}>
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              onSubmitEditing={runSearch}
-              returnKeyType="search"
-              autoFocus
-              placeholder="Search messages in this chat..."
-              placeholderTextColor={theme.placeholderTextColor}
-              style={[
-                styles.inputBox,
-                styles.flex1,
-                {
-                  color: theme.primaryTextColor,
-                  backgroundColor: theme.secondaryBackgroundDefaultColor,
-                  borderColor: theme.borderSubtle01Color,
-                },
-              ]}
-            />
+          <Search size={16} color={theme.placeholderTextColor} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            onSubmitEditing={runSearch}
+            returnKeyType="search"
+            autoFocus
+            placeholder="Search messages..."
+            placeholderTextColor={theme.placeholderTextColor}
+            style={[styles.searchField, { color: theme.primaryTextColor }]}
+          />
+          {query.length > 0 ? (
             <TouchableOpacity
-              onPress={runSearch}
-              style={[
-                styles.searchGoBtn,
-                { backgroundColor: theme.primaryColour },
-              ]}>
-              <Search size={18} color="#FFFFFF" />
+              onPress={() => {
+                setQuery('');
+                setResults([]);
+                setHasSearched(false);
+              }}>
+              <X size={15} color={theme.placeholderTextColor} />
             </TouchableOpacity>
-          </View>
-          {loading ? (
-            <ActivityIndicator color={theme.primaryColour} />
           ) : null}
-          <ScrollView style={styles.listScroll}>
-            {results.length === 0 ? (
+        </View>
+        <AnimatedScalePressable
+          scaleTo={0.92}
+          onPress={runSearch}
+          style={[
+            styles.searchGoBtn,
+            { backgroundColor: theme.primaryColour },
+          ]}>
+          <Search size={18} color="#FFFFFF" />
+        </AnimatedScalePressable>
+      </View>
+
+      {loading ? (
+        <View style={styles.loadingWrap}>
+          <ActivityIndicator color={theme.primaryColour} />
+          <CustomText variant="XSmall" color={theme.placeholderTextColor}>
+            Searching conversation...
+          </CustomText>
+        </View>
+      ) : (
+        <ScrollView style={styles.listScroll} showsVerticalScrollIndicator={false}>
+          {results.length === 0 ? (
+            <View style={styles.emptySearchWrap}>
+              <View
+                style={[
+                  styles.emptyIconCircle,
+                  { backgroundColor: theme.secondaryBackgroundDefaultColor },
+                ]}>
+                <Search size={22} color={theme.placeholderTextColor} />
+              </View>
               <CustomText
                 variant="Small"
-                color={theme.placeholderTextColor}
-                style={styles.emptyCopy}>
-                {query.trim()
+                weight="Medium"
+                color={theme.secondaryTextColor}>
+                {hasSearched
                   ? 'No matching messages'
-                  : 'Enter keywords and tap search'}
+                  : 'Search conversation history'}
               </CustomText>
-            ) : (
-              results.map(msg => (
-                <View
+              <CustomText
+                variant="XSmall"
+                color={theme.placeholderTextColor}
+                textAlign="center">
+                {hasSearched
+                  ? `No results found for "${query.trim()}"`
+                  : 'Type a word or phrase and tap search to jump to a message.'}
+              </CustomText>
+            </View>
+          ) : (
+            results.map(msg => {
+              const sender = memberMap[msg.sender];
+              const senderName = getChatMemberName(sender);
+              return (
+                <AnimatedScalePressable
                   key={msg.id}
+                  scaleTo={0.98}
+                  onPress={() => {
+                    onSelectMessage?.(msg.id);
+                    onClose();
+                  }}
                   style={[
                     styles.searchItem,
-                    { borderBottomColor: theme.borderSubtle01Color },
+                    { borderBottomColor: theme.borderSubtle00Color },
                   ]}>
-                  <View style={styles.searchMeta}>
-                    <CustomText variant="Small" weight="Semibold">
-                      {getChatMemberName(memberMap[msg.sender])}
-                    </CustomText>
+                  <Avatar
+                    name={senderName}
+                    uri={getChatMemberAvatar(sender)}
+                    size={34}
+                    rounded
+                    fallbackBackgroundColor={theme.primary500Color}
+                  />
+                  <View style={styles.flex1}>
+                    <View style={styles.searchMeta}>
+                      <CustomText variant="Small" weight="Semibold" numberOfLines={1}>
+                        {senderName}
+                      </CustomText>
+                      <CustomText
+                        variant="XSmall"
+                        color={theme.placeholderTextColor}>
+                        {timeAgo(msg.createdAt)}
+                      </CustomText>
+                    </View>
                     <CustomText
-                      variant="XSmall"
-                      color={theme.placeholderTextColor}>
-                      {timeAgo(msg.createdAt)}
+                      variant="Small"
+                      color={theme.secondaryTextColor}
+                      numberOfLines={2}>
+                      {msg.isDeleted ? 'Message deleted' : stripHtml(msg.content)}
                     </CustomText>
                   </View>
-                  <CustomText
-                    variant="Small"
-                    color={theme.secondaryTextColor}
-                    numberOfLines={3}>
-                    {msg.isDeleted ? 'Message deleted' : stripHtml(msg.content)}
-                  </CustomText>
-                </View>
-              ))
-            )}
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
+                  {onSelectMessage ? (
+                    <ArrowRight size={15} color={theme.placeholderTextColor} />
+                  ) : null}
+                </AnimatedScalePressable>
+              );
+            })
+          )}
+        </ScrollView>
+      )}
+    </ChatSheetModal>
   );
 };
 
@@ -494,11 +705,15 @@ export const AddGroupMembersModal: React.FC<{
     }
   }, [visible]);
 
+  const allMerged = useMemo(
+    () => buildChatMemberMap(membersById, workspaceMembers, userProfile),
+    [membersById, workspaceMembers, userProfile],
+  );
+
   const candidates = useMemo(() => {
     const existing = new Set(group?.members ?? []);
-    const merged = buildChatMemberMap(membersById, workspaceMembers, userProfile);
     const q = query.trim().toLowerCase();
-    return Object.entries(merged)
+    return Object.entries(allMerged)
       .map(([id, m]) => ({
         id,
         name: getChatMemberName(m),
@@ -512,7 +727,7 @@ export const AddGroupMembersModal: React.FC<{
           m.name.toLowerCase().includes(q) ||
           m.email.toLowerCase().includes(q),
       );
-  }, [group, membersById, workspaceMembers, userProfile, query]);
+  }, [group, allMerged, userProfile?.id, query]);
 
   const handleAdd = async () => {
     if (!slug || !group || selectedIds.length === 0) return;
@@ -535,114 +750,173 @@ export const AddGroupMembersModal: React.FC<{
   };
 
   return (
-    <Modal
+    <ChatSheetModal
       visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View
-          style={[
-            styles.sheet,
-            { backgroundColor: theme.primaryBackgroundDefaultColor },
-          ]}>
-          <View style={styles.sheetHeader}>
-            <CustomText variant="H6" weight="Semibold">
-              Add Members
-            </CustomText>
-            <TouchableOpacity onPress={onClose}>
-              <X size={20} color={theme.primaryTextColor} />
-            </TouchableOpacity>
-          </View>
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search teammates..."
-            placeholderTextColor={theme.placeholderTextColor}
-            style={[
-              styles.inputBox,
-              {
-                color: theme.primaryTextColor,
-                backgroundColor: theme.secondaryBackgroundDefaultColor,
-                borderColor: theme.borderSubtle01Color,
-              },
-            ]}
-          />
-          <ScrollView style={styles.listScroll}>
-            {candidates.length === 0 ? (
-              <CustomText
-                variant="Small"
-                color={theme.placeholderTextColor}
-                style={styles.emptyCopy}>
-                No additional teammates available
-              </CustomText>
-            ) : (
-              candidates.map(m => {
-                const selected = selectedIds.includes(m.id);
-                return (
-                  <TouchableOpacity
-                    key={m.id}
-                    onPress={() =>
-                      setSelectedIds(prev =>
-                        selected
-                          ? prev.filter(id => id !== m.id)
-                          : [...prev, m.id],
-                      )
-                    }
-                    style={[
-                      styles.row,
-                      { borderBottomColor: theme.borderSubtle01Color },
-                    ]}>
-                    <Avatar
-                      name={m.name}
-                      uri={m.avatar}
-                      size={34}
-                      fallbackBackgroundColor={theme.primary500Color}
-                    />
-                    <View style={styles.flex1}>
-                      <CustomText variant="Medium" weight="Medium">
-                        {m.name}
-                      </CustomText>
-                      {m.email ? (
-                        <CustomText
-                          variant="XSmall"
-                          color={theme.placeholderTextColor}>
-                          {m.email}
-                        </CustomText>
-                      ) : null}
-                    </View>
-                    {selected ? (
-                      <Check size={18} color={theme.primaryColour} />
-                    ) : null}
-                  </TouchableOpacity>
-                );
-              })
-            )}
-          </ScrollView>
-          <CustomButton
-            text={`Add (${selectedIds.length})`}
-            loading={submitting}
-            disabled={selectedIds.length === 0}
-            onPress={handleAdd}
-          />
-        </View>
+      onClose={onClose}
+      title="Add Members"
+      subtitle="Invite workspace teammates to this group"
+      maxHeightRatio={0.82}>
+      <View
+        style={[
+          styles.searchInputWrap,
+          {
+            backgroundColor: theme.secondaryBackgroundDefaultColor,
+            borderColor: theme.borderSubtle01Color,
+          },
+        ]}>
+        <Search size={16} color={theme.placeholderTextColor} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search teammates..."
+          placeholderTextColor={theme.placeholderTextColor}
+          style={[styles.searchField, { color: theme.primaryTextColor }]}
+        />
+        {query.length > 0 ? (
+          <TouchableOpacity onPress={() => setQuery('')}>
+            <X size={15} color={theme.placeholderTextColor} />
+          </TouchableOpacity>
+        ) : null}
       </View>
-    </Modal>
+
+      {selectedIds.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipStrip}>
+          {selectedIds.map(id => {
+            const name = getChatMemberName(allMerged[id]);
+            return (
+              <TouchableOpacity
+                key={id}
+                onPress={() => setSelectedIds(prev => prev.filter(x => x !== id))}
+                style={[
+                  styles.selectedChip,
+                  {
+                    backgroundColor: theme.secondaryBackgroundActiveColor,
+                    borderColor: theme.borderPrimaryColor,
+                  },
+                ]}>
+                <CustomText
+                  variant="XSmall"
+                  weight="Medium"
+                  color={theme.primaryColour}
+                  numberOfLines={1}>
+                  {name}
+                </CustomText>
+                <X size={12} color={theme.primaryColour} />
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+
+      <ScrollView style={styles.listScroll} showsVerticalScrollIndicator={false}>
+        {candidates.length === 0 ? (
+          <CustomText
+            variant="Small"
+            color={theme.placeholderTextColor}
+            style={styles.emptyCopy}>
+            No additional teammates available
+          </CustomText>
+        ) : (
+          candidates.map(m => {
+            const selected = selectedIds.includes(m.id);
+            return (
+              <AnimatedScalePressable
+                key={m.id}
+                scaleTo={0.98}
+                onPress={() =>
+                  setSelectedIds(prev =>
+                    selected
+                      ? prev.filter(id => id !== m.id)
+                      : [...prev, m.id],
+                  )
+                }
+                style={[
+                  styles.row,
+                  {
+                    borderBottomColor: theme.borderSubtle00Color,
+                    backgroundColor: selected
+                      ? theme.secondaryBackgroundActiveColor
+                      : 'transparent',
+                  },
+                ]}>
+                <Avatar
+                  name={m.name}
+                  uri={m.avatar}
+                  size={38}
+                  fallbackBackgroundColor={theme.primary500Color}
+                />
+                <View style={styles.flex1}>
+                  <CustomText variant="Medium" weight="Medium" numberOfLines={1}>
+                    {m.name}
+                  </CustomText>
+                  {m.email ? (
+                    <CustomText
+                      variant="XSmall"
+                      color={theme.placeholderTextColor}
+                      numberOfLines={1}>
+                      {m.email}
+                    </CustomText>
+                  ) : null}
+                </View>
+                <View
+                  style={[
+                    styles.checkCircle,
+                    {
+                      backgroundColor: selected
+                        ? theme.primaryColour
+                        : 'transparent',
+                      borderColor: selected
+                        ? theme.primaryColour
+                        : theme.borderStrong01Color,
+                    },
+                  ]}>
+                  {selected ? <Check size={13} color="#FFFFFF" /> : null}
+                </View>
+              </AnimatedScalePressable>
+            );
+          })
+        )}
+      </ScrollView>
+
+      <View style={styles.footerBtnWrap}>
+        <CustomButton
+          text={
+            selectedIds.length > 0
+              ? `Add ${selectedIds.length} Member${selectedIds.length === 1 ? '' : 's'}`
+              : 'Select members to add'
+          }
+          loading={submitting}
+          disabled={selectedIds.length === 0}
+          onPress={handleAdd}
+        />
+      </View>
+    </ChatSheetModal>
   );
 };
 
 const styles = StyleSheet.create({
   flex1: { flex: 1 },
-  iconBtn: { padding: 4 },
-  richText: { fontSize: 14.5, lineHeight: 20 },
-  richLink: { textDecorationLine: 'underline' },
-  previewRoot: { flex: 1, backgroundColor: '#000000' },
+  richText: { fontSize: 14.5, lineHeight: 20.5 },
+  richLink: { textDecorationLine: 'underline', fontWeight: '500' },
+  previewRoot: { flex: 1, backgroundColor: '#050505' },
   previewBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 10,
     paddingHorizontal: 16,
     paddingVertical: 12,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+  },
+  previewActionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   previewBody: {
     flex: 1,
@@ -650,63 +924,159 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   previewImg: { width: '100%', height: '100%' },
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
+  catTabs: {
+    gap: 8,
+    paddingBottom: 12,
   },
-  sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-    gap: 12,
-    maxHeight: '82%',
+  catPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  sheetHeader: {
+  emojiScroll: {
+    maxHeight: 290,
+  },
+  emojiGrid: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-start',
+    gap: 8,
+    paddingBottom: 12,
   },
-  emojiScroll: { maxHeight: 320 },
-  emojiCat: { gap: 8, marginBottom: 14 },
-  emojiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   emojiCell: {
-    width: 40,
-    height: 40,
+    width: 46,
+    height: 46,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  inputBox: {
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+  forwardPreviewCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+    marginBottom: 12,
   },
-  listScroll: { maxHeight: 300 },
+  forwardAccentBar: {
+    width: 4,
+    alignSelf: 'stretch',
+  },
+  forwardPreviewBody: {
+    flex: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 2,
+  },
+  textInputBox: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14,
+    marginBottom: 10,
+  },
+  searchInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 42,
+    marginBottom: 10,
+  },
+  searchField: {
+    flex: 1,
+    fontSize: 14,
+    paddingVertical: 0,
+  },
+  chipStrip: {
+    gap: 8,
+    paddingBottom: 10,
+  },
+  selectedChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  listScroll: {
+    maxHeight: 300,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
     paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  searchBarRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  searchGoBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
+  checkCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  footerBtnWrap: {
+    paddingTop: 12,
+  },
+  searchBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
+  searchGoBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  loadingWrap: {
+    paddingVertical: 32,
+    alignItems: 'center',
+    gap: 10,
+  },
+  emptySearchWrap: {
+    paddingVertical: 36,
+    paddingHorizontal: 24,
+    alignItems: 'center',
+    gap: 8,
+  },
+  emptyIconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
   searchItem: {
-    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 4,
   },
   searchMeta: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
+    marginBottom: 2,
   },
-  emptyCopy: { paddingVertical: 16, textAlign: 'center' },
+  emptyCopy: {
+    paddingVertical: 28,
+    textAlign: 'center',
+  },
 });

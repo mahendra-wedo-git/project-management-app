@@ -123,8 +123,24 @@ export const RootNavigator: React.FC = () => {
         component={ProjectSettingsAutomationsScreen}
       />
 
-      <Stack.Screen name="ChatDetail" component={ChatDetailScreen} />
-      <Stack.Screen name="ChatInfo" component={ChatInfoScreen} />
+      <Stack.Screen
+        name="ChatDetail"
+        component={ChatDetailScreen}
+        options={{
+          animation: 'slide_from_right',
+          gestureEnabled: true,
+          animationDuration: 260,
+        }}
+      />
+      <Stack.Screen
+        name="ChatInfo"
+        component={ChatInfoScreen}
+        options={{
+          animation: 'slide_from_right',
+          gestureEnabled: true,
+          animationDuration: 260,
+        }}
+      />
 
       <Stack.Screen name="WorklogList" component={WorklogListScreen} />
       <Stack.Screen name="WorklogDetail" component={WorklogDetailScreen} />

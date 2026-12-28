@@ -172,6 +172,67 @@ export function isImageAttachment(att: GroupAttachment): boolean {
   );
 }
 
+export function formatFileSize(bytes?: number | null): string {
+  if (!bytes || bytes <= 0 || Number.isNaN(bytes)) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+  return `${(mb / 1024).toFixed(1)} GB`;
+}
+
+export function getFileExtension(att: GroupAttachment): string {
+  const source = att.fileName || att.assetUrl || att.asset || '';
+  const clean = source.split('?')[0].split('#')[0];
+  const dotIdx = clean.lastIndexOf('.');
+  if (dotIdx === -1 || dotIdx === clean.length - 1) {
+    if (att.fileType?.includes('/')) {
+      return att.fileType.split('/')[1].slice(0, 4).toUpperCase();
+    }
+    return 'FILE';
+  }
+  return clean.slice(dotIdx + 1, dotIdx + 5).toUpperCase();
+}
+
+export function getFileAccentColor(ext: string): string {
+  const upper = ext.toUpperCase();
+  if (upper === 'PDF') return '#DC3E3E';
+  if (['DOC', 'DOCX', 'TXT', 'RTF', 'MD'].includes(upper)) return '#3F76FF';
+  if (['XLS', 'XLSX', 'CSV'].includes(upper)) return '#2E9B56';
+  if (['PPT', 'PPTX'].includes(upper)) return '#F59E0B';
+  if (['ZIP', 'RAR', '7Z', 'TAR', 'GZ'].includes(upper)) return '#8B5CF6';
+  if (['MP4', 'MOV', 'AVI', 'WEBM'].includes(upper)) return '#EC4899';
+  if (['MP3', 'WAV', 'M4A', 'OGG'].includes(upper)) return '#06B6D4';
+  return '#64748B';
+}
+
+export function getMessagePreviewText(
+  content?: string | null,
+  attachments?: GroupAttachment[] | null,
+  isDeleted?: boolean,
+): string {
+  if (isDeleted) return 'This message was deleted';
+  const stripped = (content || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (stripped) return stripped;
+  const count = attachments?.length ?? 0;
+  if (count === 0) return '';
+  if (count === 1) {
+    const first = attachments![0];
+    return isImageAttachment(first)
+      ? 'Photo'
+      : first.fileName || 'Attachment';
+  }
+  return `${count} attachments`;
+}
+
 export function formatMessageDateHeader(iso?: string | null): string {
   if (!iso) return '';
   const dt = new Date(iso);
@@ -196,6 +257,41 @@ export function formatMessageDateHeader(iso?: string | null): string {
     month: 'short',
     year: 'numeric',
   });
+}
+
+export function formatChatListTimestamp(iso?: string | null): string {
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '';
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const msgDay = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+  const diffDays = Math.round(
+    (today.getTime() - msgDay.getTime()) / (24 * 60 * 60 * 1000),
+  );
+  if (diffDays === 0) {
+    return dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays > 1 && diffDays < 7) {
+    return dt.toLocaleDateString(undefined, { weekday: 'short' });
+  }
+  if (dt.getFullYear() === now.getFullYear()) {
+    return dt.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  }
+  return dt.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: '2-digit',
+  });
+}
+
+export function getChatAccentIndex(seed: string): number {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) % 1000003;
+  }
+  return Math.abs(hash);
 }
 
 export function shouldShowDateHeader(
