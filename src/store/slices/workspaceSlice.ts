@@ -121,6 +121,15 @@ function mapWorkspace(raw: any, webUrl: string): WorkspaceModel {
     organization_size: String(raw?.organization_size ?? raw?.company_size ?? ''),
     logo: String(raw?.logo_url || raw?.logo || ''),
     url: `${webUrl}${slug}`,
+    ...(raw?.role !== undefined && raw?.role !== null
+      ? { role: Number(raw.role) }
+      : {}),
+    ...(raw?.total_members !== undefined && raw?.total_members !== null
+      ? { total_members: Number(raw.total_members) }
+      : {}),
+    ...(raw?.department_name !== undefined && raw?.department_name !== null
+      ? { department_name: String(raw.department_name) }
+      : {}),
   };
 }
 

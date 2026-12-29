@@ -80,6 +80,9 @@ export interface WorkspaceModel {
   organization_size: string;
   logo: string;
   url: string;
+  role?: number;
+  total_members?: number;
+  department_name?: string | null;
   [key: string]: any;
 }
 
