@@ -383,7 +383,7 @@ export const SettingsHomeScreen: React.FC = () => {
 
             <AnimatedScalePressable
               scaleTo={0.985}
-              onPress={() => navigation.navigate('ProfileDetail')}
+              onPress={() => navigation.navigate('ManageAccount')}
               style={[
                 styles.manageAccountRow,
                 { borderTopColor: theme.borderSubtle01Color },

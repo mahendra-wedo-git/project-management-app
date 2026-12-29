@@ -61,6 +61,7 @@ export type RootStackParamList = {
 
   // Profile / Workspace / Settings
   ProfileDetail: undefined;
+  ManageAccount: undefined;
   UserProfile: { userId?: string; slug?: string };
   MemberProfile: { userId: string };
   WorkspaceGeneral: undefined;

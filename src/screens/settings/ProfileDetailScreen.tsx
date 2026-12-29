@@ -42,7 +42,6 @@ import { CustomText } from '../../components/CustomText';
 import { FormInput } from '../../components/FormInput';
 import {
   ChangeEmailModal,
-  DeactivateAccountModal,
   PhotoActionSheet,
 } from '../../components/profile/ProfileModals';
 import {
@@ -76,7 +75,6 @@ export const ProfileDetailScreen: React.FC<Props> = ({ navigation }) => {
   const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
   const [coverPickerOpen, setCoverPickerOpen] = useState(false);
   const [changeEmailOpen, setChangeEmailOpen] = useState(false);
-  const [deactivateOpen, setDeactivateOpen] = useState(false);
 
   const {
     control,
@@ -740,47 +738,6 @@ export const ProfileDetailScreen: React.FC<Props> = ({ navigation }) => {
             )}
           </TouchableOpacity>
         </View>
-
-        {/* Deactivate account card (mirrors website design) */}
-        <View
-          style={[
-            styles.dangerCard,
-            {
-              backgroundColor: theme.primaryBackgroundDefaultColor,
-              borderColor: theme.borderSubtle01Color,
-            },
-          ]}>
-          <View style={styles.dangerTextWrap}>
-            <CustomText
-              variant="Medium"
-              weight="Semibold"
-              color={theme.primaryTextColor}>
-              Deactivate account
-            </CustomText>
-            <CustomText
-              variant="Small"
-              color={theme.secondaryTextColor}
-              style={styles.dangerDescription}>
-              When deactivating an account, all of the data and resources within
-              that account will be permanently removed and cannot be recovered.
-            </CustomText>
-          </View>
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => setDeactivateOpen(true)}
-            style={[
-              styles.deactivateBtn,
-              { borderColor: theme.textErrorColor },
-            ]}>
-            <CustomText
-              variant="Small"
-              weight="Medium"
-              overrideColor
-              color={theme.textErrorColor}>
-              Deactivate account
-            </CustomText>
-          </TouchableOpacity>
-        </View>
       </ScrollView>
 
       <PhotoActionSheet
@@ -809,12 +766,6 @@ export const ProfileDetailScreen: React.FC<Props> = ({ navigation }) => {
         visible={changeEmailOpen}
         onClose={() => setChangeEmailOpen(false)}
         onSuccessSignOut={handleSignOutRedirect}
-      />
-
-      <DeactivateAccountModal
-        visible={deactivateOpen}
-        onClose={() => setDeactivateOpen(false)}
-        onDeactivated={handleSignOutRedirect}
       />
     </SafeAreaView>
   );
@@ -1005,26 +956,6 @@ const styles = StyleSheet.create({
   },
   saveBtnDisabled: {
     opacity: 0.55,
-  },
-  dangerCard: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 16,
-    gap: 14,
-    marginTop: 4,
-  },
-  dangerTextWrap: {
-    gap: 6,
-  },
-  dangerDescription: {
-    lineHeight: 20,
-  },
-  deactivateBtn: {
-    alignSelf: 'flex-start',
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
   },
   overlay: {
     flex: 1,

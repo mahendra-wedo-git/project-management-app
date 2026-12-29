@@ -56,6 +56,7 @@ import { WorklogDetailScreen } from '../screens/worklog/WorklogDetailScreen';
 
 // Profile, Workspace, Settings & Inbox Extra
 import { ProfileDetailScreen } from '../screens/settings/ProfileDetailScreen';
+import { ManageAccountScreen } from '../screens/settings/ManageAccountScreen';
 import { UserProfileScreen } from '../screens/settings/UserProfileScreen';
 import { MemberProfileScreen } from '../screens/settings/MemberProfileScreen';
 import { WorkspaceGeneralScreen } from '../screens/settings/WorkspaceGeneralScreen';
@@ -147,6 +148,7 @@ export const RootNavigator: React.FC = () => {
       <Stack.Screen name="WorklogDetail" component={WorklogDetailScreen} />
 
       <Stack.Screen name="ProfileDetail" component={ProfileDetailScreen} />
+      <Stack.Screen name="ManageAccount" component={ManageAccountScreen} />
       <Stack.Screen name="UserProfile" component={UserProfileScreen} />
       <Stack.Screen name="MemberProfile" component={MemberProfileScreen} />
       <Stack.Screen name="WorkspaceGeneral" component={WorkspaceGeneralScreen} />
