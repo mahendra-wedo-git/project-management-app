@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 from typing import Dict, List, Optional, Tuple
 
 DEVICE = os.environ.get("ANDROID_SERIAL", "emulator-5554")
-PACKAGE = "com.timely"
+PACKAGE = "com.wedowebapps.timely"
 OUT_DIR = "/tmp/issue-tabs-qa-results"
 UI_XML_REMOTE = "/sdcard/itabs_ui.xml"
 

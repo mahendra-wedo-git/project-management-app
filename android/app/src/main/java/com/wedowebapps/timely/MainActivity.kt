@@ -1,4 +1,4 @@
-package com.timely
+package com.wedowebapps.timely
 
 import android.os.Bundle
 import com.facebook.react.ReactActivity

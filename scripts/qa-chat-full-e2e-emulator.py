@@ -36,7 +36,7 @@ import xml.etree.ElementTree as ET
 from typing import Dict, List, Optional, Tuple
 
 DEVICE = os.environ.get("ANDROID_SERIAL", "emulator-5554")
-PACKAGE = "com.timely"
+PACKAGE = "com.wedowebapps.timely"
 KEEP_GROUP = os.environ.get("KEEP_GROUP") == "1"
 OUT_DIR = "/tmp/chat-full-e2e-results"
 UI_XML_REMOTE = "/sdcard/chat_full_e2e.xml"

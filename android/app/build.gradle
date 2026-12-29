@@ -78,14 +78,14 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace "com.timely"
+    namespace "com.wedowebapps.timely"
     defaultConfig {
-        applicationId "com.timely"
+        applicationId "com.wedowebapps.timely"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0"
-        resValue "string", "build_config_package", "com.timely"
+        resValue "string", "build_config_package", "com.wedowebapps.timely"
     }
     signingConfigs {
         debug {

@@ -28,7 +28,7 @@ FRONTEND_GLOBALS = os.path.join(
     os.path.dirname(REPO_ROOT), "timely-fronted", "src", "styles", "globals.css"
 )
 DEVICE = os.environ.get("ANDROID_SERIAL", "emulator-5554")
-PACKAGE = "com.timely"
+PACKAGE = "com.wedowebapps.timely"
 OUT_DIR = "/tmp/theme-sync-qa-results"
 UI_XML_REMOTE = "/sdcard/theme_qa_ui.xml"
 
