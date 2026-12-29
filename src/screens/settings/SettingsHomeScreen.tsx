@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -35,6 +36,10 @@ import { clearAllAppState } from '../../store/bootstrap';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import { fetchUserRole } from '../../store/slices/workspaceSlice';
 import { Role } from '../../types/enums';
+import {
+  buildCachedImageSource,
+  useCoalescedImageUri,
+} from '../../utils/imagePrefetch';
 import { WORKSPACE_ROLE_LEVELS } from '../../utils/issueNormalizer';
 import {
   AnimatedFadeIn,
@@ -115,6 +120,18 @@ export const SettingsHomeScreen: React.FC = () => {
   const coverUri = resolveAssetUrl(
     profile.cover_image_url || profile.cover_image,
   );
+  const readyAvatarUri = useCoalescedImageUri(avatarUri);
+  const readyCoverUri = useCoalescedImageUri(coverUri);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const [coverFailed, setCoverFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [avatarUri]);
+
+  useEffect(() => {
+    setCoverFailed(false);
+  }, [coverUri]);
   const displayName =
     [profile.first_name, profile.last_name]
       .filter(Boolean)
@@ -308,36 +325,67 @@ export const SettingsHomeScreen: React.FC = () => {
             ]}>
             <TouchableOpacity
               activeOpacity={0.92}
-              onPress={() => navigation.navigate('ProfileDetail')}>
-              <View
-                style={[
-                  styles.profileCoverWrap,
-                  { backgroundColor: theme.tertiaryBackgroundDefaultColor },
-                ]}>
+              onPress={() => navigation.navigate('ProfileDetail')}
+              style={[
+                styles.profileHero,
+                { backgroundColor: theme.tertiaryBackgroundDefaultColor },
+              ]}>
+              <Image
+                source={ImageAssets.cover}
+                style={StyleSheet.absoluteFill}
+                resizeMode="cover"
+              />
+              {readyCoverUri && !coverFailed ? (
                 <Image
-                  source={coverUri ? { uri: coverUri } : ImageAssets.cover}
-                  style={styles.profileCoverImg}
+                  source={buildCachedImageSource(readyCoverUri)}
+                  style={StyleSheet.absoluteFill}
                   resizeMode="cover"
+                  fadeDuration={120}
+                  onError={() => setCoverFailed(true)}
                 />
+              ) : null}
+
+              {/* Dark gradient scrim so white avatar ring, name & email stay legible on any cover */}
+              <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                <Svg width="100%" height="100%">
+                  <Defs>
+                    <LinearGradient
+                      id="settingsProfileScrim"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1">
+                      <Stop offset="0" stopColor="#000000" stopOpacity="0.2" />
+                      <Stop offset="0.5" stopColor="#000000" stopOpacity="0.38" />
+                      <Stop offset="1" stopColor="#000000" stopOpacity="0.72" />
+                    </LinearGradient>
+                  </Defs>
+                  <Rect
+                    x="0"
+                    y="0"
+                    width="100%"
+                    height="100%"
+                    fill="url(#settingsProfileScrim)"
+                  />
+                </Svg>
               </View>
 
-              <View
-                style={[
-                  styles.profileAvatarRing,
-                  { backgroundColor: theme.primaryBackgroundDefaultColor },
-                ]}>
-                <View
-                  style={[
-                    styles.profileAvatarBox,
-                    { backgroundColor: theme.primary500Color },
-                  ]}>
-                  {avatarUri ? (
-                    <Image
-                      source={{ uri: avatarUri }}
-                      style={styles.profileAvatarImg}
-                      resizeMode="cover"
-                    />
-                  ) : (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Edit profile"
+                hitSlop={10}
+                onPress={() => navigation.navigate('ProfileDetail')}
+                style={styles.profileEditBtn}>
+                <Pencil size={14} color="#FFFFFF" />
+              </TouchableOpacity>
+
+              <View style={styles.profileHeroContent}>
+                <View style={styles.profileAvatarRing}>
+                  <View
+                    style={[
+                      styles.profileAvatarBox,
+                      { backgroundColor: theme.primary500Color },
+                    ]}>
                     <CustomText
                       variant="H4"
                       weight="Semibold"
@@ -345,39 +393,38 @@ export const SettingsHomeScreen: React.FC = () => {
                       color="#FFFFFF">
                       {initials}
                     </CustomText>
-                  )}
+                    {readyAvatarUri && !avatarFailed ? (
+                      <Image
+                        source={buildCachedImageSource(readyAvatarUri)}
+                        style={StyleSheet.absoluteFill}
+                        resizeMode="cover"
+                        fadeDuration={120}
+                        onError={() => setAvatarFailed(true)}
+                      />
+                    ) : null}
+                  </View>
                 </View>
-              </View>
 
-              <View style={styles.profileBodyRow}>
-                <View style={styles.profileInfo}>
+                <CustomText
+                  variant="H6"
+                  weight="Semibold"
+                  overrideColor
+                  color="#FFFFFF"
+                  numberOfLines={1}
+                  style={styles.heroDisplayName}>
+                  {displayName}
+                </CustomText>
+
+                {!!profile.email && (
                   <CustomText
-                    variant="H6"
-                    weight="Semibold"
-                    color={theme.primaryTextColor}
+                    variant="Small"
+                    overrideColor
+                    color="rgba(255, 255, 255, 0.9)"
                     numberOfLines={1}
-                    style={styles.displayName}>
-                    {displayName}
+                    style={styles.heroEmail}>
+                    {profile.email}
                   </CustomText>
-                  {!!profile.email && (
-                    <CustomText
-                      variant="XSmall"
-                      color={theme.placeholderTextColor}
-                      numberOfLines={1}
-                      style={styles.profileEmail}>
-                      {profile.email}
-                    </CustomText>
-                  )}
-                </View>
-
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit profile"
-                  hitSlop={10}
-                  onPress={() => navigation.navigate('ProfileDetail')}
-                  style={styles.profileEditBtn}>
-                  <Pencil size={16} color={theme.placeholderTextColor} />
-                </TouchableOpacity>
+                )}
               </View>
             </TouchableOpacity>
 
@@ -596,56 +643,60 @@ const styles = StyleSheet.create({
     borderWidth: BorderWidth.hairline,
     overflow: 'hidden',
   },
-  profileCoverWrap: {
+  profileHero: {
     width: '100%',
-    height: 84,
+    height: 152,
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
     overflow: 'hidden',
   },
-  profileCoverImg: {
-    width: '100%',
-    height: '100%',
+  profileHeroContent: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing[4],
+    gap: 2,
   },
   profileAvatarRing: {
     width: 62,
     height: 62,
     borderRadius: 31,
-    padding: 2.5,
-    marginTop: -31,
-    marginLeft: Spacing[3.5],
+    padding: 2,
+    backgroundColor: '#FFFFFF',
+    marginBottom: Spacing[1.5],
   },
   profileAvatarBox: {
     flex: 1,
-    borderRadius: 28.5,
+    borderRadius: 29,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  profileAvatarImg: {
-    width: '100%',
-    height: '100%',
+  heroDisplayName: {
+    textAlign: 'center',
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
-  profileBodyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing[3.5],
-    paddingTop: Spacing[2.5],
-    paddingBottom: Spacing[3.5],
-    gap: Spacing[2.5],
-  },
-  profileInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  displayName: {
-    flexShrink: 1,
-  },
-  profileEmail: {
-    marginTop: 1,
+  heroEmail: {
+    textAlign: 'center',
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
   profileEditBtn: {
-    padding: Spacing[1.5],
+    position: 'absolute',
+    top: Spacing[2.5],
+    right: Spacing[2.5],
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    borderWidth: BorderWidth.hairline,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 2,
   },
   manageAccountRow: {
     flexDirection: 'row',

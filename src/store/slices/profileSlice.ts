@@ -14,6 +14,7 @@ import type {
   UserStatsModel,
 } from '../../types/models';
 import { extractList, normalizeIssue } from '../../utils/issueNormalizer';
+import { prefetchProfileImages } from '../../utils/imagePrefetch';
 import { StorageService } from '../../utils/storage';
 import {
   isCacheFresh,
@@ -184,6 +185,7 @@ export const fetchProfile = createAsyncThunk<UserProfile>(
       if (profile.id) {
         await StorageService.setUserId(profile.id);
       }
+      prefetchProfileImages(profile);
       // Do NOT overwrite app theme from /api/users/me/; theme lives on /api/users/me/profile/
       // (matching timely-fronted's ProfileStore & StoreWrapper).
       return profile;
@@ -283,7 +285,9 @@ export const updateProfile = createAsyncThunk<
       hasAuth: true,
       data,
     });
-    return normalizeProfile(res.data ?? {});
+    const profile = normalizeProfile(res.data ?? {});
+    prefetchProfileImages(profile);
+    return profile;
   } catch (err) {
     return rejectWithValue(extractErrorMessage(err));
   }

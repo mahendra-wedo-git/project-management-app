@@ -44,6 +44,10 @@ import { loadStoredTheme } from './slices/themeSlice';
 import { resetUi, showToast } from './slices/uiSlice';
 import { ToastType } from '../types/enums';
 import { sessionCache } from '../utils/storage';
+import {
+  clearPrefetchedImages,
+  prefetchProfileImages,
+} from '../utils/imagePrefetch';
 import { clearSnapshot, loadSnapshot } from '../utils/swrCache';
 
 function kickoffWorkspaceBackgroundSync(
@@ -118,6 +122,10 @@ async function tryHydrateSnapshot(
 
   const userId = snapshot.profile?.id ?? snapshot.userId;
   const isOnboarded = Boolean(snapshot.profile?.is_onboarded);
+  if (snapshot.profile) {
+    // Warm avatar & cover cache immediately from the hydrated snapshot
+    prefetchProfileImages(snapshot.profile);
+  }
   return {
     hydrated: Boolean(userId && isOnboarded && selectedSlug),
     slug: selectedSlug,
@@ -223,6 +231,7 @@ export async function clearAllAppState(
   options?: { skipSignOut?: boolean; skipRemoteSignOut?: boolean },
 ): Promise<void> {
   chatSocketService.disconnect();
+  clearPrefetchedImages();
   await clearSnapshot();
   dispatch(clearChatState());
   dispatch(clearIssuesState());

@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Image, StyleSheet, View, ViewStyle } from 'react-native';
 import { SvgUri } from 'react-native-svg';
-import { getBaseApi, resolveAssetUrl } from '../api/endpoints';
-import { authHeaders } from '../api/httpClient';
+import { resolveAssetUrl } from '../api/endpoints';
 import { useTheme } from '../store/hooks';
 import type { MemberUser, ProjectModel } from '../types/models';
 import { formatReactionEmoji } from '../utils/htmlUtils';
+import {
+  buildCachedImageSource,
+  useCoalescedImageUri,
+} from '../utils/imagePrefetch';
 import { CustomText } from './CustomText';
 
 export const MemberAvatar: React.FC<{
@@ -32,14 +35,15 @@ export const MemberAvatar: React.FC<{
   const initial = display.length > 0 ? display[0].toUpperCase() : '?';
   const radius = rounded ? size / 2 : 6;
   const resolvedUri = resolveAssetUrl(avatar);
+  const readyUri = useCoalescedImageUri(resolvedUri);
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
     setImgFailed(false);
   }, [resolvedUri]);
 
-  if (resolvedUri && !imgFailed) {
-    const isSvg = /\.svg(\?|$)/i.test(resolvedUri);
+  if (readyUri && !imgFailed) {
+    const isSvg = /\.svg(\?|$)/i.test(readyUri);
     if (isSvg) {
       return (
         <View
@@ -54,7 +58,7 @@ export const MemberAvatar: React.FC<{
             style,
           ]}>
           <SvgUri
-            uri={resolvedUri}
+            uri={readyUri}
             width={size}
             height={size}
             onError={() => setImgFailed(true)}
@@ -63,10 +67,7 @@ export const MemberAvatar: React.FC<{
       );
     }
 
-    const base = getBaseApi();
-    const source = resolvedUri.startsWith(base)
-      ? { uri: resolvedUri, headers: authHeaders() }
-      : { uri: resolvedUri };
+    const source = buildCachedImageSource(readyUri);
 
     return (
       <Image

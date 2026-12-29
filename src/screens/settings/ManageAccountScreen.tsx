@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AlertTriangle, ChevronRight, Mail, UserRound } from 'lucide-react-native';
@@ -7,6 +7,10 @@ import type { RootStackParamList } from '../../navigation/types';
 import { resolveAssetUrl } from '../../api/endpoints';
 import { clearAllAppState } from '../../store/bootstrap';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
+import {
+  buildCachedImageSource,
+  useCoalescedImageUri,
+} from '../../utils/imagePrefetch';
 import {
   AnimatedFadeIn,
   AnimatedListItem,
@@ -32,6 +36,12 @@ export const ManageAccountScreen: React.FC<Props> = ({ navigation }) => {
   const [deactivateOpen, setDeactivateOpen] = useState(false);
 
   const avatarUri = resolveAssetUrl(profile.avatar_url || profile.avatar);
+  const readyAvatarUri = useCoalescedImageUri(avatarUri);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [avatarUri]);
   const displayName =
     [profile.first_name, profile.last_name]
       .filter(Boolean)
@@ -90,11 +100,13 @@ export const ManageAccountScreen: React.FC<Props> = ({ navigation }) => {
                 color="#FFFFFF">
                 {initials}
               </CustomText>
-              {avatarUri ? (
+              {readyAvatarUri && !avatarFailed ? (
                 <Image
-                  source={{ uri: avatarUri }}
+                  source={buildCachedImageSource(readyAvatarUri)}
                   style={StyleSheet.absoluteFill}
                   resizeMode="cover"
+                  fadeDuration={120}
+                  onError={() => setAvatarFailed(true)}
                 />
               ) : null}
             </View>

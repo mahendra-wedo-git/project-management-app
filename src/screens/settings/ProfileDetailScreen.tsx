@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Image,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -25,6 +24,10 @@ import type { PresetCoverImage } from '../../assets/cover_images';
 import { resolveAssetUrl } from '../../api/endpoints';
 import { clearAllAppState } from '../../store/bootstrap';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
+import {
+  buildCachedImageSource,
+  useCoalescedImageUri,
+} from '../../utils/imagePrefetch';
 import {
   deleteUserAvatar,
   deleteUserCover,
@@ -129,6 +132,18 @@ export const ProfileDetailScreen: React.FC<Props> = ({ navigation }) => {
   ).trim();
   const avatarUri = resolveAssetUrl(rawAvatar);
   const coverUri = resolveAssetUrl(rawCover);
+  const readyAvatarUri = useCoalescedImageUri(avatarUri);
+  const readyCoverUri = useCoalescedImageUri(coverUri);
+  const [coverFailed, setCoverFailed] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  useEffect(() => {
+    setCoverFailed(false);
+  }, [coverUri]);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [avatarUri]);
 
   const heroName =
     `${watchedFirstName || ''} ${watchedLastName || ''}`.trim() ||
@@ -400,121 +415,132 @@ export const ProfileDetailScreen: React.FC<Props> = ({ navigation }) => {
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        {/* Hero Cover Banner Card (mirrors website design) */}
+        {/* Hero Cover Banner Card (synced with Settings profile card) */}
         <View
           style={[
             styles.coverCard,
             { backgroundColor: theme.tertiaryBackgroundDefaultColor },
           ]}>
           <Image
-            source={coverUri ? { uri: coverUri } : ImageAssets.cover}
-            style={styles.coverImage}
+            source={ImageAssets.cover}
+            style={StyleSheet.absoluteFill}
             resizeMode="cover"
           />
-
-          {/* Bottom dark gradient scrim for crisp white text contrast */}
-          <Svg
-            style={styles.coverScrim}
-            width="100%"
-            height="100%"
-            pointerEvents="none">
-            <Defs>
-              <LinearGradient id="profileCoverScrim" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0%" stopColor="#000000" stopOpacity="0" />
-                <Stop offset="48%" stopColor="#000000" stopOpacity="0.16" />
-                <Stop offset="100%" stopColor="#000000" stopOpacity="0.62" />
-              </LinearGradient>
-            </Defs>
-            <Rect
-              x="0"
-              y="0"
-              width="100%"
-              height="100%"
-              fill="url(#profileCoverScrim)"
+          {readyCoverUri && !coverFailed ? (
+            <Image
+              source={buildCachedImageSource(readyCoverUri)}
+              style={StyleSheet.absoluteFill}
+              resizeMode="cover"
+              fadeDuration={120}
+              onError={() => setCoverFailed(true)}
             />
-          </Svg>
+          ) : null}
+
+          {/* Dark gradient scrim so white avatar ring, name & email stay legible on any cover */}
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <Svg width="100%" height="100%">
+              <Defs>
+                <LinearGradient id="profileCoverScrim" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor="#000000" stopOpacity="0.2" />
+                  <Stop offset="0.5" stopColor="#000000" stopOpacity="0.38" />
+                  <Stop offset="1" stopColor="#000000" stopOpacity="0.72" />
+                </LinearGradient>
+              </Defs>
+              <Rect
+                x="0"
+                y="0"
+                width="100%"
+                height="100%"
+                fill="url(#profileCoverScrim)"
+              />
+            </Svg>
+          </View>
+
+          <TouchableOpacity
+            activeOpacity={0.85}
+            disabled={uploadingCover}
+            hitSlop={8}
+            onPress={() => setCoverPickerOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Change cover image"
+            style={styles.changeCoverBtn}>
+            <Camera size={12} color="#FFFFFF" />
+            <CustomText
+              variant="XSmall"
+              weight="Medium"
+              overrideColor
+              color="#FFFFFF">
+              Change cover
+            </CustomText>
+          </TouchableOpacity>
+
+          <View style={styles.coverHeroContent}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setAvatarSheetOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Change profile picture"
+              style={styles.coverAvatarBtn}>
+              <View
+                style={[
+                  styles.coverAvatarInner,
+                  { backgroundColor: theme.primary500Color },
+                ]}>
+                <CustomText
+                  variant="H4"
+                  weight="Semibold"
+                  overrideColor
+                  color="#FFFFFF">
+                  {heroInitial}
+                </CustomText>
+                {readyAvatarUri && !avatarFailed ? (
+                  <Image
+                    source={buildCachedImageSource(readyAvatarUri)}
+                    style={StyleSheet.absoluteFill}
+                    resizeMode="cover"
+                    fadeDuration={120}
+                    onError={() => setAvatarFailed(true)}
+                  />
+                ) : null}
+                {uploadingAvatar ? (
+                  <View style={styles.avatarBusyOverlay}>
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  </View>
+                ) : null}
+              </View>
+              {!uploadingAvatar ? (
+                <View style={styles.avatarCameraBadge}>
+                  <Camera size={10} color="#111827" />
+                </View>
+              ) : null}
+            </TouchableOpacity>
+
+            <CustomText
+              variant="H6"
+              weight="Semibold"
+              numberOfLines={1}
+              overrideColor
+              color="#FFFFFF"
+              style={styles.heroDisplayName}>
+              {heroName}
+            </CustomText>
+            {!!watchedEmail && (
+              <CustomText
+                variant="Small"
+                numberOfLines={1}
+                overrideColor
+                color="rgba(255, 255, 255, 0.9)"
+                style={styles.heroEmail}>
+                {watchedEmail}
+              </CustomText>
+            )}
+          </View>
 
           {uploadingCover ? (
             <View style={styles.coverBusyOverlay}>
               <ActivityIndicator color="#FFFFFF" />
             </View>
           ) : null}
-
-          <View style={styles.coverOverlayContent}>
-            <View style={styles.coverIdentity}>
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => setAvatarSheetOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Change profile picture"
-                style={styles.coverAvatarBtn}>
-                {avatarUri ? (
-                  <Image
-                    source={{ uri: avatarUri }}
-                    style={styles.coverAvatarImg}
-                    resizeMode="cover"
-                  />
-                ) : (
-                  <View
-                    style={[
-                      styles.coverAvatarFallback,
-                      { backgroundColor: theme.primaryColour },
-                    ]}>
-                    <CustomText
-                      variant="Medium"
-                      weight="Semibold"
-                      overrideColor
-                      color="#FFFFFF">
-                      {heroInitial}
-                    </CustomText>
-                  </View>
-                )}
-                {uploadingAvatar ? (
-                  <View style={styles.avatarBusyOverlay}>
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  </View>
-                ) : (
-                  <View style={styles.avatarCameraBadge}>
-                    <Camera size={10} color="#111827" />
-                  </View>
-                )}
-              </TouchableOpacity>
-
-              <View style={styles.coverTextCol}>
-                <CustomText
-                  variant="Medium"
-                  weight="Semibold"
-                  numberOfLines={1}
-                  overrideColor
-                  color="#FFFFFF">
-                  {heroName}
-                </CustomText>
-                {!!watchedEmail && (
-                  <CustomText
-                    variant="Small"
-                    numberOfLines={1}
-                    overrideColor
-                    color="rgba(255,255,255,0.88)">
-                    {watchedEmail}
-                  </CustomText>
-                )}
-              </View>
-            </View>
-
-            <TouchableOpacity
-              activeOpacity={0.85}
-              disabled={uploadingCover}
-              onPress={() => setCoverPickerOpen(true)}
-              style={styles.changeCoverBtn}>
-              <CustomText
-                variant="Small"
-                weight="Medium"
-                overrideColor
-                color="#1F2937">
-                Change cover
-              </CustomText>
-            </TouchableOpacity>
-          </View>
         </View>
 
         {/* Profile Form Fields */}
@@ -780,21 +806,12 @@ const styles = StyleSheet.create({
     gap: 20,
   },
   coverCard: {
-    height: 152,
+    height: 164,
     borderRadius: 12,
     overflow: 'hidden',
     position: 'relative',
-  },
-  coverImage: {
-    width: '100%',
-    height: '100%',
-  },
-  coverScrim: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   coverBusyOverlay: {
     position: 'absolute',
@@ -802,45 +819,30 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    backgroundColor: 'rgba(0,0,0,0.45)',
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 4,
   },
-  coverOverlayContent: {
-    position: 'absolute',
-    left: 14,
-    right: 14,
-    bottom: 14,
-    flexDirection: 'row',
+  coverHeroContent: {
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  coverIdentity: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-    minWidth: 0,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    gap: 2,
   },
   coverAvatarBtn: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
+    width: 66,
+    height: 66,
+    borderRadius: 33,
+    padding: 2,
     backgroundColor: '#FFFFFF',
+    marginBottom: 6,
     position: 'relative',
   },
-  coverAvatarImg: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 23,
-  },
-  coverAvatarFallback: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 23,
+  coverAvatarInner: {
+    flex: 1,
+    borderRadius: 31,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -850,47 +852,49 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    borderRadius: 23,
     backgroundColor: 'rgba(0,0,0,0.45)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarCameraBadge: {
     position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    right: -1,
+    bottom: -1,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.12)',
   },
-  coverTextCol: {
-    flex: 1,
-    minWidth: 0,
-    gap: 1,
+  heroDisplayName: {
+    textAlign: 'center',
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  heroEmail: {
+    textAlign: 'center',
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
   changeCoverBtn: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderWidth: 1,
-    borderColor: 'rgba(17,24,39,0.08)',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000000',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.14,
-        shadowRadius: 3,
-      },
-      android: {
-        elevation: 2,
-      },
-    }),
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(0, 0, 0, 0.42)',
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderWidth: 0.5,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
+    zIndex: 2,
   },
   formSection: {
     gap: 14,

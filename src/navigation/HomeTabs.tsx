@@ -664,7 +664,11 @@ export const HomeTabs: React.FC = () => {
       <Tab.Screen name="Issues" component={MyIssuesScreen} />
       <Tab.Screen name="Chat" component={ChatListScreen} />
       <Tab.Screen name="Inbox" component={InboxScreen} />
-      <Tab.Screen name="Settings" component={SettingsHomeScreen} />
+      <Tab.Screen
+        name="Settings"
+        component={SettingsHomeScreen}
+        options={{ lazy: false }}
+      />
     </Tab.Navigator>
   );
 };
