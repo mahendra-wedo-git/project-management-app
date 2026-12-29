@@ -14,6 +14,12 @@ import type {
 } from '../../types/models';
 import { extractList, normalizeIssue } from '../../utils/issueNormalizer';
 import { StorageService } from '../../utils/storage';
+import {
+  isCacheFresh,
+  SWR_TTL,
+  type ActivityCacheEntry,
+  type WorkspaceSnapshot,
+} from '../../utils/swrCache';
 import { THEME_KEYS } from '../../theme/themeManager';
 import { setThemeModeLocal } from './themeSlice';
 import { parseThemeMode } from '../../theme/themeManager';
@@ -115,6 +121,9 @@ interface ProfileState {
   userActivity: any[];
   userActivityState: StateEnum;
   userActivityUserId: string | null;
+  userActivitySlug: string | null;
+  userActivityFetchedAt: number | null;
+  userActivityByWorkspace: Record<string, ActivityCacheEntry>;
   userIssues: any[];
   userIssuesState: StateEnum;
   assignedIssues: IssueItem[];
@@ -141,6 +150,9 @@ const initialState: ProfileState = {
   userActivity: [],
   userActivityState: StateEnum.empty,
   userActivityUserId: null,
+  userActivitySlug: null,
+  userActivityFetchedAt: null,
+  userActivityByWorkspace: {},
   userIssues: [],
   userIssuesState: StateEnum.empty,
   assignedIssues: [],
@@ -481,26 +493,67 @@ export const fetchUserStats = createAsyncThunk<
   }
 });
 
+const userActivityInFlight = new Map<string, Promise<any[]>>();
+
+export function resetProfileInFlightCaches(): void {
+  userActivityInFlight.clear();
+}
+
 export const fetchUserActivity = createAsyncThunk<
   any[],
-  { slug: string; userId: string }
->('profile/fetchUserActivity', async ({ slug, userId }, { rejectWithValue }) => {
-  try {
-    const res = await apiRequest({
-      url: APIs.userActivity(slug, userId),
-      method: HttpMethod.get,
-      hasAuth: true,
-      hasBody: false,
-    });
-    return Array.isArray(res.data?.results)
-      ? res.data.results
-      : Array.isArray(res.data)
-      ? res.data
-      : [];
-  } catch (err) {
-    return rejectWithValue(extractErrorMessage(err));
-  }
-});
+  { slug: string; userId: string; force?: boolean }
+>(
+  'profile/fetchUserActivity',
+  async ({ slug, userId }, { rejectWithValue }) => {
+    const key = `${slug}|${userId}`;
+    const existing = userActivityInFlight.get(key);
+    if (existing) {
+      return existing;
+    }
+
+    const req = (async () => {
+      const res = await apiRequest({
+        url: APIs.userActivity(slug, userId),
+        method: HttpMethod.get,
+        hasAuth: true,
+        hasBody: false,
+      });
+      return Array.isArray(res.data?.results)
+        ? res.data.results
+        : Array.isArray(res.data)
+        ? res.data
+        : [];
+    })();
+
+    userActivityInFlight.set(key, req);
+    try {
+      return await req;
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    } finally {
+      userActivityInFlight.delete(key);
+    }
+  },
+  {
+    condition: ({ slug, userId, force }, { getState }) => {
+      if (!slug || !userId) return false;
+      const key = `${slug}|${userId}`;
+      if (userActivityInFlight.has(key)) return false;
+      if (force) return true;
+      const profileState = (getState() as { profile?: ProfileState }).profile;
+      if (!profileState) return true;
+      const cached = profileState.userActivityByWorkspace?.[slug];
+      if (
+        cached &&
+        cached.userId === userId &&
+        isCacheFresh(cached.fetchedAt, SWR_TTL.userActivity)
+      ) {
+        return false;
+      }
+      return true;
+    },
+  },
+);
 
 export type ProfileIssueCategory = 'assigned' | 'created' | 'subscribed';
 
@@ -630,6 +683,7 @@ const profileSlice = createSlice({
   initialState,
   reducers: {
     clearProfile(state) {
+      resetProfileInFlightCaches();
       state.userProfile = emptyUserProfile;
       state.userSetting = emptyUserSetting;
       state.getProfileState = StateEnum.empty;
@@ -640,6 +694,9 @@ const profileSlice = createSlice({
       state.userActivity = [];
       state.userActivityState = StateEnum.empty;
       state.userActivityUserId = null;
+      state.userActivitySlug = null;
+      state.userActivityFetchedAt = null;
+      state.userActivityByWorkspace = {};
       state.userIssues = [];
       state.assignedIssues = [];
       state.assignedIssuesState = StateEnum.empty;
@@ -648,6 +705,51 @@ const profileSlice = createSlice({
       state.subscribedIssues = [];
       state.subscribedIssuesState = StateEnum.empty;
       state.workspaceActivities = [];
+    },
+    switchProfileActivityWorkspace(state, action: PayloadAction<string>) {
+      const nextSlug = action.payload;
+      state.userActivitySlug = nextSlug;
+      const cached = state.userActivityByWorkspace[nextSlug];
+      if (cached && cached.userId === state.userProfile.id) {
+        state.userActivity = cached.items;
+        state.userActivityUserId = cached.userId;
+        state.userActivityFetchedAt = cached.fetchedAt;
+        state.userActivityState = StateEnum.success;
+      } else {
+        state.userActivity = [];
+        state.userActivityUserId = null;
+        state.userActivityFetchedAt = null;
+        state.userActivityState = StateEnum.empty;
+      }
+    },
+    hydrateProfileSnapshot(
+      state,
+      action: PayloadAction<{
+        profile: UserProfile | null;
+        selectedSlug: string;
+        byWorkspace: Record<string, WorkspaceSnapshot>;
+      }>,
+    ) {
+      const { profile, selectedSlug, byWorkspace } = action.payload;
+      if (profile?.id) {
+        state.userProfile = profile;
+        state.getProfileState = StateEnum.success;
+      }
+      Object.entries(byWorkspace).forEach(([slug, snap]) => {
+        if (snap.userActivity && Array.isArray(snap.userActivity.items)) {
+          state.userActivityByWorkspace[slug] = snap.userActivity;
+        }
+      });
+      if (selectedSlug) {
+        state.userActivitySlug = selectedSlug;
+        const activeAct = state.userActivityByWorkspace[selectedSlug];
+        if (activeAct && activeAct.userId === state.userProfile.id) {
+          state.userActivity = activeAct.items;
+          state.userActivityUserId = activeAct.userId;
+          state.userActivityFetchedAt = activeAct.fetchedAt;
+          state.userActivityState = StateEnum.success;
+        }
+      }
     },
     setLastWorkspaceIdLocal(state, action: PayloadAction<string>) {
       state.userProfile.last_workspace_id = action.payload;
@@ -782,18 +884,30 @@ const profileSlice = createSlice({
         state.userStatsState = StateEnum.error;
       })
       .addCase(fetchUserActivity.pending, (state, action) => {
-        if (
-          state.userActivityUserId &&
-          state.userActivityUserId !== action.meta.arg.userId
-        ) {
+        const { userId, slug } = action.meta.arg;
+        const sameContext =
+          state.userActivityUserId === userId &&
+          (!state.userActivitySlug || state.userActivitySlug === slug);
+        if (!sameContext && state.userActivityUserId !== userId) {
           state.userActivity = [];
         }
         state.userActivityState = StateEnum.loading;
       })
       .addCase(fetchUserActivity.fulfilled, (state, action) => {
-        state.userActivity = action.payload;
-        state.userActivityUserId = action.meta.arg.userId;
-        state.userActivityState = StateEnum.success;
+        const { userId, slug } = action.meta.arg;
+        const now = Date.now();
+        state.userActivityByWorkspace[slug] = {
+          items: action.payload,
+          userId,
+          fetchedAt: now,
+        };
+        if (!state.userActivitySlug || state.userActivitySlug === slug) {
+          state.userActivity = action.payload;
+          state.userActivityUserId = userId;
+          state.userActivitySlug = slug;
+          state.userActivityFetchedAt = now;
+          state.userActivityState = StateEnum.success;
+        }
       })
       .addCase(fetchUserActivity.rejected, state => {
         state.userActivityState = StateEnum.error;
@@ -850,5 +964,10 @@ const profileSlice = createSlice({
   },
 });
 
-export const { clearProfile, setLastWorkspaceIdLocal } = profileSlice.actions;
+export const {
+  clearProfile,
+  switchProfileActivityWorkspace,
+  hydrateProfileSnapshot,
+  setLastWorkspaceIdLocal,
+} = profileSlice.actions;
 export default profileSlice.reducer;

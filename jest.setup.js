@@ -102,6 +102,7 @@ jest.mock('react-native-gesture-handler', () => {
       enabled: () => chain,
       activeOffsetX: () => chain,
       failOffsetY: () => chain,
+      onStart: () => chain,
       onUpdate: () => chain,
       onEnd: () => chain,
       onFinalize: () => chain,
@@ -121,25 +122,47 @@ jest.mock('react-native-gesture-handler', () => {
   };
 });
 
-jest.mock('react-native-reanimated', () => ({
-  __esModule: true,
-  default: {
-    call: () => {},
-    View: require('react-native').View,
-    Text: require('react-native').Text,
-    createAnimatedComponent: c => c,
-  },
-  useSharedValue: v => ({ value: v }),
-  useAnimatedStyle: () => ({}),
-  interpolate: v => v,
-  Extrapolation: { CLAMP: 'clamp', EXTEND: 'extend', IDENTITY: 'identity' },
-  withTiming: v => v,
-  withSpring: v => v,
-  withRepeat: v => v,
-  withDelay: (_delay, v) => v,
-  Easing: { linear: jest.fn() },
-  runOnJS: fn => fn,
-}));
+jest.mock('react-native-reanimated', () => {
+  const React = require('react');
+  const { View, Text, ScrollView } = require('react-native');
+  return {
+    __esModule: true,
+    default: {
+      call: () => {},
+      View,
+      Text,
+      ScrollView: React.forwardRef((props, ref) =>
+        React.createElement(ScrollView, { ...props, ref }),
+      ),
+      createAnimatedComponent: c => c,
+    },
+    useSharedValue: v => React.useRef({ value: v }).current,
+    useAnimatedStyle: fn => (typeof fn === 'function' ? fn() : {}),
+    useAnimatedScrollHandler: () => jest.fn(),
+    cancelAnimation: jest.fn(),
+    interpolate: (v, input, output) => {
+      if (!Array.isArray(input) || !Array.isArray(output) || input.length < 2) {
+        return v;
+      }
+      const clamped = Math.max(input[0], Math.min(input[input.length - 1], v));
+      const ratio = (clamped - input[0]) / (input[input.length - 1] - input[0] || 1);
+      return output[0] + ratio * (output[output.length - 1] - output[0]);
+    },
+    Extrapolation: { CLAMP: 'clamp', EXTEND: 'extend', IDENTITY: 'identity' },
+    withTiming: v => v,
+    withSpring: v => v,
+    withSequence: (...args) => args[args.length - 1],
+    withRepeat: v => v,
+    withDelay: (_delay, v) => v,
+    Easing: {
+      linear: jest.fn(),
+      cubic: jest.fn(),
+      quad: jest.fn(),
+      out: fn => fn,
+    },
+    runOnJS: fn => fn,
+  };
+});
 
 jest.mock('@gorhom/bottom-sheet', () => {
   const React = require('react');

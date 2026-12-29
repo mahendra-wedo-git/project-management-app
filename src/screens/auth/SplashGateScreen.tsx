@@ -35,11 +35,9 @@ export const SplashGateScreen: React.FC = () => {
     setStartupError(null);
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
-      await Promise.race([
-        Promise.all([
-          resolveAppDependencies(dispatch, store.getState),
-          new Promise<void>(resolve => setTimeout(() => resolve(), 1600)),
-        ]),
+      const startTime = Date.now();
+      const depResult = await Promise.race([
+        resolveAppDependencies(dispatch, store.getState),
         new Promise<never>((_, reject) => {
           timeout = setTimeout(
             () => reject(new Error(STARTUP_TIMEOUT_MESSAGE)),
@@ -47,6 +45,17 @@ export const SplashGateScreen: React.FC = () => {
           );
         }),
       ]);
+
+      // Skip artificial splash delay when hydrated from local snapshot for instant cold start
+      if (!depResult?.usedSnapshot) {
+        const elapsed = Date.now() - startTime;
+        const minColdSplashMs = 500;
+        if (elapsed < minColdSplashMs) {
+          await new Promise<void>(resolve =>
+            setTimeout(() => resolve(), minColdSplashMs - elapsed),
+          );
+        }
+      }
 
       const state = store.getState();
       if (!state.auth.isAuthenticated) {

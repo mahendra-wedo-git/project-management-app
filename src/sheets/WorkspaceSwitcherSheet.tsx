@@ -8,15 +8,23 @@ import { CustomText } from '../components/CustomText';
 import { useAppDispatch, useAppSelector, useTheme } from '../store/hooks';
 import {
   setLastWorkspaceIdLocal,
+  switchProfileActivityWorkspace,
   updateProfile,
 } from '../store/slices/profileSlice';
-import { clearProjectsState, fetchProjects } from '../store/slices/projectsSlice';
+import {
+  fetchProjects,
+  switchProjectsWorkspace,
+} from '../store/slices/projectsSlice';
 import { clearCyclesState } from '../store/slices/cyclesSlice';
 import { clearModulesState } from '../store/slices/modulesSlice';
-import { clearIssuesState, fetchMyIssues } from '../store/slices/issuesSlice';
+import {
+  fetchMyIssues,
+  switchMyIssuesWorkspace,
+} from '../store/slices/issuesSlice';
 import { fetchAllNotifications } from '../store/slices/notificationsSlice';
 import {
   fetchDashboard,
+  fetchIssuesClosedByMonth,
   fetchUserRole,
   fetchWorkspaceIntegrations,
   fetchWorkspaceMembers,
@@ -39,6 +47,7 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
   const theme = useTheme();
   const workspaces = useAppSelector(s => s.workspace.workspaces);
   const selectedWorkspace = useAppSelector(s => s.workspace.selectedWorkspace);
+  const selectedMonth = useAppSelector(s => s.workspace.selectedMonth);
   const userId = useAppSelector(s => s.profile.userProfile.id);
 
   const handleSelect = async (ws: WorkspaceModel) => {
@@ -47,16 +56,18 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
 
     dispatch(selectWorkspaceLocal(ws));
     dispatch(setLastWorkspaceIdLocal(ws.id));
-    dispatch(clearProjectsState());
+    dispatch(switchProjectsWorkspace(ws.slug));
+    dispatch(switchMyIssuesWorkspace(ws.slug));
+    dispatch(switchProfileActivityWorkspace(ws.slug));
     dispatch(clearCyclesState());
     dispatch(clearModulesState());
-    dispatch(clearIssuesState());
 
-    await dispatch(updateProfile({ last_workspace_id: ws.id }));
-    await dispatch(fetchUserRole(ws.slug));
+    dispatch(updateProfile({ last_workspace_id: ws.id }));
+    dispatch(fetchUserRole(ws.slug));
     dispatch(fetchWorkspaceMembers(ws.slug));
     dispatch(fetchWorkspaceIntegrations(ws.slug));
     dispatch(fetchDashboard({ slug: ws.slug }));
+    dispatch(fetchIssuesClosedByMonth({ slug: ws.slug, month: selectedMonth }));
     dispatch(fetchProjects({ slug: ws.slug }));
     if (userId) {
       dispatch(fetchMyIssues({ slug: ws.slug, userId }));

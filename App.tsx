@@ -33,6 +33,7 @@ import {
   getChatMemberName,
 } from './src/utils/chatUtils';
 import { stripHtml } from './src/utils/htmlUtils';
+import { flushSnapshotSave } from './src/utils/swrCache';
 import {
   initLocalNotifications,
   initSentry,
@@ -147,6 +148,10 @@ const AppShell: React.FC = () => {
     });
 
     const subAppState = AppState.addEventListener('change', nextState => {
+      if (nextState === 'background' || nextState === 'inactive') {
+        flushSnapshotSave();
+        return;
+      }
       if (nextState !== 'active') return;
       const currentState = store.getState();
       if (!currentState.auth.isAuthenticated) return;

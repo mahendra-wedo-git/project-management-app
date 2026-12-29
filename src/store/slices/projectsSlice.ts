@@ -18,10 +18,19 @@ import {
   parseRole,
 } from '../../utils/issueNormalizer';
 import { fetchWorkspaceMembers } from './workspaceSlice';
+import {
+  isCacheFresh,
+  SWR_TTL,
+  type ProjectsCacheEntry,
+  type WorkspaceSnapshot,
+} from '../../utils/swrCache';
 
 interface ProjectsState {
+  projectsActiveSlug: string;
   projects: ProjectModel[];
   starredProjects: any[];
+  projectsCacheBySlug: Record<string, ProjectsCacheEntry>;
+  projectsFetchedAtBySlug: Record<string, number>;
   currentProject: ProjectModel | null;
   projectMembers: WorkspaceMember[];
   statesByGroup: Record<string, StateItem[]>;
@@ -46,8 +55,11 @@ interface ProjectsState {
 }
 
 const initialState: ProjectsState = {
+  projectsActiveSlug: '',
   projects: [],
   starredProjects: [],
+  projectsCacheBySlug: {},
+  projectsFetchedAtBySlug: {},
   currentProject: null,
   projectMembers: [],
   statesByGroup: {
@@ -82,66 +94,90 @@ const projectsInFlight = new Map<
   Promise<{ projects: ProjectModel[]; starred: any[] }>
 >();
 
+export function resetProjectsInFlightCaches(): void {
+  projectsInFlight.clear();
+}
+
 export const fetchProjects = createAsyncThunk<
   { projects: ProjectModel[]; starred: any[] },
-  { slug: string }
->('projects/fetchProjects', async ({ slug }, { getState, rejectWithValue }) => {
-  const existing = projectsInFlight.get(slug);
-  if (existing) {
-    return existing;
-  }
+  { slug: string; force?: boolean }
+>(
+  'projects/fetchProjects',
+  async ({ slug }, { getState, rejectWithValue }) => {
+    const existing = projectsInFlight.get(slug);
+    if (existing) {
+      return existing;
+    }
 
-  const req = (async () => {
-    const state = getState() as { projects: ProjectsState };
-    let starred = state.projects.starredProjects;
-    const [projRes, favRes] = await Promise.all([
-      apiRequest({
-        url: APIs.listProjectDetails(slug),
-        method: HttpMethod.get,
-        hasAuth: true,
-        hasBody: false,
-      }).catch(() =>
+    const req = (async () => {
+      const state = getState() as { projects: ProjectsState };
+      let starred =
+        state.projects.projectsActiveSlug === slug
+          ? state.projects.starredProjects
+          : state.projects.projectsCacheBySlug[slug]?.starred ?? [];
+      const [projRes, favRes] = await Promise.all([
         apiRequest({
-          url: APIs.listProjects(slug),
+          url: APIs.listProjectDetails(slug),
           method: HttpMethod.get,
           hasAuth: true,
           hasBody: false,
-        }),
-      ),
-      starred.length === 0
-        ? apiRequest({
-            url: `${APIs.favouriteProjects(slug)}?all=true`,
+        }).catch(() =>
+          apiRequest({
+            url: APIs.listProjects(slug),
             method: HttpMethod.get,
             hasAuth: true,
             hasBody: false,
-          }).catch(() => null)
-        : Promise.resolve(null),
-    ]);
-    if (favRes) {
-      starred = extractList(favRes.data).filter(
-        e => e && (!e.entity_type || e.entity_type === 'project'),
+          }),
+        ),
+        starred.length === 0
+          ? apiRequest({
+              url: `${APIs.favouriteProjects(slug)}?all=true`,
+              method: HttpMethod.get,
+              hasAuth: true,
+              hasBody: false,
+            }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      if (favRes) {
+        starred = extractList(favRes.data).filter(
+          e => e && (!e.entity_type || e.entity_type === 'project'),
+        );
+      }
+      const favIds = new Set<string>(
+        starred
+          .map(e => String(e?.entity_identifier ?? e?.project ?? e?.id ?? ''))
+          .filter(Boolean),
       );
-    }
-    const favIds = new Set<string>(
-      starred
-        .map(e => String(e?.entity_identifier ?? e?.project ?? e?.id ?? ''))
-        .filter(Boolean),
-    );
-    const projects = extractList(projRes.data).map(p =>
-      normalizeProject(p, favIds),
-    );
-    return { projects, starred };
-  })();
+      const projects = extractList(projRes.data).map(p =>
+        normalizeProject(p, favIds),
+      );
+      return { projects, starred };
+    })();
 
-  projectsInFlight.set(slug, req);
-  try {
-    return await req;
-  } catch (err) {
-    return rejectWithValue(extractErrorMessage(err));
-  } finally {
-    projectsInFlight.delete(slug);
-  }
-});
+    projectsInFlight.set(slug, req);
+    try {
+      return await req;
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    } finally {
+      projectsInFlight.delete(slug);
+    }
+  },
+  {
+    condition: ({ slug, force }, { getState }) => {
+      if (!slug) return false;
+      if (projectsInFlight.has(slug)) return false;
+      if (force) return true;
+      const proj = (getState() as { projects?: ProjectsState }).projects;
+      if (!proj) return true;
+      const cached = proj.projectsCacheBySlug?.[slug];
+      if (cached && isCacheFresh(cached.fetchedAt, SWR_TTL.projects)) {
+        return false;
+      }
+      return true;
+    },
+  },
+);
 
 export const toggleFavoriteProject = createAsyncThunk<
   void,
@@ -168,7 +204,7 @@ export const toggleFavoriteProject = createAsyncThunk<
           ? undefined
           : { entity_type: 'project', entity_identifier: projectId },
       });
-      await dispatch(fetchProjects({ slug }));
+      await dispatch(fetchProjects({ slug, force: true }));
     } catch (err) {
       return rejectWithValue(extractErrorMessage(err));
     }
@@ -243,7 +279,7 @@ export const joinProject = createAsyncThunk<
       hasAuth: true,
       data: { project_ids: [projectId] },
     });
-    await dispatch(fetchProjects({ slug }));
+    await dispatch(fetchProjects({ slug, force: true }));
     return projectId;
   } catch (err) {
     return rejectWithValue(extractErrorMessage(err));
@@ -261,7 +297,7 @@ export const leaveProject = createAsyncThunk<
       hasAuth: true,
       hasBody: false,
     });
-    await dispatch(fetchProjects({ slug }));
+    await dispatch(fetchProjects({ slug, force: true }));
     return projectId;
   } catch (err) {
     return rejectWithValue(extractErrorMessage(err));
@@ -637,7 +673,62 @@ const projectsSlice = createSlice({
     setCurrentProject(state, action: PayloadAction<ProjectModel | null>) {
       state.currentProject = action.payload;
     },
+    switchProjectsWorkspace(state, action: PayloadAction<string>) {
+      const nextSlug = action.payload;
+      state.projectsActiveSlug = nextSlug;
+      state.currentProject = null;
+      state.projectMembers = [];
+      state.statesByGroup = {
+        backlog: [],
+        unstarted: [],
+        started: [],
+        completed: [],
+        cancelled: [],
+      };
+      state.statesMap = {};
+      state.stateOrdering = [];
+      state.labels = [];
+      state.workspaceProjectStates = [];
+      state.workspaceProjectLabels = [];
+      state.estimates = [];
+      state.ticketTypes = [];
+      const cached = state.projectsCacheBySlug[nextSlug];
+      if (cached) {
+        state.projects = cached.projects;
+        state.starredProjects = cached.starred;
+        state.projectsStatus = StateEnum.success;
+      } else {
+        state.projects = [];
+        state.starredProjects = [];
+        state.projectsStatus = StateEnum.empty;
+      }
+    },
+    hydrateProjectsSnapshot(
+      state,
+      action: PayloadAction<{
+        selectedSlug: string;
+        byWorkspace: Record<string, WorkspaceSnapshot>;
+      }>,
+    ) {
+      const { selectedSlug, byWorkspace } = action.payload;
+      Object.entries(byWorkspace).forEach(([slug, snap]) => {
+        if (snap.projects && Array.isArray(snap.projects.projects)) {
+          state.projectsCacheBySlug[slug] = snap.projects;
+          state.projectsFetchedAtBySlug[slug] = snap.projects.fetchedAt;
+        }
+      });
+      if (selectedSlug) {
+        state.projectsActiveSlug = selectedSlug;
+        const active = state.projectsCacheBySlug[selectedSlug];
+        if (active) {
+          state.projects = active.projects;
+          state.starredProjects = active.starred;
+          state.projectsStatus = StateEnum.success;
+        }
+      }
+    },
     clearProjectsState(state) {
+      resetProjectsInFlightCaches();
       Object.assign(state, initialState);
     },
   },
@@ -649,9 +740,20 @@ const projectsSlice = createSlice({
         }
       })
       .addCase(fetchProjects.fulfilled, (state, action) => {
-        state.projects = action.payload.projects;
-        state.starredProjects = action.payload.starred;
-        state.projectsStatus = StateEnum.success;
+        const slug = action.meta.arg.slug;
+        const now = Date.now();
+        state.projectsCacheBySlug[slug] = {
+          projects: action.payload.projects,
+          starred: action.payload.starred,
+          fetchedAt: now,
+        };
+        state.projectsFetchedAtBySlug[slug] = now;
+        if (!state.projectsActiveSlug || state.projectsActiveSlug === slug) {
+          state.projectsActiveSlug = slug;
+          state.projects = action.payload.projects;
+          state.starredProjects = action.payload.starred;
+          state.projectsStatus = StateEnum.success;
+        }
       })
       .addCase(fetchProjects.rejected, (state, action) => {
         state.projectsStatus = StateEnum.error;
@@ -757,5 +859,10 @@ const projectsSlice = createSlice({
   },
 });
 
-export const { setCurrentProject, clearProjectsState } = projectsSlice.actions;
+export const {
+  setCurrentProject,
+  switchProjectsWorkspace,
+  hydrateProjectsSnapshot,
+  clearProjectsState,
+} = projectsSlice.actions;
 export default projectsSlice.reducer;

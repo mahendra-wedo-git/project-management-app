@@ -13,6 +13,12 @@ import {
   parseRole,
 } from '../../utils/issueNormalizer';
 import { toIsoDateOnly } from '../../utils/timeManager';
+import {
+  isCacheFresh,
+  SWR_TTL,
+  type DashboardCacheEntry,
+  type WorkspaceSnapshot,
+} from '../../utils/swrCache';
 
 export const emptyWorkspace: WorkspaceModel = {
   id: '',
@@ -48,9 +54,15 @@ interface WorkspaceState {
   rawRole: number;
   urlAvailable: boolean;
   homeDashboardId: string | null;
+  homeDashboardIdsBySlug: Record<string, string>;
   dashboardData: Record<string, any>;
+  dashboardFetchedAt: number | null;
+  dashboardCacheBySlug: Record<string, DashboardCacheEntry>;
   issuesClosedByMonth: Record<string, any>;
+  issuesClosedFetchedAt: Record<number, number>;
+  issuesClosedCacheBySlug: Record<string, Record<string, DashboardCacheEntry>>;
   selectedMonth: number;
+  membersFetchedAtBySlug: Record<string, number>;
   globalSearchResults: GlobalSearchResults;
   workspaceState: StateEnum;
   invitationsState: StateEnum;
@@ -78,15 +90,21 @@ const initialState: WorkspaceState = {
   rawRole: 0,
   urlAvailable: false,
   homeDashboardId: null,
+  homeDashboardIdsBySlug: {},
   dashboardData: {},
+  dashboardFetchedAt: null,
+  dashboardCacheBySlug: {},
   issuesClosedByMonth: {},
+  issuesClosedFetchedAt: {},
+  issuesClosedCacheBySlug: {},
   selectedMonth: new Date().getMonth() + 1,
+  membersFetchedAtBySlug: {},
   globalSearchResults: emptySearchResults,
   workspaceState: StateEnum.empty,
   invitationsState: StateEnum.empty,
   membersState: StateEnum.empty,
-  dashboardState: StateEnum.loading,
-  issuesClosedMonthState: StateEnum.loading,
+  dashboardState: StateEnum.empty,
+  issuesClosedMonthState: StateEnum.empty,
   globalSearchState: StateEnum.idle,
   checkSlugState: StateEnum.empty,
   actionState: StateEnum.empty,
@@ -339,6 +357,17 @@ export const fetchUserRole = createAsyncThunk<
 );
 
 const workspaceMembersInFlight = new Map<string, Promise<WorkspaceMember[]>>();
+const dashboardInFlight = new Map<string, Promise<Record<string, any>>>();
+const issuesClosedInFlight = new Map<
+  string,
+  Promise<{ data: Record<string, any>; month: number }>
+>();
+
+export function resetWorkspaceInFlightCaches(): void {
+  workspaceMembersInFlight.clear();
+  dashboardInFlight.clear();
+  issuesClosedInFlight.clear();
+}
 
 export const fetchWorkspaceMembers = createAsyncThunk<
   WorkspaceMember[],
@@ -389,6 +418,22 @@ export const fetchWorkspaceMembers = createAsyncThunk<
   } finally {
     workspaceMembersInFlight.delete(slug);
   }
+}, {
+  condition: (slug, { getState }) => {
+    if (!slug) return false;
+    if (workspaceMembersInFlight.has(slug)) return false;
+    const ws = (getState() as { workspace?: WorkspaceState }).workspace;
+    if (!ws) return true;
+    const hasMembers =
+      ws.selectedWorkspace?.slug === slug && ws.workspaceMembers.length > 0;
+    if (
+      hasMembers &&
+      isCacheFresh(ws.membersFetchedAtBySlug?.[slug], SWR_TTL.workspaceMembers)
+    ) {
+      return false;
+    }
+    return true;
+  },
 });
 
 export const inviteToWorkspace = createAsyncThunk<
@@ -691,191 +736,19 @@ function deduplicateIssues(issues: any[]): any[] {
 
 export const fetchDashboard = createAsyncThunk<
   Record<string, any>,
-  { slug: string }
->('workspace/fetchDashboard', async ({ slug }, { getState, rejectWithValue }) => {
-  try {
-    const state = getState() as any;
-    const userId = String(state?.profile?.userProfile?.id ?? '');
-    const { start: weekStart, end: weekEnd, today } = getWeekDateRange();
-
-    const safeGet = async (url: string) => {
-      try {
-        const res = await apiRequest({
-          url,
-          method: HttpMethod.get,
-          hasAuth: true,
-          hasBody: false,
-        });
-        return res.data;
-      } catch {
-        return null;
-      }
-    };
-
-    const [homeRes, userStatsRes, userIssuesRes, legacyRes] = await Promise.all([
-      safeGet(APIs.homeDashboard(slug)),
-      userId ? safeGet(APIs.userStats(slug, userId)) : Promise.resolve(null),
-      userId
-        ? safeGet(
-            `${APIs.userIssues(slug, userId)}?assignees=${encodeURIComponent(userId)}&per_page=200`,
-          )
-        : Promise.resolve(null),
-      safeGet(APIs.dashboard(slug)),
-    ]);
-
-    const dashboardId = homeRes?.dashboard?.id
-      ? String(homeRes.dashboard.id)
-      : null;
-
-    let overviewRes: any = null;
-    let overdueRes: any = null;
-    let dueWeekRes: any = null;
-    let stateGroupRes: any = null;
-
-    if (dashboardId) {
-      [overviewRes, overdueRes, dueWeekRes, stateGroupRes] = await Promise.all([
-        safeGet(
-          APIs.dashboardWidgetStats(slug, dashboardId, {
-            widget_key: 'overview_stats',
-          }),
-        ),
-        safeGet(
-          APIs.dashboardWidgetStats(slug, dashboardId, {
-            widget_key: 'assigned_issues',
-            issue_type: 'overdue',
-          }),
-        ),
-        safeGet(
-          APIs.dashboardWidgetStats(slug, dashboardId, {
-            widget_key: 'assigned_issues',
-            issue_type: 'upcoming',
-            target_date: `${weekStart};after,${weekEnd};before`,
-          }),
-        ),
-        safeGet(
-          APIs.dashboardWidgetStats(slug, dashboardId, {
-            widget_key: 'issues_by_state_groups',
-          }),
-        ),
-      ]);
+  { slug: string; force?: boolean }
+>(
+  'workspace/fetchDashboard',
+  async ({ slug }, { getState, rejectWithValue }) => {
+    const existing = dashboardInFlight.get(slug);
+    if (existing) {
+      return existing;
     }
 
-    const assignedIssues = extractList<any>(userIssuesRes);
-    const derivedOverdue = assignedIssues
-      .filter(issue => {
-        const due = extractDateOnly(issue?.target_date);
-        const grp = getIssueStateGroup(issue);
-        return (
-          Boolean(due) &&
-          due < today &&
-          grp !== 'completed' &&
-          grp !== 'done' &&
-          grp !== 'cancelled'
-        );
-      })
-      .sort((a, b) =>
-        extractDateOnly(a?.target_date).localeCompare(
-          extractDateOnly(b?.target_date),
-        ),
-      );
-
-    const derivedDueThisWeek = assignedIssues.filter(issue => {
-      const due = extractDateOnly(issue?.target_date);
-      const grp = getIssueStateGroup(issue);
-      return (
-        Boolean(due) &&
-        due >= weekStart &&
-        due <= weekEnd &&
-        grp !== 'completed' &&
-        grp !== 'done' &&
-        grp !== 'cancelled'
-      );
-    }).length;
-
-    const widgetOverdue = Array.isArray(overdueRes?.issues)
-      ? overdueRes.issues
-      : null;
-    const rawOverdueIssues =
-      widgetOverdue && widgetOverdue.length > 0
-        ? widgetOverdue
-        : Array.isArray(legacyRes?.overdue_issues) &&
-          legacyRes.overdue_issues.length > 0
-        ? legacyRes.overdue_issues
-        : derivedOverdue;
-    const overdueIssues = deduplicateIssues(rawOverdueIssues);
-
-    const widgetStateDist = Array.isArray(stateGroupRes)
-      ? stateGroupRes.map((item: any) => ({
-          state_group: item?.state ?? item?.state_group ?? 'state',
-          name: item?.state ?? item?.state_group ?? 'State',
-          state_count: Number(item?.count ?? item?.state_count ?? 0),
-        }))
-      : null;
-    const userStatsDist = Array.isArray(userStatsRes?.state_distribution)
-      ? userStatsRes.state_distribution
-      : null;
-    const legacyDist = Array.isArray(legacyRes?.state_distribution)
-      ? legacyRes.state_distribution
-      : [];
-
-    const stateDistribution =
-      widgetStateDist && widgetStateDist.some((s: any) => s.state_count > 0)
-        ? widgetStateDist
-        : userStatsDist && userStatsDist.length > 0
-        ? userStatsDist
-        : widgetStateDist ?? legacyDist;
-
-    const assignedIssuesCount =
-      overviewRes?.assigned_issues_count ??
-      userStatsRes?.assigned_issues ??
-      legacyRes?.assigned_issues_count ??
-      assignedIssues.length;
-
-    const pendingIssuesCount =
-      userStatsRes?.pending_issues ??
-      overviewRes?.pending_issues_count ??
-      legacyRes?.pending_issues_count ??
-      0;
-
-    const completedIssuesCount =
-      userStatsRes?.completed_issues ??
-      overviewRes?.completed_issues_count ??
-      legacyRes?.completed_issues_count ??
-      0;
-
-    const dueWeekCount =
-      dueWeekRes?.count ??
-      (Array.isArray(dueWeekRes?.issues)
-        ? dueWeekRes.issues.length
-        : undefined) ??
-      legacyRes?.issues_due_week_count ??
-      derivedDueThisWeek;
-
-    return {
-      ...(legacyRes ?? {}),
-      home_dashboard_id: dashboardId,
-      assigned_issues_count: Number(assignedIssuesCount ?? 0),
-      pending_issues_count: Number(pendingIssuesCount ?? 0),
-      completed_issues_count: Number(completedIssuesCount ?? 0),
-      issues_due_week_count: Number(dueWeekCount ?? 0),
-      overdue_issues: overdueIssues,
-      state_distribution: stateDistribution,
-    };
-  } catch (err) {
-    return rejectWithValue(extractErrorMessage(err));
-  }
-});
-
-export const fetchIssuesClosedByMonth = createAsyncThunk<
-  { data: Record<string, any>; month: number },
-  { slug: string; month: number }
->(
-  'workspace/fetchIssuesClosedByMonth',
-  async ({ slug, month }, { getState, rejectWithValue }) => {
-    try {
+    const req = (async () => {
       const state = getState() as any;
       const userId = String(state?.profile?.userProfile?.id ?? '');
-      const homeDashboardId = state?.workspace?.homeDashboardId ?? null;
+      const { start: weekStart, end: weekEnd, today } = getWeekDateRange();
 
       const safeGet = async (url: string) => {
         try {
@@ -891,13 +764,274 @@ export const fetchIssuesClosedByMonth = createAsyncThunk<
         }
       };
 
-      const [legacyRes, userIssuesRes, widgetCompletedRes] = await Promise.all([
+      const fetchWidgets = async (dashId: string) =>
+        Promise.all([
+          safeGet(
+            APIs.dashboardWidgetStats(slug, dashId, {
+              widget_key: 'overview_stats',
+            }),
+          ),
+          safeGet(
+            APIs.dashboardWidgetStats(slug, dashId, {
+              widget_key: 'assigned_issues',
+              issue_type: 'overdue',
+            }),
+          ),
+          safeGet(
+            APIs.dashboardWidgetStats(slug, dashId, {
+              widget_key: 'assigned_issues',
+              issue_type: 'upcoming',
+              target_date: `${weekStart};after,${weekEnd};before`,
+            }),
+          ),
+          safeGet(
+            APIs.dashboardWidgetStats(slug, dashId, {
+              widget_key: 'issues_by_state_groups',
+            }),
+          ),
+        ]);
+
+      let dashboardId: string | null =
+        state?.workspace?.homeDashboardIdsBySlug?.[slug] ??
+        (state?.workspace?.selectedWorkspace?.slug === slug
+          ? state?.workspace?.homeDashboardId ?? null
+          : null);
+
+      let userStatsRes: any = null;
+      let overviewRes: any = null;
+      let overdueRes: any = null;
+      let dueWeekRes: any = null;
+      let stateGroupRes: any = null;
+
+      if (dashboardId) {
+        // Fast path: cached homeDashboardId lets us fetch everything in ONE parallel round
+        [userStatsRes, [overviewRes, overdueRes, dueWeekRes, stateGroupRes]] =
+          await Promise.all([
+            userId
+              ? safeGet(APIs.userStats(slug, userId))
+              : Promise.resolve(null),
+            fetchWidgets(dashboardId),
+          ]);
+      } else {
+        // Cold path: fetch dashboardId + userStats first, then widgets
+        const [homeRes, statsRes] = await Promise.all([
+          safeGet(APIs.homeDashboard(slug)),
+          userId
+            ? safeGet(APIs.userStats(slug, userId))
+            : Promise.resolve(null),
+        ]);
+        userStatsRes = statsRes;
+        dashboardId = homeRes?.dashboard?.id
+          ? String(homeRes.dashboard.id)
+          : null;
+        if (dashboardId) {
+          [overviewRes, overdueRes, dueWeekRes, stateGroupRes] =
+            await fetchWidgets(dashboardId);
+        }
+      }
+
+      const widgetOverdue = Array.isArray(overdueRes?.issues)
+        ? overdueRes.issues
+        : null;
+      const widgetStateDist = Array.isArray(stateGroupRes)
+        ? stateGroupRes.map((item: any) => ({
+            state_group: item?.state ?? item?.state_group ?? 'state',
+            name: item?.state ?? item?.state_group ?? 'State',
+            state_count: Number(item?.count ?? item?.state_count ?? 0),
+          }))
+        : null;
+      const userStatsDist = Array.isArray(userStatsRes?.state_distribution)
+        ? userStatsRes.state_distribution
+        : null;
+
+      const hasWidgetCounts =
+        overviewRes?.assigned_issues_count !== undefined ||
+        userStatsRes?.assigned_issues !== undefined;
+      const hasStateDist = Boolean(
+        (widgetStateDist && widgetStateDist.some((s: any) => s.state_count > 0)) ||
+          (userStatsDist && userStatsDist.length > 0),
+      );
+      const hasOverduePayload = widgetOverdue !== null;
+      const hasDueWeekPayload =
+        dueWeekRes?.count !== undefined || Array.isArray(dueWeekRes?.issues);
+
+      // Only hit legacy dashboard / heavy 200-issue fallback when widget data is incomplete
+      const needsFallback =
+        !dashboardId ||
+        !hasWidgetCounts ||
+        !hasStateDist ||
+        !hasOverduePayload ||
+        !hasDueWeekPayload;
+
+      let legacyRes: any = null;
+      let userIssuesRes: any = null;
+      if (needsFallback) {
+        [legacyRes, userIssuesRes] = await Promise.all([
+          safeGet(APIs.dashboard(slug)),
+          userId && (!hasOverduePayload || !hasDueWeekPayload)
+            ? safeGet(
+                `${APIs.userIssues(slug, userId)}?assignees=${encodeURIComponent(userId)}&per_page=200`,
+              )
+            : Promise.resolve(null),
+        ]);
+      }
+
+      const assignedIssues = extractList<any>(userIssuesRes);
+      const derivedOverdue = assignedIssues
+        .filter(issue => {
+          const due = extractDateOnly(issue?.target_date);
+          const grp = getIssueStateGroup(issue);
+          return (
+            Boolean(due) &&
+            due < today &&
+            grp !== 'completed' &&
+            grp !== 'done' &&
+            grp !== 'cancelled'
+          );
+        })
+        .sort((a, b) =>
+          extractDateOnly(a?.target_date).localeCompare(
+            extractDateOnly(b?.target_date),
+          ),
+        );
+
+      const derivedDueThisWeek = assignedIssues.filter(issue => {
+        const due = extractDateOnly(issue?.target_date);
+        const grp = getIssueStateGroup(issue);
+        return (
+          Boolean(due) &&
+          due >= weekStart &&
+          due <= weekEnd &&
+          grp !== 'completed' &&
+          grp !== 'done' &&
+          grp !== 'cancelled'
+        );
+      }).length;
+
+      const rawOverdueIssues =
+        widgetOverdue && widgetOverdue.length > 0
+          ? widgetOverdue
+          : Array.isArray(legacyRes?.overdue_issues) &&
+            legacyRes.overdue_issues.length > 0
+          ? legacyRes.overdue_issues
+          : derivedOverdue;
+      const overdueIssues = deduplicateIssues(rawOverdueIssues);
+
+      const legacyDist = Array.isArray(legacyRes?.state_distribution)
+        ? legacyRes.state_distribution
+        : [];
+
+      const stateDistribution =
+        widgetStateDist && widgetStateDist.some((s: any) => s.state_count > 0)
+          ? widgetStateDist
+          : userStatsDist && userStatsDist.length > 0
+          ? userStatsDist
+          : widgetStateDist ?? legacyDist;
+
+      const assignedIssuesCount =
+        overviewRes?.assigned_issues_count ??
+        userStatsRes?.assigned_issues ??
+        legacyRes?.assigned_issues_count ??
+        assignedIssues.length;
+
+      const pendingIssuesCount =
+        userStatsRes?.pending_issues ??
+        overviewRes?.pending_issues_count ??
+        legacyRes?.pending_issues_count ??
+        0;
+
+      const completedIssuesCount =
+        userStatsRes?.completed_issues ??
+        overviewRes?.completed_issues_count ??
+        legacyRes?.completed_issues_count ??
+        0;
+
+      const dueWeekCount =
+        dueWeekRes?.count ??
+        (Array.isArray(dueWeekRes?.issues)
+          ? dueWeekRes.issues.length
+          : undefined) ??
+        legacyRes?.issues_due_week_count ??
+        derivedDueThisWeek;
+
+      return {
+        ...(legacyRes ?? {}),
+        home_dashboard_id: dashboardId,
+        assigned_issues_count: Number(assignedIssuesCount ?? 0),
+        pending_issues_count: Number(pendingIssuesCount ?? 0),
+        completed_issues_count: Number(completedIssuesCount ?? 0),
+        issues_due_week_count: Number(dueWeekCount ?? 0),
+        overdue_issues: overdueIssues,
+        state_distribution: stateDistribution,
+      };
+    })();
+
+    dashboardInFlight.set(slug, req);
+    try {
+      return await req;
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    } finally {
+      dashboardInFlight.delete(slug);
+    }
+  },
+  {
+    condition: ({ slug, force }, { getState }) => {
+      if (!slug) return false;
+      if (dashboardInFlight.has(slug)) return false;
+      if (force) return true;
+      const ws = (getState() as { workspace?: WorkspaceState }).workspace;
+      if (!ws) return true;
+      const entry = ws.dashboardCacheBySlug?.[slug];
+      if (
+        entry &&
+        Object.keys(entry.data).length > 0 &&
+        isCacheFresh(entry.fetchedAt, SWR_TTL.dashboard)
+      ) {
+        return false;
+      }
+      return true;
+    },
+  },
+);
+
+export const fetchIssuesClosedByMonth = createAsyncThunk<
+  { data: Record<string, any>; month: number },
+  { slug: string; month: number; force?: boolean }
+>(
+  'workspace/fetchIssuesClosedByMonth',
+  async ({ slug, month }, { getState, rejectWithValue }) => {
+    const key = `${slug}|${month}`;
+    const existing = issuesClosedInFlight.get(key);
+    if (existing) {
+      return existing;
+    }
+
+    const req = (async () => {
+      const state = getState() as any;
+      const userId = String(state?.profile?.userProfile?.id ?? '');
+      const homeDashboardId =
+        state?.workspace?.homeDashboardIdsBySlug?.[slug] ??
+        state?.workspace?.homeDashboardId ??
+        null;
+
+      const safeGet = async (url: string) => {
+        try {
+          const res = await apiRequest({
+            url,
+            method: HttpMethod.get,
+            hasAuth: true,
+            hasBody: false,
+          });
+          return res.data;
+        } catch {
+          return null;
+        }
+      };
+
+      // Try lightweight legacy endpoint first; only fetch 200 completed issues if empty
+      const [legacyRes, widgetCompletedRes] = await Promise.all([
         safeGet(APIs.dashboard(slug, month)),
-        userId
-          ? safeGet(
-              `${APIs.userIssues(slug, userId)}?assignees=${encodeURIComponent(userId)}&state_group=completed&per_page=200`,
-            )
-          : Promise.resolve(null),
         homeDashboardId
           ? safeGet(
               APIs.dashboardWidgetStats(slug, homeDashboardId, {
@@ -913,6 +1047,12 @@ export const fetchIssuesClosedByMonth = createAsyncThunk<
         return { data: legacyRes, month };
       }
 
+      const userIssuesRes = userId
+        ? await safeGet(
+            `${APIs.userIssues(slug, userId)}?assignees=${encodeURIComponent(userId)}&state_group=completed&per_page=200`,
+          )
+        : null;
+
       const mergedMap = new Map<string, any>();
       for (const issue of [
         ...extractList<any>(userIssuesRes),
@@ -920,9 +1060,9 @@ export const fetchIssuesClosedByMonth = createAsyncThunk<
           ? widgetCompletedRes.issues
           : []),
       ]) {
-        const key = String(issue?.id ?? mergedMap.size);
-        if (!mergedMap.has(key)) {
-          mergedMap.set(key, issue);
+        const issueKey = String(issue?.id ?? mergedMap.size);
+        if (!mergedMap.has(issueKey)) {
+          mergedMap.set(issueKey, issue);
         }
       }
 
@@ -935,9 +1075,31 @@ export const fetchIssuesClosedByMonth = createAsyncThunk<
         data: { completed_issues: weeklyCounts },
         month,
       };
+    })();
+
+    issuesClosedInFlight.set(key, req);
+    try {
+      return await req;
     } catch (err) {
       return rejectWithValue(extractErrorMessage(err));
+    } finally {
+      issuesClosedInFlight.delete(key);
     }
+  },
+  {
+    condition: ({ slug, month, force }, { getState }) => {
+      if (!slug) return false;
+      const key = `${slug}|${month}`;
+      if (issuesClosedInFlight.has(key)) return false;
+      if (force) return true;
+      const ws = (getState() as { workspace?: WorkspaceState }).workspace;
+      if (!ws) return true;
+      const entry = ws.issuesClosedCacheBySlug?.[slug]?.[String(month)];
+      if (entry?.data && isCacheFresh(entry.fetchedAt, SWR_TTL.issuesClosed)) {
+        return false;
+      }
+      return true;
+    },
   },
 );
 
@@ -1107,13 +1269,123 @@ const workspaceSlice = createSlice({
   initialState,
   reducers: {
     selectWorkspaceLocal(state, action: PayloadAction<WorkspaceModel>) {
-      state.selectedWorkspace = action.payload;
+      const next = action.payload;
+      const slugChanged = next.slug !== state.selectedWorkspace.slug;
+      state.selectedWorkspace = next;
+      if (slugChanged) {
+        const cachedDash = state.dashboardCacheBySlug[next.slug];
+        state.homeDashboardId = state.homeDashboardIdsBySlug[next.slug] ?? null;
+        if (cachedDash) {
+          state.dashboardData = cachedDash.data;
+          state.dashboardFetchedAt = cachedDash.fetchedAt;
+          state.dashboardState = StateEnum.success;
+        } else {
+          state.dashboardData = {};
+          state.dashboardFetchedAt = null;
+          state.dashboardState = StateEnum.empty;
+        }
+
+        const cachedClosedMap = state.issuesClosedCacheBySlug[next.slug] ?? {};
+        const monthEntry = cachedClosedMap[String(state.selectedMonth)];
+        const fetchedMap: Record<number, number> = {};
+        Object.keys(cachedClosedMap).forEach(k => {
+          fetchedMap[Number(k)] = cachedClosedMap[k].fetchedAt;
+        });
+        state.issuesClosedFetchedAt = fetchedMap;
+        if (monthEntry) {
+          state.issuesClosedByMonth = monthEntry.data;
+          state.issuesClosedMonthState = StateEnum.success;
+        } else {
+          state.issuesClosedByMonth = {};
+          state.issuesClosedMonthState = StateEnum.empty;
+        }
+        state.workspaceMembers = [];
+      }
+    },
+    setSelectedMonthLocal(state, action: PayloadAction<number>) {
+      const nextMonth = action.payload;
+      state.selectedMonth = nextMonth;
+      const slug = state.selectedWorkspace.slug;
+      const cached = state.issuesClosedCacheBySlug[slug]?.[String(nextMonth)];
+      if (cached) {
+        state.issuesClosedByMonth = cached.data;
+        state.issuesClosedMonthState = StateEnum.success;
+      } else {
+        state.issuesClosedByMonth = {};
+        state.issuesClosedMonthState = StateEnum.empty;
+      }
+    },
+    hydrateWorkspaceSnapshot(
+      state,
+      action: PayloadAction<{
+        workspaces: WorkspaceModel[];
+        selectedWorkspace: WorkspaceModel | null;
+        role: Role;
+        rawRole: number;
+        byWorkspace: Record<string, WorkspaceSnapshot>;
+      }>,
+    ) {
+      const { workspaces, selectedWorkspace, role, rawRole, byWorkspace } =
+        action.payload;
+      if (workspaces.length > 0) {
+        state.workspaces = workspaces;
+        state.workspaceState = StateEnum.success;
+      }
+      if (selectedWorkspace?.slug) {
+        state.selectedWorkspace = selectedWorkspace;
+      }
+      if (role !== Role.none) {
+        state.role = role;
+        state.rawRole = rawRole;
+      }
+      Object.entries(byWorkspace).forEach(([slug, snap]) => {
+        if (snap.homeDashboardId) {
+          state.homeDashboardIdsBySlug[slug] = snap.homeDashboardId;
+        }
+        if (snap.dashboard?.data) {
+          state.dashboardCacheBySlug[slug] = snap.dashboard;
+        }
+        if (
+          snap.issuesClosedByMonth &&
+          Object.keys(snap.issuesClosedByMonth).length > 0
+        ) {
+          state.issuesClosedCacheBySlug[slug] = {
+            ...(state.issuesClosedCacheBySlug[slug] ?? {}),
+            ...snap.issuesClosedByMonth,
+          };
+        }
+      });
+
+      const activeSlug = state.selectedWorkspace.slug;
+      if (activeSlug) {
+        if (state.homeDashboardIdsBySlug[activeSlug]) {
+          state.homeDashboardId = state.homeDashboardIdsBySlug[activeSlug];
+        }
+        const activeDash = state.dashboardCacheBySlug[activeSlug];
+        if (activeDash?.data) {
+          state.dashboardData = activeDash.data;
+          state.dashboardFetchedAt = activeDash.fetchedAt;
+          state.dashboardState = StateEnum.success;
+        }
+        const activeClosedMap = state.issuesClosedCacheBySlug[activeSlug] ?? {};
+        const monthEntry = activeClosedMap[String(state.selectedMonth)];
+        const fetchedMap: Record<number, number> = {};
+        Object.keys(activeClosedMap).forEach(k => {
+          fetchedMap[Number(k)] = activeClosedMap[k].fetchedAt;
+        });
+        state.issuesClosedFetchedAt = fetchedMap;
+        if (monthEntry?.data) {
+          state.issuesClosedByMonth = monthEntry.data;
+          state.issuesClosedMonthState = StateEnum.success;
+        }
+      }
     },
     clearGlobalSearch(state) {
       state.globalSearchResults = emptySearchResults;
       state.globalSearchState = StateEnum.idle;
     },
     clearWorkspaceState(state) {
+      resetWorkspaceInFlightCaches();
       Object.assign(state, initialState);
     },
   },
@@ -1199,6 +1471,7 @@ const workspaceSlice = createSlice({
       })
       .addCase(fetchWorkspaceMembers.fulfilled, (state, action) => {
         state.workspaceMembers = action.payload;
+        state.membersFetchedAtBySlug[action.meta.arg] = Date.now();
         state.membersState = StateEnum.success;
       })
       .addCase(fetchWorkspaceMembers.rejected, state => {
@@ -1226,11 +1499,24 @@ const workspaceSlice = createSlice({
         state.dashboardState = StateEnum.loading;
       })
       .addCase(fetchDashboard.fulfilled, (state, action) => {
-        state.dashboardData = action.payload;
+        const slug = action.meta.arg.slug;
+        const now = Date.now();
+        state.dashboardCacheBySlug[slug] = {
+          data: action.payload,
+          fetchedAt: now,
+        };
         if (action.payload?.home_dashboard_id) {
-          state.homeDashboardId = String(action.payload.home_dashboard_id);
+          const dashId = String(action.payload.home_dashboard_id);
+          state.homeDashboardIdsBySlug[slug] = dashId;
+          if (!state.selectedWorkspace.slug || state.selectedWorkspace.slug === slug) {
+            state.homeDashboardId = dashId;
+          }
         }
-        state.dashboardState = StateEnum.success;
+        if (!state.selectedWorkspace.slug || state.selectedWorkspace.slug === slug) {
+          state.dashboardData = action.payload;
+          state.dashboardFetchedAt = now;
+          state.dashboardState = StateEnum.success;
+        }
       })
       .addCase(fetchDashboard.rejected, state => {
         state.dashboardState = StateEnum.error;
@@ -1239,9 +1525,23 @@ const workspaceSlice = createSlice({
         state.issuesClosedMonthState = StateEnum.loading;
       })
       .addCase(fetchIssuesClosedByMonth.fulfilled, (state, action) => {
-        state.issuesClosedByMonth = action.payload.data;
-        state.selectedMonth = action.payload.month;
-        state.issuesClosedMonthState = StateEnum.success;
+        const slug = action.meta.arg.slug;
+        const month = action.payload.month;
+        const now = Date.now();
+        if (!state.issuesClosedCacheBySlug[slug]) {
+          state.issuesClosedCacheBySlug[slug] = {};
+        }
+        state.issuesClosedCacheBySlug[slug][String(month)] = {
+          data: action.payload.data,
+          fetchedAt: now,
+        };
+        if (!state.selectedWorkspace.slug || state.selectedWorkspace.slug === slug) {
+          state.issuesClosedFetchedAt[month] = now;
+          if (state.selectedMonth === month) {
+            state.issuesClosedByMonth = action.payload.data;
+            state.issuesClosedMonthState = StateEnum.success;
+          }
+        }
       })
       .addCase(fetchIssuesClosedByMonth.rejected, state => {
         state.issuesClosedMonthState = StateEnum.error;
@@ -1275,6 +1575,8 @@ const workspaceSlice = createSlice({
 
 export const {
   selectWorkspaceLocal,
+  setSelectedMonthLocal,
+  hydrateWorkspaceSnapshot,
   clearGlobalSearch,
   clearWorkspaceState,
 } = workspaceSlice.actions;

@@ -26,6 +26,14 @@ import {
   normalizeIssue,
   orderByToApi,
 } from '../../utils/issueNormalizer';
+import {
+  buildMyIssuesConfigKey,
+  isCacheFresh,
+  SWR_TTL,
+  type MyIssuesTabCache,
+  type MyIssuesTabKey,
+  type WorkspaceSnapshot,
+} from '../../utils/swrCache';
 
 export const defaultDisplayProperties: DisplayProperties = {
   assignee: true,
@@ -79,12 +87,19 @@ interface IssuesState {
   archivedOrdering: string[];
   archivedStatus: StateEnum;
   // My Issues
+  myIssuesActiveSlug: string;
   myIssuesRaw: IssueItem[];
   myIssuesGrouped: Record<string, IssueItem[]>;
   myIssuesOrdering: string[];
   myIssuesConfig: IssueViewConfig;
-  myIssuesTab: 'assigned' | 'created' | 'subscribed';
+  myIssuesTab: MyIssuesTabKey;
   myIssuesStatus: StateEnum;
+  myIssuesStatusByTab: Record<MyIssuesTabKey, StateEnum>;
+  myIssuesCacheByTab: Record<MyIssuesTabKey, MyIssuesTabCache | null>;
+  myIssuesCacheByWorkspace: Record<
+    string,
+    Partial<Record<MyIssuesTabKey, MyIssuesTabCache>>
+  >;
   // Issue Detail
   issueDetail: IssueItem | null;
   issueActivity: any[];
@@ -108,6 +123,7 @@ const initialState: IssuesState = {
   archivedGrouped: {},
   archivedOrdering: [],
   archivedStatus: StateEnum.empty,
+  myIssuesActiveSlug: '',
   myIssuesRaw: [],
   myIssuesGrouped: {},
   myIssuesOrdering: [],
@@ -118,6 +134,17 @@ const initialState: IssuesState = {
   },
   myIssuesTab: 'assigned',
   myIssuesStatus: StateEnum.empty,
+  myIssuesStatusByTab: {
+    assigned: StateEnum.empty,
+    created: StateEnum.empty,
+    subscribed: StateEnum.empty,
+  },
+  myIssuesCacheByTab: {
+    assigned: null,
+    created: null,
+    subscribed: null,
+  },
+  myIssuesCacheByWorkspace: {},
   issueDetail: null,
   issueActivity: [],
   issueComments: [],
@@ -129,6 +156,40 @@ const initialState: IssuesState = {
   mutationStatus: StateEnum.idle,
   error: null,
 };
+
+function syncActiveMyIssuesTab(state: IssuesState, tab: MyIssuesTabKey): void {
+  const cached = state.myIssuesCacheByTab[tab];
+  if (cached) {
+    state.myIssuesRaw = cached.rawIssues;
+    state.myIssuesGrouped = cached.groupedIssues;
+    state.myIssuesOrdering = cached.groupOrdering;
+    state.myIssuesStatus =
+      state.myIssuesStatusByTab[tab] === StateEnum.loading
+        ? StateEnum.loading
+        : StateEnum.success;
+  } else {
+    state.myIssuesRaw = [];
+    state.myIssuesGrouped = {};
+    state.myIssuesOrdering = [];
+    state.myIssuesStatus = state.myIssuesStatusByTab[tab] ?? StateEnum.empty;
+  }
+}
+
+const myIssuesInFlight = new Map<
+  string,
+  Promise<{
+    rawIssues: IssueItem[];
+    groupedIssues: Record<string, IssueItem[]>;
+    groupOrdering: string[];
+    tab: MyIssuesTabKey;
+    configKey: string;
+    fetchedAt: number;
+  }>
+>();
+
+export function resetIssuesInFlightCaches(): void {
+  myIssuesInFlight.clear();
+}
 
 function buildFilterQueryParams(
   orderBy: OrderBY,
@@ -344,19 +405,30 @@ export const fetchMyIssues = createAsyncThunk<
     rawIssues: IssueItem[];
     groupedIssues: Record<string, IssueItem[]>;
     groupOrdering: string[];
+    tab: MyIssuesTabKey;
+    configKey: string;
+    fetchedAt: number;
   },
   {
     slug: string;
     userId: string;
-    tab?: 'assigned' | 'created' | 'subscribed';
+    tab?: MyIssuesTabKey;
+    force?: boolean;
   }
 >(
   'issues/fetchMyIssues',
   async ({ slug, userId, tab }, { getState, rejectWithValue }) => {
-    try {
-      const state = getState() as any;
-      const cfg: IssueViewConfig = state.issues.myIssuesConfig;
-      const activeTab = tab ?? state.issues.myIssuesTab;
+    const state = getState() as any;
+    const cfg: IssueViewConfig = state.issues.myIssuesConfig;
+    const activeTab: MyIssuesTabKey = tab ?? state.issues.myIssuesTab;
+    const configKey = buildMyIssuesConfigKey(cfg);
+    const flightKey = `${slug}|${userId}|${activeTab}|${configKey}`;
+    const existing = myIssuesInFlight.get(flightKey);
+    if (existing) {
+      return existing;
+    }
+
+    const req = (async () => {
       const filters: IssueFilters = {
         ...cfg.filters,
         assignees: activeTab === 'assigned' ? [userId] : cfg.filters.assignees,
@@ -370,31 +442,66 @@ export const fetchMyIssues = createAsyncThunk<
         hasAuth: true,
         hasBody: false,
       });
+      const latestState = getState() as any;
       const list = extractList(res.data).map(raw =>
         normalizeIssue(raw, {
-          statesMap: state.projects.statesMap,
-          membersList: state.workspace.workspaceMembers,
-          labelsList: state.projects.labels,
-          projectsList: state.projects.projects,
+          statesMap: latestState.projects.statesMap,
+          membersList: latestState.workspace.workspaceMembers,
+          labelsList: latestState.projects.labels,
+          projectsList: latestState.projects.projects,
           workspaceSlug: slug,
-          workspaceId: state.workspace.selectedWorkspace?.id,
+          workspaceId: latestState.workspace.selectedWorkspace?.id,
         }),
       );
       const { grouped, ordering } = groupIssues(list, {
         groupBy: cfg.groupBY,
         stateOrdering: [],
         showEmptyGroups: cfg.showEmptyGroups,
-        labelsList: state.projects.labels,
-        membersList: state.workspace.workspaceMembers,
+        labelsList: latestState.projects.labels,
+        membersList: latestState.workspace.workspaceMembers,
       });
       return {
         rawIssues: list,
         groupedIssues: grouped,
         groupOrdering: ordering,
+        tab: activeTab,
+        configKey,
+        fetchedAt: Date.now(),
       };
+    })();
+
+    myIssuesInFlight.set(flightKey, req);
+    try {
+      return await req;
     } catch (err) {
       return rejectWithValue(extractErrorMessage(err));
+    } finally {
+      myIssuesInFlight.delete(flightKey);
     }
+  },
+  {
+    condition: ({ slug, userId, tab, force }, { getState }) => {
+      if (!slug || !userId) return false;
+      const issuesState = (getState() as { issues: IssuesState }).issues;
+      const activeTab: MyIssuesTabKey = tab ?? issuesState.myIssuesTab;
+      const configKey = buildMyIssuesConfigKey(issuesState.myIssuesConfig);
+      const flightKey = `${slug}|${userId}|${activeTab}|${configKey}`;
+      if (myIssuesInFlight.has(flightKey)) return false;
+      if (force) return true;
+      const cached =
+        issuesState.myIssuesCacheByWorkspace?.[slug]?.[activeTab] ??
+        (issuesState.myIssuesActiveSlug === slug
+          ? issuesState.myIssuesCacheByTab[activeTab]
+          : null);
+      if (
+        cached &&
+        cached.configKey === configKey &&
+        isCacheFresh(cached.fetchedAt, SWR_TTL.myIssues)
+      ) {
+        return false;
+      }
+      return true;
+    },
   },
 );
 
@@ -737,11 +844,59 @@ const issuesSlice = createSlice({
     setMyIssuesConfig(state, action: PayloadAction<Partial<IssueViewConfig>>) {
       state.myIssuesConfig = { ...state.myIssuesConfig, ...action.payload };
     },
-    setMyIssuesTab(
-      state,
-      action: PayloadAction<'assigned' | 'created' | 'subscribed'>,
-    ) {
+    setMyIssuesTab(state, action: PayloadAction<MyIssuesTabKey>) {
       state.myIssuesTab = action.payload;
+      syncActiveMyIssuesTab(state, action.payload);
+    },
+    switchMyIssuesWorkspace(state, action: PayloadAction<string>) {
+      const nextSlug = action.payload;
+      state.rawIssues = [];
+      state.groupedIssues = {};
+      state.groupOrdering = [];
+      state.archivedIssues = [];
+      state.archivedGrouped = {};
+      state.archivedOrdering = [];
+      state.issuesStatus = StateEnum.empty;
+      state.archivedStatus = StateEnum.empty;
+      state.myIssuesActiveSlug = nextSlug;
+      const wsTabs = state.myIssuesCacheByWorkspace[nextSlug] ?? {};
+      (['assigned', 'created', 'subscribed'] as MyIssuesTabKey[]).forEach(t => {
+        const entry = wsTabs[t] ?? null;
+        state.myIssuesCacheByTab[t] = entry;
+        state.myIssuesStatusByTab[t] = entry
+          ? StateEnum.success
+          : StateEnum.empty;
+      });
+      syncActiveMyIssuesTab(state, state.myIssuesTab);
+    },
+    hydrateMyIssuesSnapshot(
+      state,
+      action: PayloadAction<{
+        selectedSlug: string;
+        byWorkspace: Record<string, WorkspaceSnapshot>;
+      }>,
+    ) {
+      const { selectedSlug, byWorkspace } = action.payload;
+      Object.entries(byWorkspace).forEach(([slug, snap]) => {
+        if (snap.myIssuesByTab && Object.keys(snap.myIssuesByTab).length > 0) {
+          state.myIssuesCacheByWorkspace[slug] = {
+            ...(state.myIssuesCacheByWorkspace[slug] ?? {}),
+            ...snap.myIssuesByTab,
+          };
+        }
+      });
+      if (selectedSlug) {
+        state.myIssuesActiveSlug = selectedSlug;
+        const activeTabs = state.myIssuesCacheByWorkspace[selectedSlug] ?? {};
+        (['assigned', 'created', 'subscribed'] as MyIssuesTabKey[]).forEach(t => {
+          const entry = activeTabs[t] ?? null;
+          if (entry) {
+            state.myIssuesCacheByTab[t] = entry;
+            state.myIssuesStatusByTab[t] = StateEnum.success;
+          }
+        });
+        syncActiveMyIssuesTab(state, state.myIssuesTab);
+      }
     },
     moveIssueLocally(
       state,
@@ -762,6 +917,7 @@ const issuesSlice = createSlice({
       ];
     },
     clearIssuesState(state) {
+      resetIssuesInFlightCaches();
       Object.assign(state, initialState);
     },
   },
@@ -798,17 +954,70 @@ const issuesSlice = createSlice({
         }
         state.error = String(action.payload ?? 'Failed to fetch issues');
       })
-      .addCase(fetchMyIssues.pending, state => {
-        state.myIssuesStatus = StateEnum.loading;
+      .addCase(fetchMyIssues.pending, (state, action) => {
+        const tab = action.meta.arg.tab ?? state.myIssuesTab;
+        const slug = action.meta.arg.slug;
+        state.myIssuesStatusByTab[tab] = StateEnum.loading;
+        if (state.myIssuesActiveSlug === slug && tab === state.myIssuesTab) {
+          state.myIssuesStatus = StateEnum.loading;
+        }
       })
       .addCase(fetchMyIssues.fulfilled, (state, action) => {
-        state.myIssuesRaw = action.payload.rawIssues;
-        state.myIssuesGrouped = action.payload.groupedIssues;
-        state.myIssuesOrdering = action.payload.groupOrdering;
-        state.myIssuesStatus = StateEnum.success;
+        const {
+          rawIssues,
+          groupedIssues,
+          groupOrdering,
+          tab,
+          configKey,
+          fetchedAt,
+        } = action.payload;
+        const slug = action.meta.arg.slug;
+        const entry: MyIssuesTabCache = {
+          rawIssues,
+          groupedIssues,
+          groupOrdering,
+          configKey,
+          fetchedAt,
+        };
+        if (!state.myIssuesCacheByWorkspace[slug]) {
+          state.myIssuesCacheByWorkspace[slug] = {};
+        }
+        state.myIssuesCacheByWorkspace[slug][tab] = entry;
+        if (!state.myIssuesActiveSlug || state.myIssuesActiveSlug === slug) {
+          state.myIssuesActiveSlug = slug;
+          state.myIssuesCacheByTab[tab] = entry;
+          state.myIssuesStatusByTab[tab] = StateEnum.success;
+          if (tab === state.myIssuesTab) {
+            state.myIssuesRaw = rawIssues;
+            state.myIssuesGrouped = groupedIssues;
+            state.myIssuesOrdering = groupOrdering;
+            state.myIssuesStatus = StateEnum.success;
+          }
+        }
       })
-      .addCase(fetchMyIssues.rejected, state => {
-        state.myIssuesStatus = StateEnum.error;
+      .addCase(fetchMyIssues.rejected, (state, action) => {
+        const tab = action.meta.arg.tab ?? state.myIssuesTab;
+        const slug = action.meta.arg.slug;
+        state.myIssuesStatusByTab[tab] = StateEnum.error;
+        if (state.myIssuesActiveSlug === slug && tab === state.myIssuesTab) {
+          state.myIssuesStatus = StateEnum.error;
+        }
+      })
+      .addCase(createIssue.fulfilled, (state, action) => {
+        // Mark cached MyIssues tabs stale so the next visit quietly revalidates
+        const slug = action.meta.arg.slug;
+        (['assigned', 'created', 'subscribed'] as MyIssuesTabKey[]).forEach(t => {
+          const cached = state.myIssuesCacheByWorkspace[slug]?.[t];
+          if (cached) {
+            cached.fetchedAt = 0;
+          }
+          if (
+            state.myIssuesActiveSlug === slug &&
+            state.myIssuesCacheByTab[t]
+          ) {
+            state.myIssuesCacheByTab[t]!.fetchedAt = 0;
+          }
+        });
       })
       .addCase(fetchIssueDetail.pending, (state, action) => {
         if (state.issueDetail?.id !== action.meta.arg.issueId) {
@@ -883,6 +1092,18 @@ const issuesSlice = createSlice({
             i.id === action.payload.id ? { ...i, ...latestDetail } : i,
           );
         });
+        (['assigned', 'created', 'subscribed'] as MyIssuesTabKey[]).forEach(t => {
+          const cached = state.myIssuesCacheByTab[t];
+          if (!cached) return;
+          cached.rawIssues = cached.rawIssues.map(i =>
+            i.id === action.payload.id ? { ...i, ...latestDetail } : i,
+          );
+          Object.keys(cached.groupedIssues).forEach(k => {
+            cached.groupedIssues[k] = cached.groupedIssues[k].map(i =>
+              i.id === action.payload.id ? { ...i, ...latestDetail } : i,
+            );
+          });
+        });
       })
       .addCase(deleteIssue.fulfilled, (state, action) => {
         const deletedId = action.payload;
@@ -897,6 +1118,16 @@ const issuesSlice = createSlice({
           state.myIssuesGrouped[k] = state.myIssuesGrouped[k].filter(
             i => i.id !== deletedId,
           );
+        });
+        (['assigned', 'created', 'subscribed'] as MyIssuesTabKey[]).forEach(t => {
+          const cached = state.myIssuesCacheByTab[t];
+          if (!cached) return;
+          cached.rawIssues = cached.rawIssues.filter(i => i.id !== deletedId);
+          Object.keys(cached.groupedIssues).forEach(k => {
+            cached.groupedIssues[k] = cached.groupedIssues[k].filter(
+              i => i.id !== deletedId,
+            );
+          });
         });
         if (state.issueDetail?.id === deletedId) {
           state.issueDetail = null;
@@ -943,6 +1174,8 @@ export const {
   setViewConfig,
   setMyIssuesConfig,
   setMyIssuesTab,
+  switchMyIssuesWorkspace,
+  hydrateMyIssuesSnapshot,
   moveIssueLocally,
   clearIssuesState,
 } = issuesSlice.actions;

@@ -45,6 +45,7 @@ import {
   fetchDashboard,
   fetchIssuesClosedByMonth,
   fetchWorkspaces,
+  setSelectedMonthLocal,
 } from '../../store/slices/workspaceSlice';
 import { fetchProjects } from '../../store/slices/projectsSlice';
 import { fetchUserActivity } from '../../store/slices/profileSlice';
@@ -510,35 +511,34 @@ export const DashboardScreen: React.FC = () => {
   useEffect(() => {
     if (selectedWorkspace.slug) {
       dispatch(fetchDashboard({ slug: selectedWorkspace.slug }));
+      if (userId) {
+        dispatch(fetchUserActivity({ slug: selectedWorkspace.slug, userId }));
+      }
+    }
+  }, [selectedWorkspace.slug, userId, dispatch]);
+
+  useEffect(() => {
+    if (selectedWorkspace.slug) {
       dispatch(
         fetchIssuesClosedByMonth({
           slug: selectedWorkspace.slug,
           month: selectedMonth,
         }),
       );
-      if (userId) {
-        dispatch(fetchUserActivity({ slug: selectedWorkspace.slug, userId }));
-      }
     }
-  }, [selectedWorkspace.slug, selectedMonth, userId, dispatch]);
+  }, [selectedWorkspace.slug, selectedMonth, dispatch]);
 
   useFocusEffect(
     useCallback(() => {
-      if (
-        selectedWorkspace.slug &&
-        userId &&
-        userActivityUserId !== userId &&
-        userActivityState !== StateEnum.loading
-      ) {
+      if (!selectedWorkspace.slug) {
+        return;
+      }
+      // SWR-guarded: skips network if fresh, silently revalidates in background if stale
+      dispatch(fetchDashboard({ slug: selectedWorkspace.slug }));
+      if (userId) {
         dispatch(fetchUserActivity({ slug: selectedWorkspace.slug, userId }));
       }
-    }, [
-      dispatch,
-      selectedWorkspace.slug,
-      userId,
-      userActivityUserId,
-      userActivityState,
-    ]),
+    }, [dispatch, selectedWorkspace.slug, userId]),
   );
 
   const onRefresh = async () => {
@@ -552,18 +552,27 @@ export const DashboardScreen: React.FC = () => {
           }),
         ),
         selectedWorkspace.slug
-          ? dispatch(fetchDashboard({ slug: selectedWorkspace.slug }))
+          ? dispatch(
+              fetchDashboard({ slug: selectedWorkspace.slug, force: true }),
+            )
           : Promise.resolve(),
         selectedWorkspace.slug
           ? dispatch(
-            fetchIssuesClosedByMonth({
-              slug: selectedWorkspace.slug,
-              month: selectedMonth,
-            }),
-          )
+              fetchIssuesClosedByMonth({
+                slug: selectedWorkspace.slug,
+                month: selectedMonth,
+                force: true,
+              }),
+            )
           : Promise.resolve(),
         selectedWorkspace.slug && userId
-          ? dispatch(fetchUserActivity({ slug: selectedWorkspace.slug, userId }))
+          ? dispatch(
+              fetchUserActivity({
+                slug: selectedWorkspace.slug,
+                userId,
+                force: true,
+              }),
+            )
           : Promise.resolve(),
       ]);
     } finally {
@@ -634,19 +643,30 @@ export const DashboardScreen: React.FC = () => {
   const overdueHeaderBg = theme.isDark
     ? 'rgba(220, 62, 62, 0.14)'
     : ErrorScale[20];
+  const hasDashboardData =
+    dashboardData &&
+    (dashboardData.assigned_issues_count !== undefined ||
+      dashboardData.pending_issues_count !== undefined ||
+      dashboardData.completed_issues_count !== undefined ||
+      Array.isArray(dashboardData.state_distribution) ||
+      Array.isArray(dashboardData.overdue_issues));
+  const hasClosedData = Array.isArray(issuesClosedByMonth?.completed_issues);
+
   const isDashboardLoading =
-    dashboardState === StateEnum.loading && !refreshing;
+    !refreshing &&
+    !hasDashboardData &&
+    dashboardState !== StateEnum.error;
   const isClosedLoading =
-    issuesClosedMonthState === StateEnum.loading && !refreshing;
+    !refreshing &&
+    !hasClosedData &&
+    issuesClosedMonthState !== StateEnum.error;
   const isActivityForMe = Boolean(userId && userActivityUserId === userId);
   const visibleUserActivity = isActivityForMe ? userActivity : [];
   const isActivityLoading =
     !refreshing &&
     userActivityState !== StateEnum.error &&
     Boolean(selectedWorkspace.slug && userId) &&
-    (!isActivityForMe ||
-      userActivityState === StateEnum.loading ||
-      userActivityState === StateEnum.empty);
+    !isActivityForMe;
 
   return (
     <SafeAreaView
@@ -1161,11 +1181,13 @@ export const DashboardScreen: React.FC = () => {
           <TouchableOpacity
             key={m}
             onPress={() => {
+              const nextMonth = idx + 1;
+              dispatch(setSelectedMonthLocal(nextMonth));
               if (selectedWorkspace.slug) {
                 dispatch(
                   fetchIssuesClosedByMonth({
                     slug: selectedWorkspace.slug,
-                    month: idx + 1,
+                    month: nextMonth,
                   }),
                 );
               }

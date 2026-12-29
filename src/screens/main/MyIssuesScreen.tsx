@@ -147,12 +147,10 @@ export const MyIssuesScreen: React.FC = () => {
   const userId = useAppSelector(s => s.profile.userProfile?.id || '');
   const projects = useAppSelector(s => s.projects.projects);
   const {
-    myIssuesRaw,
-    myIssuesGrouped,
-    myIssuesOrdering,
     myIssuesConfig,
     myIssuesTab,
-    myIssuesStatus,
+    myIssuesCacheByTab,
+    myIssuesStatusByTab,
   } = useAppSelector(s => s.issues);
 
   const [filterVisible, setFilterVisible] = useState(false);
@@ -203,15 +201,18 @@ export const MyIssuesScreen: React.FC = () => {
     return () => anim.stop();
   }, [isScrolling, fabAnim]);
 
-  const loadIssues = useCallback(() => {
-    if (!slug || !userId) return Promise.resolve();
-    return dispatch(fetchMyIssues({ slug, userId, tab: myIssuesTab }));
-  }, [dispatch, slug, userId, myIssuesTab]);
+  const loadIssues = useCallback(
+    (force = false) => {
+      if (!slug || !userId) return Promise.resolve();
+      return dispatch(fetchMyIssues({ slug, userId, tab: myIssuesTab, force }));
+    },
+    [dispatch, slug, userId, myIssuesTab],
+  );
 
   const handleRefresh = useCallback(async () => {
     setManualRefreshing(true);
     try {
-      await loadIssues();
+      await loadIssues(true);
     } finally {
       setManualRefreshing(false);
     }
@@ -266,12 +267,20 @@ export const MyIssuesScreen: React.FC = () => {
     });
   };
 
-  const renderContent = () => {
-    if (myIssuesStatus === StateEnum.loading && !manualRefreshing) {
+  const renderTabContent = (tabKey: 'assigned' | 'created' | 'subscribed') => {
+    const cached = myIssuesCacheByTab[tabKey];
+    const tabStatus = myIssuesStatusByTab[tabKey];
+    const hasCachedData = Boolean(cached && cached.fetchedAt > 0);
+    const rawList = cached?.rawIssues ?? [];
+    const groupedMap = cached?.groupedIssues ?? {};
+    const orderingList = cached?.groupOrdering ?? [];
+
+    // Only show skeleton when this tab has never loaded yet (SWR)
+    if (!hasCachedData && tabStatus !== StateEnum.error && !manualRefreshing) {
       return <ListViewSkeleton />;
     }
 
-    if (projects.length === 0 && myIssuesRaw.length === 0) {
+    if (projects.length === 0 && rawList.length === 0) {
       return (
         <View style={styles.emptyWrap}>
           <EmptyState
@@ -286,8 +295,8 @@ export const MyIssuesScreen: React.FC = () => {
       case ProjectView.list:
         return (
           <ListIssuesView
-            groupedIssues={myIssuesGrouped}
-            groupOrdering={myIssuesOrdering}
+            groupedIssues={groupedMap}
+            groupOrdering={orderingList}
             groupBy={myIssuesConfig.groupBY}
             displayProperties={myIssuesConfig.displayProperties}
             onIssuePress={openIssue}
@@ -299,7 +308,7 @@ export const MyIssuesScreen: React.FC = () => {
       case ProjectView.calendar:
         return (
           <CalendarIssuesView
-            issues={myIssuesRaw}
+            issues={rawList}
             displayProperties={myIssuesConfig.displayProperties}
             onIssuePress={openIssue}
             onScrollActivity={handleScrollActivity}
@@ -308,7 +317,7 @@ export const MyIssuesScreen: React.FC = () => {
       case ProjectView.spreadsheet:
         return (
           <SpreadsheetIssuesView
-            issues={myIssuesRaw}
+            issues={rawList}
             displayProperties={myIssuesConfig.displayProperties}
             onIssuePress={openIssue}
             onScrollActivity={handleScrollActivity}
@@ -317,8 +326,8 @@ export const MyIssuesScreen: React.FC = () => {
       default:
         return (
           <KanbanBoardView
-            groupedIssues={myIssuesGrouped}
-            groupOrdering={myIssuesOrdering}
+            groupedIssues={groupedMap}
+            groupOrdering={orderingList}
             groupBy={myIssuesConfig.groupBY}
             displayProperties={myIssuesConfig.displayProperties}
             onIssuePress={openIssue}
@@ -405,15 +414,11 @@ export const MyIssuesScreen: React.FC = () => {
           myIssuesConfig.projectView !== ProjectView.kanban &&
           myIssuesConfig.projectView !== ProjectView.spreadsheet
         }>
-        {TABS.map(tab =>
-          tab.key === myIssuesTab ? (
-            <View key={tab.key} style={styles.flex}>
-              {renderContent()}
-            </View>
-          ) : (
-            <ListViewSkeleton key={tab.key} />
-          ),
-        )}
+        {TABS.map(tab => (
+          <View key={tab.key} style={styles.flex}>
+            {renderTabContent(tab.key)}
+          </View>
+        ))}
       </SwipeableTabs>
 
       {canCreate ? (

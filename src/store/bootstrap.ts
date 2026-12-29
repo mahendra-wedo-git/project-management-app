@@ -6,18 +6,30 @@ import {
   clearProfile,
   fetchProfile,
   fetchProfileSetting,
+  fetchUserActivity,
+  hydrateProfileSnapshot,
 } from './slices/profileSlice';
 import {
   clearWorkspaceState,
   fetchDashboard,
+  fetchIssuesClosedByMonth,
   fetchUserRole,
   fetchWorkspaceIntegrations,
   fetchWorkspaceInvitations,
   fetchWorkspaceMembers,
   fetchWorkspaces,
+  hydrateWorkspaceSnapshot,
 } from './slices/workspaceSlice';
-import { clearProjectsState, fetchProjects } from './slices/projectsSlice';
-import { clearIssuesState, fetchMyIssues } from './slices/issuesSlice';
+import {
+  clearProjectsState,
+  fetchProjects,
+  hydrateProjectsSnapshot,
+} from './slices/projectsSlice';
+import {
+  clearIssuesState,
+  fetchMyIssues,
+  hydrateMyIssuesSnapshot,
+} from './slices/issuesSlice';
 import { clearCyclesState } from './slices/cyclesSlice';
 import { clearModulesState } from './slices/modulesSlice';
 import { clearPagesState } from './slices/pagesSlice';
@@ -31,18 +43,123 @@ import { clearChatState } from './slices/chatSlice';
 import { loadStoredTheme } from './slices/themeSlice';
 import { resetUi, showToast } from './slices/uiSlice';
 import { ToastType } from '../types/enums';
+import { sessionCache } from '../utils/storage';
+import { clearSnapshot, loadSnapshot } from '../utils/swrCache';
+
+function kickoffWorkspaceBackgroundSync(
+  dispatch: AppDispatch,
+  getState: () => RootState,
+  slug: string,
+  userId: string,
+): void {
+  const selectedMonth = getState().workspace.selectedMonth;
+  dispatch(fetchUserRole(slug));
+  dispatch(fetchWorkspaceMembers(slug));
+  dispatch(fetchWorkspaceIntegrations(slug));
+  dispatch(fetchDashboard({ slug }));
+  dispatch(fetchIssuesClosedByMonth({ slug, month: selectedMonth }));
+  if (userId) {
+    dispatch(fetchUserActivity({ slug, userId }));
+    dispatch(fetchMyIssues({ slug, userId, tab: 'assigned' }));
+  }
+  dispatch(fetchProjects({ slug }));
+  dispatch(fetchAllNotifications(slug));
+  dispatch(fetchReleaseNotes());
+}
+
+/**
+ * Hydrates Redux from the last persisted AsyncStorage snapshot so cold starts
+ * render real data immediately while fresh network requests revalidate silently.
+ * Returns true if an onboarded workspace session was restored.
+ */
+async function tryHydrateSnapshot(
+  dispatch: AppDispatch,
+  expectedUserId?: string | null,
+): Promise<{
+  hydrated: boolean;
+  slug: string;
+  userId: string;
+  isOnboarded: boolean;
+}> {
+  const snapshot = await loadSnapshot(expectedUserId);
+  if (!snapshot) {
+    return { hydrated: false, slug: '', userId: '', isOnboarded: false };
+  }
+
+  const selectedSlug = snapshot.selectedWorkspace?.slug ?? '';
+  dispatch(
+    hydrateWorkspaceSnapshot({
+      workspaces: snapshot.workspaces ?? [],
+      selectedWorkspace: snapshot.selectedWorkspace ?? null,
+      role: snapshot.role,
+      rawRole: snapshot.rawRole,
+      byWorkspace: snapshot.byWorkspace ?? {},
+    }),
+  );
+  dispatch(
+    hydrateProfileSnapshot({
+      profile: snapshot.profile ?? null,
+      selectedSlug,
+      byWorkspace: snapshot.byWorkspace ?? {},
+    }),
+  );
+  dispatch(
+    hydrateProjectsSnapshot({
+      selectedSlug,
+      byWorkspace: snapshot.byWorkspace ?? {},
+    }),
+  );
+  dispatch(
+    hydrateMyIssuesSnapshot({
+      selectedSlug,
+      byWorkspace: snapshot.byWorkspace ?? {},
+    }),
+  );
+
+  const userId = snapshot.profile?.id ?? snapshot.userId;
+  const isOnboarded = Boolean(snapshot.profile?.is_onboarded);
+  return {
+    hydrated: Boolean(userId && isOnboarded && selectedSlug),
+    slug: selectedSlug,
+    userId,
+    isOnboarded,
+  };
+}
 
 export async function resolveAppDependencies(
   dispatch: AppDispatch,
   getState: () => RootState,
-): Promise<void> {
-  await dispatch(loadStoredTheme());
-  await dispatch(fetchConfig());
-  const isAuthed = await dispatch(bootstrapAuth()).unwrap();
+): Promise<{ usedSnapshot: boolean }> {
+  // Parallelize theme, config, and local auth check
+  const [, , isAuthed] = await Promise.all([
+    dispatch(loadStoredTheme()),
+    dispatch(fetchConfig()),
+    dispatch(bootstrapAuth()).unwrap(),
+  ]);
   if (!isAuthed) {
-    return;
+    return { usedSnapshot: false };
   }
 
+  // Try instant snapshot hydration for returning onboarded users
+  const hydratedInfo = await tryHydrateSnapshot(dispatch, sessionCache.userId);
+  if (hydratedInfo.hydrated) {
+    const webUrl = getState().config.data.webUrl;
+    const lastId = getState().profile.userProfile.last_workspace_id;
+    // Revalidate everything in the background without blocking navigation to HomeTabs
+    dispatch(fetchProfile());
+    dispatch(fetchProfileSetting());
+    dispatch(fetchWorkspaceInvitations());
+    dispatch(fetchWorkspaces({ lastWorkspaceId: lastId, webUrl }));
+    kickoffWorkspaceBackgroundSync(
+      dispatch,
+      getState,
+      hydratedInfo.slug,
+      hydratedInfo.userId,
+    );
+    return { usedSnapshot: true };
+  }
+
+  // Cold path (first login / cleared cache): parallelize independent calls
   const profileRes = await dispatch(fetchProfile());
   if (fetchProfile.rejected.match(profileRes)) {
     dispatch(
@@ -52,59 +169,53 @@ export async function resolveAppDependencies(
         type: ToastType.failure,
       }),
     );
-    return;
+    return { usedSnapshot: false };
   }
 
   const profile = profileRes.payload;
-  await dispatch(fetchWorkspaceInvitations());
-  if (!profile.is_onboarded) {
-    // Still check if user already has workspaces
-    const settingRes = await dispatch(fetchProfileSetting());
-    const lastId = fetchProfileSetting.fulfilled.match(settingRes)
-      ? settingRes.payload.workspace.last_workspace_id
-      : profile.last_workspace_id;
-    const webUrl = getState().config.data.webUrl;
-    const wsRes = await dispatch(
-      fetchWorkspaces({ lastWorkspaceId: lastId, webUrl }),
-    );
-    if (
-      fetchWorkspaces.fulfilled.match(wsRes) &&
-      wsRes.payload.workspaces.length > 0 &&
-      wsRes.payload.selected.slug
-    ) {
-      await dispatch(fetchUserRole(wsRes.payload.selected.slug));
-      dispatch(fetchWorkspaceMembers(wsRes.payload.selected.slug));
-    }
-    return;
-  }
+  // Invitations don't block Home rendering
+  dispatch(fetchWorkspaceInvitations());
 
-  const settingRes = await dispatch(fetchProfileSetting());
+  const webUrl = getState().config.data.webUrl;
+  const [settingRes, initialWsRes] = await Promise.all([
+    dispatch(fetchProfileSetting()),
+    dispatch(
+      fetchWorkspaces({ lastWorkspaceId: profile.last_workspace_id, webUrl }),
+    ),
+  ]);
+
   const lastWorkspaceId = fetchProfileSetting.fulfilled.match(settingRes)
     ? settingRes.payload.workspace.last_workspace_id
     : profile.last_workspace_id;
-  const webUrl = getState().config.data.webUrl;
 
-  const wsAction = await dispatch(
-    fetchWorkspaces({ lastWorkspaceId, webUrl }),
-  );
+  let wsAction = initialWsRes;
+  if (
+    lastWorkspaceId &&
+    lastWorkspaceId !== profile.last_workspace_id &&
+    (!fetchWorkspaces.fulfilled.match(initialWsRes) ||
+      initialWsRes.payload.selected.id !== lastWorkspaceId)
+  ) {
+    wsAction = await dispatch(fetchWorkspaces({ lastWorkspaceId, webUrl }));
+  }
+
   if (!fetchWorkspaces.fulfilled.match(wsAction)) {
-    return;
+    return { usedSnapshot: false };
   }
 
   const { workspaces, selected } = wsAction.payload;
   if (!workspaces.length || !selected.slug) {
-    return;
+    return { usedSnapshot: false };
   }
 
   const slug = selected.slug;
-  await dispatch(fetchUserRole(slug));
-  dispatch(fetchWorkspaceMembers(slug));
-  dispatch(fetchWorkspaceIntegrations(slug));
-  dispatch(fetchDashboard({ slug }));
-  dispatch(fetchProjects({ slug }));
-  dispatch(fetchMyIssues({ slug, userId: profile.id, tab: 'assigned' }));
-  dispatch(fetchAllNotifications(slug));
-  dispatch(fetchReleaseNotes());
+  if (!profile.is_onboarded) {
+    dispatch(fetchUserRole(slug));
+    dispatch(fetchWorkspaceMembers(slug));
+    return { usedSnapshot: false };
+  }
+
+  kickoffWorkspaceBackgroundSync(dispatch, getState, slug, profile.id);
+  return { usedSnapshot: false };
 }
 
 export async function clearAllAppState(
@@ -112,6 +223,7 @@ export async function clearAllAppState(
   options?: { skipSignOut?: boolean; skipRemoteSignOut?: boolean },
 ): Promise<void> {
   chatSocketService.disconnect();
+  await clearSnapshot();
   dispatch(clearChatState());
   dispatch(clearIssuesState());
   dispatch(clearCyclesState());
