@@ -95,6 +95,7 @@ const FloatingTabItem: React.FC<{
   const prevFocusedRef = useRef(focused);
   const gearStepRef = useRef(0);
   const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const pressAnimRef = useRef<Animated.CompositeAnimation | null>(null);
 
   const playActivationAnimation = useCallback(() => {
     activeAnimRef.current?.stop();
@@ -270,8 +271,64 @@ const FloatingTabItem: React.FC<{
 
     const combined = Animated.parallel([haloAnim, scalePop, labelPop, iconSignature]);
     activeAnimRef.current = combined;
-    combined.start();
+    combined.start(({ finished }) => {
+      if (finished) {
+        haloOpacity.setValue(0);
+        haloScale.setValue(0.5);
+      }
+    });
   }, [haloOpacity, haloScale, iconLift, iconRotate, iconScale, labelScale, tabName]);
+
+  const resetToUnfocused = useCallback(() => {
+    activeAnimRef.current?.stop();
+    pressAnimRef.current?.stop();
+
+    // Immediately clear halo so an interrupted activation never leaves a stuck circle behind the icon
+    haloOpacity.setValue(0);
+    haloScale.setValue(0.5);
+
+    const resetAnimations: Animated.CompositeAnimation[] = [
+      Animated.spring(iconScale, {
+        toValue: 1,
+        useNativeDriver: true,
+        speed: 24,
+        bounciness: 4,
+      }),
+      Animated.spring(pressScale, {
+        toValue: 1,
+        useNativeDriver: true,
+        speed: 30,
+        bounciness: 4,
+      }),
+      Animated.spring(iconLift, {
+        toValue: 0,
+        useNativeDriver: true,
+        speed: 24,
+        bounciness: 4,
+      }),
+      Animated.spring(labelScale, {
+        toValue: 1,
+        useNativeDriver: true,
+        speed: 24,
+        bounciness: 4,
+      }),
+    ];
+
+    if (tabName !== 'Settings') {
+      resetAnimations.push(
+        Animated.spring(iconRotate, {
+          toValue: 0,
+          useNativeDriver: true,
+          speed: 24,
+          bounciness: 4,
+        }),
+      );
+    }
+
+    const resetAnim = Animated.parallel(resetAnimations);
+    activeAnimRef.current = resetAnim;
+    resetAnim.start();
+  }, [haloOpacity, haloScale, iconLift, iconRotate, iconScale, labelScale, pressScale, tabName]);
 
   useEffect(() => {
     const wasFocused = prevFocusedRef.current;
@@ -280,27 +337,14 @@ const FloatingTabItem: React.FC<{
     if (focused && !wasFocused) {
       playActivationAnimation();
     } else if (!focused && wasFocused) {
-      activeAnimRef.current?.stop();
-      Animated.parallel([
-        Animated.spring(iconScale, {
-          toValue: 1,
-          useNativeDriver: true,
-          speed: 24,
-          bounciness: 4,
-        }),
-        Animated.spring(iconLift, {
-          toValue: 0,
-          useNativeDriver: true,
-          speed: 24,
-          bounciness: 4,
-        }),
-      ]).start();
+      resetToUnfocused();
     }
-  }, [focused, iconLift, iconScale, playActivationAnimation]);
+  }, [focused, playActivationAnimation, resetToUnfocused]);
 
   useEffect(() => {
     return () => {
       activeAnimRef.current?.stop();
+      pressAnimRef.current?.stop();
     };
   }, []);
 
@@ -316,21 +360,27 @@ const FloatingTabItem: React.FC<{
         });
 
   const handlePressIn = () => {
-    Animated.spring(pressScale, {
+    pressAnimRef.current?.stop();
+    const anim = Animated.spring(pressScale, {
       toValue: 0.88,
       speed: 50,
       bounciness: 0,
       useNativeDriver: true,
-    }).start();
+    });
+    pressAnimRef.current = anim;
+    anim.start();
   };
 
   const handlePressOut = () => {
-    Animated.spring(pressScale, {
+    pressAnimRef.current?.stop();
+    const anim = Animated.spring(pressScale, {
       toValue: 1,
       speed: 30,
       bounciness: 8,
       useNativeDriver: true,
-    }).start();
+    });
+    pressAnimRef.current = anim;
+    anim.start();
   };
 
   const handlePress = () => {
@@ -358,7 +408,7 @@ const FloatingTabItem: React.FC<{
           style={[
             styles.iconHalo,
             {
-              backgroundColor: tint,
+              backgroundColor: focused ? tint : 'transparent',
               opacity: haloOpacity,
               transform: [{ scale: haloScale }],
             },
