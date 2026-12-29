@@ -7,6 +7,7 @@ import {
 } from '../../api/httpClient';
 import { HttpMethod, StateEnum } from '../../types/enums';
 import type {
+  CustomThemeColors,
   IssueItem,
   UserProfile,
   UserSettingModel,
@@ -20,9 +21,12 @@ import {
   type ActivityCacheEntry,
   type WorkspaceSnapshot,
 } from '../../utils/swrCache';
-import { THEME_KEYS } from '../../theme/themeManager';
-import { setThemeModeLocal } from './themeSlice';
-import { parseThemeMode } from '../../theme/themeManager';
+import { DEFAULT_CUSTOM_THEME, THEME_KEYS } from '../../theme/themeManager';
+import {
+  isValidThemeKey,
+  resolveThemeMode,
+  setThemeModeLocal,
+} from './themeSlice';
 import { Appearance } from 'react-native';
 
 export const emptyUserProfile: UserProfile = {
@@ -168,7 +172,7 @@ const initialState: ProfileState = {
 
 export const fetchProfile = createAsyncThunk<UserProfile>(
   'profile/fetchProfile',
-  async (_, { dispatch, rejectWithValue }) => {
+  async (_, { rejectWithValue }) => {
     try {
       const res = await apiRequest({
         url: APIs.profile,
@@ -180,16 +184,8 @@ export const fetchProfile = createAsyncThunk<UserProfile>(
       if (profile.id) {
         await StorageService.setUserId(profile.id);
       }
-      const themeObj = profile.theme ?? {};
-      const themeKey = String(themeObj.theme ?? THEME_KEYS.DARK);
-      await StorageService.saveTheme(themeKey, themeObj as any);
-      dispatch(
-        setThemeModeLocal({
-          mode: parseThemeMode(themeKey, Appearance.getColorScheme() === 'dark'),
-          customColors:
-            themeKey === THEME_KEYS.CUSTOM ? (themeObj as any) : undefined,
-        }),
-      );
+      // Do NOT overwrite app theme from /api/users/me/; theme lives on /api/users/me/profile/
+      // (matching timely-fronted's ProfileStore & StoreWrapper).
       return profile;
     } catch (err) {
       return rejectWithValue(extractErrorMessage(err));
@@ -199,7 +195,9 @@ export const fetchProfile = createAsyncThunk<UserProfile>(
 
 export const fetchProfileSetting = createAsyncThunk<UserSettingModel>(
   'profile/fetchProfileSetting',
-  async (_, { rejectWithValue }) => {
+  async (_, { dispatch, getState, rejectWithValue }) => {
+    const startSeq =
+      (getState() as { theme?: { updateSeq?: number } }).theme?.updateSeq ?? 0;
     try {
       const res = await apiRequest({
         url: APIs.userProfile,
@@ -208,6 +206,55 @@ export const fetchProfileSetting = createAsyncThunk<UserSettingModel>(
         hasBody: false,
       });
       const raw = res.data ?? {};
+      const currentSeq =
+        (getState() as { theme?: { updateSeq?: number } }).theme?.updateSeq ??
+        0;
+      const rawTheme = raw.theme;
+      const serverThemeKey =
+        rawTheme &&
+        typeof rawTheme === 'object' &&
+        typeof rawTheme.theme === 'string'
+          ? rawTheme.theme.trim()
+          : '';
+      // Match timely-fronted StoreWrapper: only apply when the server explicitly has a theme,
+      // and skip if the user changed theme locally while this request was in flight.
+      if (
+        serverThemeKey &&
+        isValidThemeKey(serverThemeKey) &&
+        currentSeq === startSeq
+      ) {
+        const currentCustom =
+          (getState() as { theme?: { customColors?: CustomThemeColors } })
+            .theme?.customColors ?? DEFAULT_CUSTOM_THEME;
+        const customColors: CustomThemeColors | undefined =
+          serverThemeKey === THEME_KEYS.CUSTOM
+            ? {
+                theme: THEME_KEYS.CUSTOM,
+                primary: String(rawTheme.primary ?? currentCustom.primary),
+                background: String(
+                  rawTheme.background ?? currentCustom.background,
+                ),
+                text: String(rawTheme.text ?? currentCustom.text),
+                sidebarBackground: String(
+                  rawTheme.sidebarBackground ??
+                    currentCustom.sidebarBackground,
+                ),
+                sidebarText: String(
+                  rawTheme.sidebarText ?? currentCustom.sidebarText,
+                ),
+              }
+            : undefined;
+        await StorageService.saveTheme(serverThemeKey, customColors);
+        dispatch(
+          setThemeModeLocal({
+            mode: resolveThemeMode(
+              serverThemeKey,
+              Appearance.getColorScheme() === 'dark',
+            ),
+            customColors,
+          }),
+        );
+      }
       return {
         id: raw.id ?? '',
         email: raw.email ?? '',
@@ -236,14 +283,7 @@ export const updateProfile = createAsyncThunk<
       hasAuth: true,
       data,
     });
-    const profile = normalizeProfile(res.data ?? {});
-    if (profile.theme) {
-      await StorageService.saveTheme(
-        String(profile.theme.theme ?? THEME_KEYS.DARK),
-        profile.theme as any,
-      );
-    }
-    return profile;
+    return normalizeProfile(res.data ?? {});
   } catch (err) {
     return rejectWithValue(extractErrorMessage(err));
   }

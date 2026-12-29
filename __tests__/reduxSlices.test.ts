@@ -1,3 +1,7 @@
+import { configureStore } from '@reduxjs/toolkit';
+import { APIs } from '../src/api/endpoints';
+import { apiRequest } from '../src/api/httpClient';
+import { StorageService } from '../src/utils/storage';
 import chatReducer, {
   handleChatSocketEvent,
   sendMessageOptimistic,
@@ -11,10 +15,22 @@ import issuesReducer, {
 } from '../src/store/slices/issuesSlice';
 import profileReducer, {
   fetchMemberProfile,
+  fetchProfile,
+  fetchProfileSetting,
   updateProfile,
 } from '../src/store/slices/profileSlice';
+import themeReducer, {
+  setThemeModeLocal,
+  updateAppTheme,
+} from '../src/store/slices/themeSlice';
 import { profileDetailSchema } from '../src/validation/schemas';
-import { GroupBY, ProjectView } from '../src/types/enums';
+import { GroupBY, ProjectView, ThemeModeOption } from '../src/types/enums';
+
+jest.mock('../src/api/httpClient', () => ({
+  apiRequest: jest.fn(),
+  extractErrorMessage: (err: any) => err?.message || 'Error',
+  uploadMultipart: jest.fn(),
+}));
 
 describe('Redux slices', () => {
   it('handles chat optimistic send and socket arrival deduplication', () => {
@@ -265,5 +281,101 @@ describe('Redux slices', () => {
         userTimezone: 'Asia/Kolkata',
       }),
     ).rejects.toThrow("Display name can't have two consecutive spaces.");
+  });
+
+  it('persists theme via /api/users/me/profile/ and never resets light theme on fetchProfile or updateProfile', async () => {
+    const mockedApi = apiRequest as jest.MockedFunction<typeof apiRequest>;
+    const saveThemeSpy = jest
+      .spyOn(StorageService, 'saveTheme')
+      .mockResolvedValue(undefined);
+    const setUserIdSpy = jest
+      .spyOn(StorageService, 'setUserId')
+      .mockResolvedValue(undefined);
+    mockedApi.mockReset();
+
+    const store = configureStore({
+      reducer: {
+        profile: profileReducer,
+        theme: themeReducer,
+      },
+    });
+
+    // 1. Selecting Light patches /api/users/me/profile/ (matching timely-fronted)
+    mockedApi.mockResolvedValueOnce({ data: {} } as any);
+    const pendingPromise = store.dispatch(
+      updateAppTheme({ themeData: { theme: { theme: 'light' } } }),
+    );
+    // Optimistically light immediately on pending
+    expect(store.getState().theme.mode).toBe(ThemeModeOption.light);
+    await pendingPromise;
+
+    expect(mockedApi).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: APIs.userProfile,
+        method: 'PATCH',
+        data: { theme: { theme: 'light' } },
+      }),
+    );
+    expect(store.getState().theme.mode).toBe(ThemeModeOption.light);
+    expect(saveThemeSpy).toHaveBeenLastCalledWith('light', expect.any(Object));
+
+    saveThemeSpy.mockClear();
+
+    // 2. Navigating to Profile (fetchProfile GET /api/users/me/) must NOT reset theme to dark
+    mockedApi.mockResolvedValueOnce({
+      data: { id: 'u1', first_name: 'Admin', theme: { theme: 'dark' } },
+    } as any);
+    await store.dispatch(fetchProfile());
+    expect(store.getState().theme.mode).toBe(ThemeModeOption.light);
+    expect(saveThemeSpy).not.toHaveBeenCalled();
+
+    // 3. Updating profile fields (updateProfile PATCH /api/users/me/) with empty theme must NOT save dark
+    mockedApi.mockResolvedValueOnce({
+      data: { id: 'u1', first_name: 'Updated', theme: {} },
+    } as any);
+    await store.dispatch(updateProfile({ first_name: 'Updated' }));
+    expect(store.getState().theme.mode).toBe(ThemeModeOption.light);
+    expect(saveThemeSpy).not.toHaveBeenCalled();
+
+    // 4. fetchProfileSetting with missing theme leaves current Light theme untouched
+    mockedApi.mockResolvedValueOnce({
+      data: { id: 'u1', email: 'a@b.com', theme: {} },
+    } as any);
+    await store.dispatch(fetchProfileSetting());
+    expect(store.getState().theme.mode).toBe(ThemeModeOption.light);
+    expect(saveThemeSpy).not.toHaveBeenCalled();
+
+    // 5. fetchProfileSetting preserves 'system' mode explicitly
+    mockedApi.mockResolvedValueOnce({
+      data: { id: 'u1', email: 'a@b.com', theme: { theme: 'system' } },
+    } as any);
+    await store.dispatch(fetchProfileSetting());
+    expect(store.getState().theme.mode).toBe(ThemeModeOption.systemPreferences);
+    expect(store.getState().theme.rawThemeKey).toBe('system');
+
+    // 6. Stale fetchProfileSetting response does not clobber a concurrent local theme change
+    let resolveStale!: (v: any) => void;
+    mockedApi.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveStale = resolve;
+        }),
+    );
+    const staleFetch = store.dispatch(fetchProfileSetting());
+    mockedApi.mockResolvedValueOnce({ data: {} } as any);
+    await store.dispatch(
+      updateAppTheme({ themeData: { theme: { theme: 'light' } } }),
+    );
+    resolveStale({
+      data: { id: 'u1', email: 'a@b.com', theme: { theme: 'dark' } },
+    });
+    await staleFetch;
+    expect(store.getState().theme.mode).toBe(ThemeModeOption.light);
+
+    store.dispatch(setThemeModeLocal({ mode: ThemeModeOption.dark }));
+    expect(store.getState().theme.rawThemeKey).toBe('dark');
+
+    saveThemeSpy.mockRestore();
+    setUserIdSpy.mockRestore();
   });
 });

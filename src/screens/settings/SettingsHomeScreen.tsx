@@ -19,6 +19,8 @@ import {
   Download,
   Inbox,
   LogOut,
+  Pencil,
+  Settings,
   Shapes,
   SlidersHorizontal,
   Users,
@@ -27,15 +29,13 @@ import {
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
+import { ImageAssets } from '../../assets';
 import { resolveAssetUrl } from '../../api/endpoints';
 import { clearAllAppState } from '../../store/bootstrap';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import { fetchUserRole } from '../../store/slices/workspaceSlice';
 import { Role } from '../../types/enums';
-import {
-  WORKSPACE_ROLE_LABELS,
-  WORKSPACE_ROLE_LEVELS,
-} from '../../utils/issueNormalizer';
+import { WORKSPACE_ROLE_LEVELS } from '../../utils/issueNormalizer';
 import {
   AnimatedFadeIn,
   AnimatedListItem,
@@ -54,22 +54,6 @@ interface MenuRowConfig {
   subtitle: string;
   icon: React.ReactNode;
   onPress: () => void;
-}
-
-function getRoleLabel(role: Role, rawRole?: number): string {
-  if (rawRole && WORKSPACE_ROLE_LABELS[rawRole]) {
-    return WORKSPACE_ROLE_LABELS[rawRole];
-  }
-  if (role === Role.admin) {
-    return 'Admin';
-  }
-  if (role === Role.member) {
-    return 'Member';
-  }
-  if (role === Role.guest) {
-    return 'Guest';
-  }
-  return '';
 }
 
 export const SettingsHomeScreen: React.FC = () => {
@@ -127,8 +111,10 @@ export const SettingsHomeScreen: React.FC = () => {
     rawRole === WORKSPACE_ROLE_LEVELS.ADMIN ||
     rawRole === WORKSPACE_ROLE_LEVELS.MANAGER ||
     (rawRole === 0 && role === Role.admin);
-  const roleLabel = getRoleLabel(role, rawRole);
   const avatarUri = resolveAssetUrl(profile.avatar_url || profile.avatar);
+  const coverUri = resolveAssetUrl(
+    profile.cover_image_url || profile.cover_image,
+  );
   const displayName =
     [profile.first_name, profile.last_name]
       .filter(Boolean)
@@ -312,9 +298,7 @@ export const SettingsHomeScreen: React.FC = () => {
         showsVerticalScrollIndicator={false}>
         {/* Profile Hero Card */}
         <AnimatedListItem index={0} staggerMs={55} translateY={14} replayKey={replayKey}>
-          <AnimatedScalePressable
-            scaleTo={0.975}
-            onPress={() => navigation.navigate('ProfileDetail')}
+          <View
             style={[
               styles.profileCard,
               {
@@ -322,85 +306,97 @@ export const SettingsHomeScreen: React.FC = () => {
                 borderColor: theme.borderSubtle01Color,
               },
             ]}>
-            <View
-              style={[
-                styles.profileAvatarBox,
-                {
-                  backgroundColor: theme.primary500Color,
-                  borderColor: theme.borderSubtle01Color,
-                },
-              ]}>
-              {avatarUri ? (
+            <TouchableOpacity
+              activeOpacity={0.92}
+              onPress={() => navigation.navigate('ProfileDetail')}>
+              <View
+                style={[
+                  styles.profileCoverWrap,
+                  { backgroundColor: theme.tertiaryBackgroundDefaultColor },
+                ]}>
                 <Image
-                  source={{ uri: avatarUri }}
-                  style={styles.profileAvatarImg}
+                  source={coverUri ? { uri: coverUri } : ImageAssets.cover}
+                  style={styles.profileCoverImg}
                   resizeMode="cover"
                 />
-              ) : (
-                <CustomText
-                  variant="H4"
-                  weight="Semibold"
-                  overrideColor
-                  color="#FFFFFF">
-                  {initials}
-                </CustomText>
-              )}
-            </View>
-
-            <View style={styles.profileInfo}>
-              <View style={styles.nameRow}>
-                <CustomText
-                  variant="H6"
-                  weight="Semibold"
-                  color={theme.primaryTextColor}
-                  numberOfLines={1}
-                  style={styles.displayName}>
-                  {displayName}
-                </CustomText>
-                {roleLabel ? (
-                  <View
-                    style={[
-                      styles.roleBadge,
-                      {
-                        backgroundColor:
-                          role === Role.admin
-                            ? theme.secondaryBackgroundActiveColor
-                            : theme.secondaryBackgroundDefaultColor,
-                      },
-                    ]}>
-                    <CustomText
-                      variant="overline"
-                      weight="Medium"
-                      color={
-                        role === Role.admin
-                          ? theme.primaryColour
-                          : theme.tertiaryTextColor
-                      }>
-                      {roleLabel}
-                    </CustomText>
-                  </View>
-                ) : null}
               </View>
-              {!!profile.email && (
-                <CustomText
-                  variant="XSmall"
-                  color={theme.placeholderTextColor}
-                  numberOfLines={1}
-                  style={styles.profileEmail}>
-                  {profile.email}
-                </CustomText>
-              )}
-              <CustomText
-                variant="XSmall"
-                weight="Medium"
-                color={theme.primaryColour}
-                style={styles.viewProfileLink}>
-                View Profile
-              </CustomText>
-            </View>
 
-            <ChevronRight size={18} color={theme.placeholderTextColor} />
-          </AnimatedScalePressable>
+              <View
+                style={[
+                  styles.profileAvatarRing,
+                  { backgroundColor: theme.primaryBackgroundDefaultColor },
+                ]}>
+                <View
+                  style={[
+                    styles.profileAvatarBox,
+                    { backgroundColor: theme.primary500Color },
+                  ]}>
+                  {avatarUri ? (
+                    <Image
+                      source={{ uri: avatarUri }}
+                      style={styles.profileAvatarImg}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <CustomText
+                      variant="H4"
+                      weight="Semibold"
+                      overrideColor
+                      color="#FFFFFF">
+                      {initials}
+                    </CustomText>
+                  )}
+                </View>
+              </View>
+
+              <View style={styles.profileBodyRow}>
+                <View style={styles.profileInfo}>
+                  <CustomText
+                    variant="H6"
+                    weight="Semibold"
+                    color={theme.primaryTextColor}
+                    numberOfLines={1}
+                    style={styles.displayName}>
+                    {displayName}
+                  </CustomText>
+                  {!!profile.email && (
+                    <CustomText
+                      variant="XSmall"
+                      color={theme.placeholderTextColor}
+                      numberOfLines={1}
+                      style={styles.profileEmail}>
+                      {profile.email}
+                    </CustomText>
+                  )}
+                </View>
+
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit profile"
+                  hitSlop={10}
+                  onPress={() => navigation.navigate('ProfileDetail')}
+                  style={styles.profileEditBtn}>
+                  <Pencil size={16} color={theme.placeholderTextColor} />
+                </TouchableOpacity>
+              </View>
+            </TouchableOpacity>
+
+            <AnimatedScalePressable
+              scaleTo={0.985}
+              onPress={() => navigation.navigate('ProfileDetail')}
+              style={[
+                styles.manageAccountRow,
+                { borderTopColor: theme.borderSubtle01Color },
+              ]}>
+              <Settings size={16} color={theme.secondaryTextColor} />
+              <CustomText
+                variant="Small"
+                weight="Medium"
+                color={theme.primaryTextColor}>
+                Manage Account
+              </CustomText>
+            </AnimatedScalePressable>
+          </View>
         </AnimatedListItem>
 
         {/* Profile Settings Section */}
@@ -596,18 +592,30 @@ const styles = StyleSheet.create({
     paddingBottom: 112,
   },
   profileCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: Spacing[3.5],
-    borderRadius: BorderRadius.lg,
+    borderRadius: BorderRadius.xl,
     borderWidth: BorderWidth.hairline,
-    gap: Spacing[3],
+    overflow: 'hidden',
+  },
+  profileCoverWrap: {
+    width: '100%',
+    height: 84,
+    overflow: 'hidden',
+  },
+  profileCoverImg: {
+    width: '100%',
+    height: '100%',
+  },
+  profileAvatarRing: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    padding: 2.5,
+    marginTop: -31,
+    marginLeft: Spacing[3.5],
   },
   profileAvatarBox: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    borderWidth: BorderWidth.hairline,
+    flex: 1,
+    borderRadius: 28.5,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
@@ -616,28 +624,36 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
+  profileBodyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing[3.5],
+    paddingTop: Spacing[2.5],
+    paddingBottom: Spacing[3.5],
+    gap: Spacing[2.5],
+  },
   profileInfo: {
     flex: 1,
     gap: 2,
   },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing[2],
-  },
   displayName: {
     flexShrink: 1,
-  },
-  roleBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: BorderRadius.full,
   },
   profileEmail: {
     marginTop: 1,
   },
-  viewProfileLink: {
-    marginTop: 2,
+  profileEditBtn: {
+    padding: Spacing[1.5],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  manageAccountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing[2.5],
+    paddingHorizontal: Spacing[3.5],
+    paddingVertical: Spacing[3],
+    borderTopWidth: BorderWidth.hairline,
   },
   sectionLabel: {
     marginTop: Spacing[5],

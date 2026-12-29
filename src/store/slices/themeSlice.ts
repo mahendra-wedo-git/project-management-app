@@ -17,6 +17,8 @@ interface ThemeState {
   rawThemeKey: string;
   customColors: CustomThemeColors;
   systemIsDark: boolean;
+  /** Incremented whenever the user explicitly updates the theme locally. */
+  updateSeq: number;
 }
 
 const initialState: ThemeState = {
@@ -24,7 +26,21 @@ const initialState: ThemeState = {
   rawThemeKey: THEME_KEYS.DARK,
   customColors: DEFAULT_CUSTOM_THEME,
   systemIsDark: Appearance.getColorScheme() === 'dark',
+  updateSeq: 0,
 };
+
+export function resolveThemeMode(
+  themeKey: string,
+  systemIsDark: boolean,
+): ThemeModeOption {
+  return themeKey === THEME_KEYS.SYSTEM
+    ? ThemeModeOption.systemPreferences
+    : parseThemeMode(themeKey, systemIsDark);
+}
+
+export function isValidThemeKey(themeKey: string): boolean {
+  return Object.values(THEME_KEYS).includes(themeKey as any);
+}
 
 export const loadStoredTheme = createAsyncThunk(
   'theme/loadStoredTheme',
@@ -75,19 +91,19 @@ export const updateAppTheme = createAsyncThunk<
       };
 
       const systemIsDark = Appearance.getColorScheme() === 'dark';
-      const parsedMode =
-        requestedKey === THEME_KEYS.SYSTEM
-          ? ThemeModeOption.systemPreferences
-          : parseThemeMode(requestedKey, systemIsDark);
+      const parsedMode = resolveThemeMode(requestedKey, systemIsDark);
 
       await StorageService.saveTheme(requestedKey, customColors);
 
       if (syncServer) {
+        // Match timely-fronted: theme is persisted on /api/users/me/profile/, not /api/users/me/
         await apiRequest({
-          url: APIs.profile,
+          url: APIs.userProfile,
           method: HttpMethod.patch,
           hasAuth: true,
-          data: themeData,
+          data: {
+            theme: inner,
+          },
         });
       }
 
@@ -130,10 +146,34 @@ const themeSlice = createSlice({
         state.rawThemeKey = themeKey;
         state.systemIsDark = systemIsDark;
         state.customColors = customColors;
-        state.mode =
-          themeKey === THEME_KEYS.SYSTEM
-            ? ThemeModeOption.systemPreferences
-            : parseThemeMode(themeKey, systemIsDark);
+        state.mode = resolveThemeMode(themeKey, systemIsDark);
+      })
+      .addCase(updateAppTheme.pending, (state, action) => {
+        const themeData = action.meta.arg.themeData ?? {};
+        const inner =
+          themeData.theme && typeof themeData.theme === 'object'
+            ? themeData.theme
+            : themeData;
+        const requestedKey = String(inner.theme ?? state.rawThemeKey);
+        state.updateSeq += 1;
+        state.rawThemeKey = requestedKey;
+        state.mode = resolveThemeMode(requestedKey, state.systemIsDark);
+        if (requestedKey === THEME_KEYS.CUSTOM) {
+          state.customColors = {
+            theme: THEME_KEYS.CUSTOM,
+            primary: String(inner.primary ?? state.customColors.primary),
+            background: String(
+              inner.background ?? state.customColors.background,
+            ),
+            text: String(inner.text ?? state.customColors.text),
+            sidebarBackground: String(
+              inner.sidebarBackground ?? state.customColors.sidebarBackground,
+            ),
+            sidebarText: String(
+              inner.sidebarText ?? state.customColors.sidebarText,
+            ),
+          };
+        }
       })
       .addCase(updateAppTheme.fulfilled, (state, action) => {
         state.rawThemeKey = action.payload.themeKey;
