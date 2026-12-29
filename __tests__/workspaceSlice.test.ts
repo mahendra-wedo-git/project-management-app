@@ -3,7 +3,10 @@ import { apiRequest } from '../src/api/httpClient';
 import workspaceReducer, {
   fetchDashboard,
   fetchIssuesClosedByMonth,
+  fetchWorkspaceInvitations,
   fetchWorkspaces,
+  joinWorkspaces,
+  selectWorkspaceLocal,
 } from '../src/store/slices/workspaceSlice';
 
 jest.mock('../src/api/httpClient', () => ({
@@ -172,5 +175,49 @@ describe('workspaceSlice', () => {
       { week_in_month: 4, completed_count: 0 },
       { week_in_month: 5, completed_count: 1 },
     ]);
+  });
+
+  it('removes accepted invitations on joinWorkspaces and switches selectedWorkspace to the newly joined workspace', async () => {
+    const store = configureStore({
+      reducer: { workspace: workspaceReducer },
+    });
+
+    store.dispatch(
+      selectWorkspaceLocal({
+        id: 'ws-old',
+        name: 'Wedo',
+        slug: 'wedo',
+        organization_size: '',
+        logo: '',
+        url: '',
+      }),
+    );
+
+    jest.mocked(apiRequest).mockResolvedValueOnce({
+      data: [
+        { id: 'inv-1', workspace: { id: 'ws-new', name: 'WedoTest', slug: 'wedotest' } },
+        { id: 'inv-2', workspace: { id: 'ws-other', name: 'Other', slug: 'other' } },
+      ],
+    } as never);
+    await store.dispatch(fetchWorkspaceInvitations());
+    expect(store.getState().workspace.workspaceInvitations).toHaveLength(2);
+
+    jest.mocked(apiRequest).mockResolvedValueOnce({ data: {} } as never);
+    await store.dispatch(joinWorkspaces(['inv-1']));
+    expect(
+      store.getState().workspace.workspaceInvitations.map((i: any) => i.id),
+    ).toEqual(['inv-2']);
+
+    jest.mocked(apiRequest).mockResolvedValueOnce({
+      data: [
+        { id: 'ws-old', name: 'Wedo', slug: 'wedo' },
+        { id: 'ws-new', name: 'WedoTest', slug: 'wedotest' },
+      ],
+    } as never);
+    await store.dispatch(
+      fetchWorkspaces({ lastWorkspaceId: 'ws-new', webUrl: 'https://example.test/' }),
+    );
+    expect(store.getState().workspace.selectedWorkspace.id).toBe('ws-new');
+    expect(store.getState().workspace.selectedWorkspace.name).toBe('WedoTest');
   });
 });

@@ -1413,6 +1413,12 @@ const workspaceSlice = createSlice({
       .addCase(fetchWorkspaceInvitations.rejected, state => {
         state.invitationsState = StateEnum.error;
       })
+      .addCase(joinWorkspaces.fulfilled, (state, action) => {
+        const accepted = new Set(action.meta.arg);
+        state.workspaceInvitations = state.workspaceInvitations.filter(
+          inv => !accepted.has(String(inv?.id ?? '')),
+        );
+      })
       .addCase(checkWorkspaceSlug.pending, state => {
         state.checkSlugState = StateEnum.loading;
       })

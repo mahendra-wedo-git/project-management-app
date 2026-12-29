@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
+import { switchActiveWorkspace } from '../../store/bootstrap';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import { showToast } from '../../store/slices/uiSlice';
 import {
@@ -42,13 +43,72 @@ export const WorkspaceInvitesScreen: React.FC<Props> = ({ navigation }) => {
   const handleJoin = async () => {
     if (selectedIds.length === 0) return;
     setJoining(true);
-    const res = await dispatch(joinWorkspaces(selectedIds));
-    if (joinWorkspaces.fulfilled.match(res)) {
-      await dispatch(fetchWorkspaces({ webUrl }));
-      dispatch(showToast({ message: 'Joined workspaces!', type: ToastType.success }));
+    try {
+      const firstInviteId = selectedIds[0];
+      const firstInvite = invitations.find(
+        (inv: any) => String(inv?.id) === String(firstInviteId),
+      );
+      const invitedWs = firstInvite?.workspace ?? {};
+      const targetWsId = String(
+        invitedWs.id || firstInvite?.workspace_id || '',
+      );
+      const targetWsSlug = String(
+        invitedWs.slug || firstInvite?.workspace_slug || '',
+      );
+
+      const res = await dispatch(joinWorkspaces(selectedIds));
+      if (!joinWorkspaces.fulfilled.match(res)) {
+        dispatch(
+          showToast({
+            message:
+              (res.payload as string) ||
+              'Failed to join workspace. Please try again.',
+            type: ToastType.failure,
+          }),
+        );
+        return;
+      }
+
+      // Mirror timely-fronted: fetch updated workspaces, persist last_workspace_id,
+      // and switch the active workspace to the first accepted invitation.
+      const wsRes = await dispatch(
+        fetchWorkspaces({ lastWorkspaceId: targetWsId || undefined, webUrl }),
+      );
+      if (fetchWorkspaces.fulfilled.match(wsRes)) {
+        const targetWorkspace =
+          (targetWsId
+            ? wsRes.payload.workspaces.find(w => w.id === targetWsId)
+            : undefined) ??
+          (targetWsSlug
+            ? wsRes.payload.workspaces.find(w => w.slug === targetWsSlug)
+            : undefined) ??
+          wsRes.payload.selected;
+
+        if (targetWorkspace?.id && targetWorkspace?.slug) {
+          dispatch(switchActiveWorkspace(targetWorkspace));
+        }
+        dispatch(fetchWorkspaceInvitations());
+        setSelectedIds([]);
+        dispatch(
+          showToast({
+            message: targetWorkspace?.name
+              ? `Joined ${targetWorkspace.name}!`
+              : 'Joined workspace!',
+            type: ToastType.success,
+          }),
+        );
+      } else {
+        dispatch(
+          showToast({
+            message: 'Joined workspace!',
+            type: ToastType.success,
+          }),
+        );
+      }
       navigation.goBack();
+    } finally {
+      setJoining(false);
     }
-    setJoining(false);
   };
 
   return (

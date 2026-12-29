@@ -15,6 +15,7 @@ import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
 import { ShimmerCardList } from '../../components/ShimmerLoader';
+import { switchActiveWorkspace } from '../../store/bootstrap';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import { updateIsOnboarded, updateProfile } from '../../store/slices/profileSlice';
 import { showToast } from '../../store/slices/uiSlice';
@@ -66,7 +67,31 @@ export const JoinWorkspacesScreen: React.FC = () => {
     }
     setSubmitting(true);
     try {
-      await dispatch(joinWorkspaces(selectedIds));
+      const firstInviteId = selectedIds[0];
+      const firstInvite = invitations.find(
+        (inv: any) => String(inv?.id) === String(firstInviteId),
+      );
+      const invitedWs = firstInvite?.workspace ?? {};
+      const targetWsId = String(
+        invitedWs.id || firstInvite?.workspace_id || '',
+      );
+      const targetWsSlug = String(
+        invitedWs.slug || firstInvite?.workspace_slug || '',
+      );
+
+      const joinRes = await dispatch(joinWorkspaces(selectedIds));
+      if (!joinWorkspaces.fulfilled.match(joinRes)) {
+        dispatch(
+          showToast({
+            message:
+              (joinRes.payload as string) ||
+              'Failed to join workspace. Please try again.',
+            type: ToastType.failure,
+          }),
+        );
+        return;
+      }
+
       if (fromOnboard) {
         await dispatch(updateIsOnboarded(true));
         await dispatch(
@@ -79,10 +104,47 @@ export const JoinWorkspacesScreen: React.FC = () => {
             },
           }),
         );
-        await dispatch(fetchWorkspaces({ lastWorkspaceId, webUrl }));
+        const wsRes = await dispatch(
+          fetchWorkspaces({
+            lastWorkspaceId: targetWsId || lastWorkspaceId,
+            webUrl,
+          }),
+        );
+        if (fetchWorkspaces.fulfilled.match(wsRes)) {
+          const targetWorkspace =
+            (targetWsId
+              ? wsRes.payload.workspaces.find(w => w.id === targetWsId)
+              : undefined) ??
+            (targetWsSlug
+              ? wsRes.payload.workspaces.find(w => w.slug === targetWsSlug)
+              : undefined) ??
+            wsRes.payload.selected;
+          if (targetWorkspace?.id && targetWorkspace?.slug) {
+            dispatch(switchActiveWorkspace(targetWorkspace));
+          }
+        }
         navigation.navigate('SetupWorkspace');
       } else {
-        await dispatch(fetchWorkspaces({ lastWorkspaceId, webUrl }));
+        const wsRes = await dispatch(
+          fetchWorkspaces({
+            lastWorkspaceId: targetWsId || lastWorkspaceId,
+            webUrl,
+          }),
+        );
+        if (fetchWorkspaces.fulfilled.match(wsRes)) {
+          const targetWorkspace =
+            (targetWsId
+              ? wsRes.payload.workspaces.find(w => w.id === targetWsId)
+              : undefined) ??
+            (targetWsSlug
+              ? wsRes.payload.workspaces.find(w => w.slug === targetWsSlug)
+              : undefined) ??
+            wsRes.payload.selected;
+          if (targetWorkspace?.id && targetWorkspace?.slug) {
+            dispatch(switchActiveWorkspace(targetWorkspace));
+          }
+          dispatch(fetchWorkspaceInvitations());
+        }
         navigation.goBack();
       }
     } finally {

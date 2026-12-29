@@ -1,4 +1,6 @@
 import type { AppDispatch, RootState } from './store';
+import { APIs } from '../api/endpoints';
+import { apiRequest } from '../api/httpClient';
 import { chatSocketService } from '../api/chatSocketService';
 import { fetchConfig, fetchReleaseNotes } from './slices/configSlice';
 import { bootstrapAuth, signOutUser } from './slices/authSlice';
@@ -8,6 +10,9 @@ import {
   fetchProfileSetting,
   fetchUserActivity,
   hydrateProfileSnapshot,
+  setLastWorkspaceIdLocal,
+  switchProfileActivityWorkspace,
+  updateProfile,
 } from './slices/profileSlice';
 import {
   clearWorkspaceState,
@@ -19,16 +24,19 @@ import {
   fetchWorkspaceMembers,
   fetchWorkspaces,
   hydrateWorkspaceSnapshot,
+  selectWorkspaceLocal,
 } from './slices/workspaceSlice';
 import {
   clearProjectsState,
   fetchProjects,
   hydrateProjectsSnapshot,
+  switchProjectsWorkspace,
 } from './slices/projectsSlice';
 import {
   clearIssuesState,
   fetchMyIssues,
   hydrateMyIssuesSnapshot,
+  switchMyIssuesWorkspace,
 } from './slices/issuesSlice';
 import { clearCyclesState } from './slices/cyclesSlice';
 import { clearModulesState } from './slices/modulesSlice';
@@ -42,7 +50,8 @@ import {
 import { clearChatState } from './slices/chatSlice';
 import { loadStoredTheme } from './slices/themeSlice';
 import { resetUi, showToast } from './slices/uiSlice';
-import { ToastType } from '../types/enums';
+import { HttpMethod, ToastType } from '../types/enums';
+import type { WorkspaceModel } from '../types/models';
 import { sessionCache } from '../utils/storage';
 import {
   clearPrefetchedImages,
@@ -69,6 +78,50 @@ function kickoffWorkspaceBackgroundSync(
   dispatch(fetchProjects({ slug }));
   dispatch(fetchAllNotifications(slug));
   dispatch(fetchReleaseNotes());
+}
+
+/**
+ * Switches the active workspace across all Redux slices, persists
+ * `last_workspace_id` on both `/api/users/me/` and `/api/users/me/profile/`
+ * (matching timely-fronted), and refreshes data for the target workspace.
+ */
+export function switchActiveWorkspace(ws: WorkspaceModel) {
+  return (dispatch: AppDispatch, getState: () => RootState): void => {
+    if (!ws?.id || !ws?.slug) {
+      return;
+    }
+    const state = getState();
+    const userId = state.profile.userProfile.id;
+    const selectedMonth = state.workspace.selectedMonth;
+
+    dispatch(selectWorkspaceLocal(ws));
+    dispatch(setLastWorkspaceIdLocal(ws.id));
+    dispatch(switchProjectsWorkspace(ws.slug));
+    dispatch(switchMyIssuesWorkspace(ws.slug));
+    dispatch(switchProfileActivityWorkspace(ws.slug));
+    dispatch(clearCyclesState());
+    dispatch(clearModulesState());
+
+    dispatch(updateProfile({ last_workspace_id: ws.id }));
+    apiRequest({
+      url: APIs.userProfile,
+      method: HttpMethod.patch,
+      hasAuth: true,
+      data: { last_workspace_id: ws.id },
+    }).catch(() => {});
+
+    dispatch(fetchUserRole(ws.slug));
+    dispatch(fetchWorkspaceMembers(ws.slug));
+    dispatch(fetchWorkspaceIntegrations(ws.slug));
+    dispatch(fetchDashboard({ slug: ws.slug }));
+    dispatch(fetchIssuesClosedByMonth({ slug: ws.slug, month: selectedMonth }));
+    dispatch(fetchProjects({ slug: ws.slug }));
+    if (userId) {
+      dispatch(fetchUserActivity({ slug: ws.slug, userId }));
+      dispatch(fetchMyIssues({ slug: ws.slug, userId }));
+    }
+    dispatch(fetchAllNotifications(ws.slug));
+  };
 }
 
 /**
