@@ -57,7 +57,7 @@ export const ManageAccountScreen: React.FC<Props> = ({ navigation }) => {
 
   const handleSignOutRedirect = async () => {
     await clearAllAppState(dispatch);
-    navigation.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
+    navigation.reset({ index: 0, routes: [{ name: 'SignInSelfHosted' }] });
   };
 
   return (

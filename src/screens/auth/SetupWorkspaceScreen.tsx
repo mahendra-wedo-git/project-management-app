@@ -231,7 +231,7 @@ export const SetupWorkspaceScreen: React.FC<{ fromHomeScreen?: boolean }> = ({
                 if (navigation.canGoBack()) {
                   navigation.goBack();
                 } else {
-                  navigation.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
+                  navigation.reset({ index: 0, routes: [{ name: 'SignInSelfHosted' }] });
                 }
               }}>
               <ArrowLeft size={18} color={theme.placeholderTextColor} />

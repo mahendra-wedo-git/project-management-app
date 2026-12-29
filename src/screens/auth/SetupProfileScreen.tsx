@@ -215,7 +215,7 @@ export const SetupProfileScreen: React.FC = () => {
           style={styles.signOutBtn}
           onPress={async () => {
             await clearAllAppState(dispatch);
-            navigation.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
+            navigation.reset({ index: 0, routes: [{ name: 'SignInSelfHosted' }] });
           }}>
           <CustomText
             variant="Small"

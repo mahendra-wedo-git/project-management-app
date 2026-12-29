@@ -125,7 +125,7 @@ export const SignInSelfHostedScreen: React.FC = () => {
           onPress={handleSubmit(onSubmit)}
         />
 
-        <View style={styles.signUpRow}>
+        {/* <View style={styles.signUpRow}>
           <CustomText variant="Small" color={theme.secondaryTextColor}>
             {"Don't have an account? "}
           </CustomText>
@@ -134,22 +134,24 @@ export const SignInSelfHostedScreen: React.FC = () => {
               Sign Up
             </CustomText>
           </TouchableOpacity>
-        </View>
+        </View> */}
 
         <View style={styles.spacer} />
 
-        <TouchableOpacity
-          style={styles.backRow}
-          onPress={() => navigation.goBack()}>
-          <ArrowLeft size={18} color={theme.placeholderTextColor} />
-          <CustomText
-            variant="Small"
-            weight="Semibold"
-            color={theme.placeholderTextColor}
-            style={styles.backText}>
-            Go back
-          </CustomText>
-        </TouchableOpacity>
+        {navigation.canGoBack() ? (
+          <TouchableOpacity
+            style={styles.backRow}
+            onPress={() => navigation.goBack()}>
+            <ArrowLeft size={18} color={theme.placeholderTextColor} />
+            <CustomText
+              variant="Small"
+              weight="Semibold"
+              color={theme.placeholderTextColor}
+              style={styles.backText}>
+              Go back
+            </CustomText>
+          </TouchableOpacity>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

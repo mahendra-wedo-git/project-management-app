@@ -184,8 +184,8 @@ const AppShell: React.FC = () => {
       await clearAllAppState(dispatch, { skipRemoteSignOut: true });
       if (navigationRef.isReady()) {
         const currentRoute = navigationRef.getCurrentRoute()?.name;
-        if (currentRoute !== 'Onboarding') {
-          navigationRef.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
+        if (currentRoute !== 'SignInSelfHosted') {
+          navigationRef.reset({ index: 0, routes: [{ name: 'SignInSelfHosted' }] });
         }
       }
     });

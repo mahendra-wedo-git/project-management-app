@@ -40,7 +40,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 const TABS: Array<{ key: 'assigned' | 'created' | 'subscribed'; label: string }> = [
   { key: 'assigned', label: 'Assigned' },
   { key: 'created', label: 'Created' },
-  { key: 'subscribed', label: 'Subscribed' },
+  // { key: 'subscribed', label: 'Subscribed' },
 ];
 
 const SKELETON_GROUPS = [3, 4, 5];

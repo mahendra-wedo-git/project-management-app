@@ -150,7 +150,7 @@ export const SettingsHomeScreen: React.FC = () => {
     try {
       setLogoutSheetVisible(false);
       await clearAllAppState(dispatch);
-      navigation.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
+      navigation.reset({ index: 0, routes: [{ name: 'SignInSelfHosted' }] });
     } finally {
       setLoggingOut(false);
     }

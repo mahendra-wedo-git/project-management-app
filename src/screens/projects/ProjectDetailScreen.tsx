@@ -85,7 +85,7 @@ export const ProjectDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const tabs = useMemo(() => {
     const list: { key: TabKey; label: string }[] = [{ key: 'issues', label: 'Issues' }];
-    if (project?.cycle_view !== false) list.push({ key: 'cycles', label: 'Cycles' });
+    // if (project?.cycle_view !== false) list.push({ key: 'cycles', label: 'Cycles' });
     if (project?.module_view !== false) list.push({ key: 'modules', label: 'Modules' });
     if (project?.issue_views_view !== false) list.push({ key: 'views', label: 'Views' });
     if (project?.page_view !== false) list.push({ key: 'pages', label: 'Pages' });

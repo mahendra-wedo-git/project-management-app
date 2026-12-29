@@ -10,7 +10,7 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Calendar, MoreHorizontal, Star } from 'lucide-react-native';
-import EnvConfig from 'react-native-config';
+// import EnvConfig from 'react-native-config';
 import { ImageAssets, SvgAssets } from '../../assets';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
@@ -50,10 +50,10 @@ export const OnboardingScreen: React.FC = () => {
     clearAllAppState(dispatch, { skipRemoteSignOut: true });
   }, [dispatch]);
 
-  const handleGetStarted = () => {
-    const enableOAuth = Number(EnvConfig.ENABLE_O_AUTH ?? 0) === 1;
-    navigation.navigate(enableOAuth ? 'SignInSelfHosted' : 'SignUp');
-  };
+  // const handleGetStarted = () => {
+  //   const enableOAuth = Number(EnvConfig.ENABLE_O_AUTH ?? 0) === 1;
+  //   navigation.navigate(enableOAuth ? 'SignInSelfHosted' : 'SignUp');
+  // };
 
   const renderPreviewCard = (idx: number) => {
     if (idx === 0) {
@@ -286,13 +286,10 @@ export const OnboardingScreen: React.FC = () => {
       </View>
 
       <View style={styles.footer}>
-        <CustomButton text="Get Started" onPress={handleGetStarted} />
+        {/* <CustomButton text="Get Started" onPress={handleGetStarted} /> */}
         <View style={styles.altRow}>
           <CustomButton
             text="Sign In"
-            filled={false}
-            removeStroke
-            textColor={theme.primaryColour}
             onPress={() => navigation.navigate('SignInSelfHosted')}
           />
         </View>
