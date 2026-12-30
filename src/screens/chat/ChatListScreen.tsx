@@ -6,7 +6,6 @@ import {
   ScrollView,
   SectionList,
   StyleSheet,
-  Switch,
   TextInput,
   TouchableOpacity,
   View,
@@ -301,7 +300,6 @@ export const ChatListScreen: React.FC = () => {
   const [newGroupModal, setNewGroupModal] = useState(false);
   const [memberFilter, setMemberFilter] = useState('');
   const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
-  const [isPrivateGroup, setIsPrivateGroup] = useState(false);
   const [groupCreateError, setGroupCreateError] = useState<string | null>(null);
   const [isScrolling, setIsScrolling] = useState(false);
 
@@ -523,14 +521,13 @@ export const ChatListScreen: React.FC = () => {
         slug,
         name: values.name.trim(),
         members: selectedGroupMembers,
-        isPrivate: isPrivateGroup,
+        isPrivate: false,
       }),
     );
     if (createChatGroup.fulfilled.match(res)) {
       setNewGroupModal(false);
       reset({ name: '' });
       setSelectedGroupMembers([]);
-      setIsPrivateGroup(false);
       setGroupCreateError(null);
       navigation.navigate('ChatDetail', { groupId: res.payload.id });
     } else {
@@ -1071,32 +1068,6 @@ export const ChatListScreen: React.FC = () => {
           placeholder="e.g., Mobile Engineering"
         />
 
-        <View
-          style={[
-            styles.switchCard,
-            {
-              backgroundColor: theme.secondaryBackgroundDefaultColor,
-              borderColor: theme.borderSubtle01Color,
-            },
-          ]}>
-          <View style={styles.memberText}>
-            <CustomText variant="Medium" weight="Medium">
-              Private Group
-            </CustomText>
-            <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-              Only invited members can view messages
-            </CustomText>
-          </View>
-          <Switch
-            value={isPrivateGroup}
-            onValueChange={setIsPrivateGroup}
-            trackColor={{
-              false: theme.borderStrong01Color,
-              true: theme.primaryColour,
-            }}
-          />
-        </View>
-
         <View style={styles.memberPickerHeader}>
           <CustomText
             variant="XSmall"
@@ -1485,17 +1456,6 @@ const styles = StyleSheet.create({
   emptyModalCopy: {
     paddingVertical: 28,
     textAlign: 'center',
-  },
-  switchCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    marginBottom: 14,
   },
   memberPickerHeader: {
     marginBottom: 8,

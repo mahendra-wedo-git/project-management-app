@@ -12,6 +12,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  ArrowLeft,
   Check,
   Funnel,
   Plus,
@@ -88,7 +89,7 @@ const EMPTY_PROJECT_FILTERS: ProjectFilterState = {
 const PROJECT_TABS: SwipeableTabItem[] = [
   { key: 'projects', label: 'Projects' },
   { key: 'favorites', label: 'Favorites' },
-  { key: 'unjoined', label: 'Unjoined' },
+  // { key: 'unjoined', label: 'Unjoined' },
 ];
 
 const PRIORITIES: Array<{ key: string; label: string }> = [
@@ -314,8 +315,8 @@ export const ProjectsScreen: React.FC = () => {
   const tabLists = useMemo(() => {
     const joined = filterAndOrder(projects.filter(p => p.is_member !== false));
     const favorites = filterAndOrder(projects.filter(p => Boolean(p.is_favorite)));
-    const unjoined = filterAndOrder(projects.filter(p => p.is_member === false));
-    return [joined, favorites, unjoined];
+    // const unjoined = filterAndOrder(projects.filter(p => p.is_member === false));
+    return [joined, favorites]; // , unjoined
   }, [projects, filterAndOrder]);
 
   const openProject = (proj: ProjectModel) => {
@@ -492,9 +493,25 @@ export const ProjectsScreen: React.FC = () => {
           styles.header,
           { borderBottomColor: theme.borderSubtle01Color },
         ]}>
-        <CustomText variant="H4" weight="Semibold">
-          Projects
-        </CustomText>
+        <View style={styles.headerLeft}>
+          <TouchableOpacity
+            onPress={() => {
+              if (navigation.canGoBack()) {
+                navigation.goBack();
+              } else {
+                navigation.navigate('HomeTabs', { screen: 'Home' } as any);
+              }
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={styles.backBtn}>
+            <ArrowLeft size={22} color={theme.primaryTextColor} />
+          </TouchableOpacity>
+          <CustomText variant="H4" weight="Semibold" numberOfLines={1}>
+            Projects
+          </CustomText>
+        </View>
         <View style={styles.actions}>
           {isAdminOrMember ? (
             <AnimatedScalePressable
@@ -1102,6 +1119,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    gap: 8,
+    marginRight: 8,
+  },
+  backBtn: {
+    padding: 4,
+    marginLeft: -4,
   },
   actions: {
     flexDirection: 'row',

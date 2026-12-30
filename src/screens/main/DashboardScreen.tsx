@@ -19,12 +19,11 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ChevronDown,
-  FolderKanban,
-  Plus,
   Search,
-  Timer,
 } from 'lucide-react-native';
 import Svg, { Circle, G, Line, Path, Text as SvgText } from 'react-native-svg';
+import { APIs } from '../../api/endpoints';
+import { apiRequest } from '../../api/httpClient';
 import { ImageAssets } from '../../assets';
 import {
   AnimatedListItem,
@@ -32,8 +31,12 @@ import {
 } from '../../components/AnimatedListPrimitives';
 import { MemberAvatar } from '../../components/Avatar';
 import { AppBottomSheet } from '../../components/AppBottomSheet';
-import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
+import {
+  DashboardProjectsPanel,
+  DashboardWorklogsPanel,
+  type WorklogSummarySnapshot,
+} from '../../components/DashboardWorkspaceHub';
 import { ShimmerBox } from '../../components/ShimmerLoader';
 import { RecentActivitySection } from '../../components/RecentActivitySection';
 import { GlobalSearchSheet } from '../../sheets/GlobalSearchSheet';
@@ -49,7 +52,7 @@ import {
 } from '../../store/slices/workspaceSlice';
 import { fetchProjects } from '../../store/slices/projectsSlice';
 import { fetchUserActivity } from '../../store/slices/profileSlice';
-import { Role, StateEnum } from '../../types/enums';
+import { HttpMethod, StateEnum } from '../../types/enums';
 import { MONTH_LIST, formatMonthDay } from '../../utils/timeManager';
 import type { HomeTabParamList, RootStackParamList } from '../../navigation/types';
 
@@ -450,7 +453,6 @@ export const DashboardScreen: React.FC = () => {
   const userActivityState = useAppSelector(s => s.profile.userActivityState);
   const userActivityUserId = useAppSelector(s => s.profile.userActivityUserId);
   const selectedWorkspace = useAppSelector(s => s.workspace.selectedWorkspace);
-  const role = useAppSelector(s => s.workspace.role);
   const dashboardData = useAppSelector(s => s.workspace.dashboardData);
   const dashboardState = useAppSelector(s => s.workspace.dashboardState);
   const issuesClosedByMonth = useAppSelector(
@@ -473,11 +475,81 @@ export const DashboardScreen: React.FC = () => {
   );
   const [stateChartVisible, setStateChartVisible] = useState(false);
   const [closedChartVisible, setClosedChartVisible] = useState(false);
+  const [worklogSummary, setWorklogSummary] = useState<WorklogSummarySnapshot>({
+    loading: true,
+    totalCount: null,
+    totalMinutes: null,
+    failed: false,
+  });
 
   const scrollYRef = useRef(0);
   const scrollViewHeightRef = useRef(0);
   const stateSectionYRef = useRef<number | null>(null);
   const closedSectionYRef = useRef<number | null>(null);
+  const worklogReqIdRef = useRef(0);
+  const worklogSlugRef = useRef('');
+
+  const loadWorklogSummary = useCallback(async (slug: string, force = false) => {
+    if (!slug) {
+      return;
+    }
+    if (!force && worklogSlugRef.current === slug) {
+      return;
+    }
+    const reqId = ++worklogReqIdRef.current;
+    worklogSlugRef.current = slug;
+    setWorklogSummary(prev =>
+      force && prev.totalCount !== null
+        ? prev
+        : {
+            loading: true,
+            totalCount: null,
+            totalMinutes: null,
+            failed: false,
+          },
+    );
+    try {
+      const res = await apiRequest({
+        url: APIs.worklogs(slug),
+        method: HttpMethod.get,
+        params: { per_page: 1, cursor: '1:0:1' },
+        hasAuth: true,
+        hasBody: false,
+      });
+      if (worklogReqIdRef.current !== reqId) {
+        return;
+      }
+      const raw = res?.data;
+      const results = Array.isArray(raw)
+        ? raw
+        : Array.isArray(raw?.results)
+        ? raw.results
+        : [];
+      const totalCount = Array.isArray(raw)
+        ? raw.length
+        : Number(raw?.total_count ?? raw?.total_results ?? results.length);
+      const totalMinutes =
+        !Array.isArray(raw) && raw?.total_worked_hours?.total_hours !== undefined
+          ? Math.max(0, Number(raw.total_worked_hours.total_hours) || 0)
+          : null;
+      setWorklogSummary({
+        loading: false,
+        totalCount: Number.isFinite(totalCount) ? totalCount : 0,
+        totalMinutes,
+        failed: false,
+      });
+    } catch {
+      if (worklogReqIdRef.current !== reqId) {
+        return;
+      }
+      setWorklogSummary({
+        loading: false,
+        totalCount: null,
+        totalMinutes: null,
+        failed: true,
+      });
+    }
+  }, []);
 
   const updateChartVisibility = useCallback(() => {
     if (scrollViewHeightRef.current <= 0) {
@@ -511,11 +583,12 @@ export const DashboardScreen: React.FC = () => {
   useEffect(() => {
     if (selectedWorkspace.slug) {
       dispatch(fetchDashboard({ slug: selectedWorkspace.slug }));
+      loadWorklogSummary(selectedWorkspace.slug, true);
       if (userId) {
         dispatch(fetchUserActivity({ slug: selectedWorkspace.slug, userId }));
       }
     }
-  }, [selectedWorkspace.slug, userId, dispatch]);
+  }, [selectedWorkspace.slug, userId, dispatch, loadWorklogSummary]);
 
   useEffect(() => {
     if (selectedWorkspace.slug) {
@@ -535,10 +608,11 @@ export const DashboardScreen: React.FC = () => {
       }
       // SWR-guarded: skips network if fresh, silently revalidates in background if stale
       dispatch(fetchDashboard({ slug: selectedWorkspace.slug }));
+      loadWorklogSummary(selectedWorkspace.slug);
       if (userId) {
         dispatch(fetchUserActivity({ slug: selectedWorkspace.slug, userId }));
       }
-    }, [dispatch, selectedWorkspace.slug, userId]),
+    }, [dispatch, selectedWorkspace.slug, userId, loadWorklogSummary]),
   );
 
   const onRefresh = async () => {
@@ -564,6 +638,12 @@ export const DashboardScreen: React.FC = () => {
                 force: true,
               }),
             )
+          : Promise.resolve(),
+        selectedWorkspace.slug
+          ? dispatch(fetchProjects({ slug: selectedWorkspace.slug, force: true }))
+          : Promise.resolve(),
+        selectedWorkspace.slug
+          ? loadWorklogSummary(selectedWorkspace.slug, true)
           : Promise.resolve(),
         selectedWorkspace.slug && userId
           ? dispatch(
@@ -613,7 +693,11 @@ export const DashboardScreen: React.FC = () => {
       return true;
     });
   }, [dashboardData.overdue_issues]);
-  const isAdminOrMember = role === Role.admin || role === Role.member;
+
+  const favoriteProjectsCount = useMemo(
+    () => projects.filter(p => Boolean(p.is_favorite)).length,
+    [projects],
+  );
 
   const stateSegments = useMemo<StateSegment[]>(() => {
     const stateDistribution: any[] = dashboardData.state_distribution ?? [];
@@ -667,6 +751,10 @@ export const DashboardScreen: React.FC = () => {
     userActivityState !== StateEnum.error &&
     Boolean(selectedWorkspace.slug && userId) &&
     !isActivityForMe;
+  const isProjectsLoading =
+    !refreshing &&
+    projects.length === 0 &&
+    (projectsStatus === StateEnum.loading || projectsStatus === StateEnum.empty);
 
   return (
     <SafeAreaView
@@ -706,31 +794,6 @@ export const DashboardScreen: React.FC = () => {
         </TouchableOpacity>
 
         <View style={styles.headerActions}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Open projects"
-            onPress={() => {
-              if (selectedWorkspace.slug) {
-                dispatch(fetchProjects({ slug: selectedWorkspace.slug }));
-              }
-              navigation.navigate('Projects');
-            }}
-            style={[
-              styles.headerIconBtn,
-              { backgroundColor: theme.tertiaryBackgroundDefaultColor },
-            ]}>
-            <FolderKanban size={18} color={theme.primaryTextColor} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Open worklog"
-            onPress={() => navigation.navigate('WorklogList')}
-            style={[
-              styles.headerIconBtn,
-              { backgroundColor: theme.tertiaryBackgroundDefaultColor },
-            ]}>
-            <Timer size={18} color={theme.primaryTextColor} />
-          </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Search"
@@ -778,39 +841,31 @@ export const DashboardScreen: React.FC = () => {
           </View>
         </View>
 
-        {/* Empty Projects Callout */}
-        {projects.length === 0 &&
-          projectsStatus === StateEnum.success &&
-          isAdminOrMember ? (
-          <View
-            style={[
-              styles.createProjectCard,
-              Shadows.raised100,
-              {
-                backgroundColor: theme.primaryBackgroundDefaultColor,
-                borderColor: theme.borderSubtle01Color,
-              },
-            ]}>
-            <CustomText variant="H6" weight="Semibold">
-              Create your first project
-            </CustomText>
-            <CustomText
-              variant="Small"
-              color={theme.placeholderTextColor}
-              style={styles.mt6}>
-              Organize tickets, cycles, and modules inside a project.
-            </CustomText>
-            <CustomButton
-              text="Create Project"
-              leftIcon={<Plus size={18} color="#FFFFFF" />}
-              onPress={() => navigation.navigate('CreateProject')}
-              style={styles.mt14}
-            />
-          </View>
-        ) : null}
+        {/* Projects Card */}
+        <DashboardProjectsPanel
+          projectsCount={projects.length}
+          favoriteProjectsCount={favoriteProjectsCount}
+          loading={isProjectsLoading}
+          onPress={() => {
+            if (selectedWorkspace.slug) {
+              dispatch(fetchProjects({ slug: selectedWorkspace.slug }));
+            }
+            navigation.navigate('Projects');
+          }}
+        />
 
-        {/* 2x2 Quick Info Grid */}
-        <View style={styles.grid}>
+        {/* Worklogs Card */}
+        <DashboardWorklogsPanel
+          summary={worklogSummary}
+          onPress={() => navigation.navigate('WorklogList')}
+        />
+
+        {/* 2x2 Ticket Overview Grid */}
+        <View style={styles.overviewSection}>
+          <CustomText variant="Medium" weight="Semibold" style={styles.mb10}>
+            Ticket Overview
+          </CustomText>
+          <View style={styles.grid}>
           {STAT_ROWS.map((row, rowIdx) => (
             <View key={rowIdx} style={styles.gridRow}>
               {row.map(card => (
@@ -855,6 +910,7 @@ export const DashboardScreen: React.FC = () => {
               ))}
             </View>
           ))}
+          </View>
         </View>
 
         {/* Tickets by states */}
@@ -1258,8 +1314,8 @@ const styles = StyleSheet.create({
     paddingBottom: 112,
   },
   greetingWrap: {
-    marginTop: 18,
-    marginBottom: 18,
+    marginTop: 16,
+    marginBottom: 16,
   },
   dateRow: {
     flexDirection: 'row',
@@ -1271,14 +1327,9 @@ const styles = StyleSheet.create({
     height: 18,
     marginRight: 6,
   },
-  createProjectCard: {
-    borderWidth: BorderWidth.hairline,
-    borderRadius: BorderRadius.lg,
-    padding: 16,
-    marginBottom: 18,
+  overviewSection: {
+    marginTop: 8,
   },
-  mt6: { marginTop: 6 },
-  mt14: { marginTop: 14 },
   mb10: { marginBottom: 10 },
   grid: {
     gap: 12,

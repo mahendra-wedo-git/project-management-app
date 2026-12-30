@@ -16,6 +16,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   ArrowDownWideNarrow,
+  ArrowLeft,
   ArrowUpNarrowWide,
   ListFilter,
   MoreVertical,
@@ -31,7 +32,6 @@ import {
   AnimatedScalePressable,
 } from '../../components/AnimatedListPrimitives';
 import { MemberAvatar } from '../../components/Avatar';
-import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomText } from '../../components/CustomText';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
@@ -117,7 +117,6 @@ export const WorklogListScreen: React.FC = () => {
 
   const {
     worklogs,
-    totalCount,
     totalWorkedMinutes,
     nextPageResults,
     page,
@@ -800,50 +799,65 @@ export const WorklogListScreen: React.FC = () => {
         styles.safe,
         { backgroundColor: theme.primaryBackgroundDefaultColor },
       ]}>
-      <CustomAppBar
-        title={totalCount > 0 ? `Worklogs (${totalCount})` : 'Worklogs'}
-        onLeftPress={() => navigation.goBack()}
-        actions={
-          <View style={styles.headerActions}>
-            <TouchableOpacity
-              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-              onPress={() => setDisplaySheetVisible(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Display and sort options"
-              style={styles.headerBtn}>
-              <SlidersHorizontal size={18} color={theme.primaryTextColor} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-              onPress={() => setFilterSheetVisible(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Filter worklogs"
-              style={styles.headerBtn}>
-              <ListFilter
-                size={19}
-                color={
-                  filtersApplied ? theme.primaryColour : theme.primaryTextColor
-                }
-              />
-              {activeFilterCount > 0 ? (
-                <View
-                  style={[
-                    styles.filterBadge,
-                    { backgroundColor: theme.primaryColour },
-                  ]}>
-                  <CustomText
-                    fontSize={9}
-                    weight="Bold"
-                    overrideColor
-                    color="#FFFFFF">
-                    {activeFilterCount > 9 ? '9+' : String(activeFilterCount)}
-                  </CustomText>
-                </View>
-              ) : null}
-            </TouchableOpacity>
-          </View>
-        }
-      />
+      {/* Header (synced with ProjectsScreen) */}
+      <View
+        style={[
+          styles.header,
+          { borderBottomColor: theme.borderSubtle01Color },
+        ]}>
+        <View style={styles.headerLeft}>
+          <TouchableOpacity
+            onPress={() => navigation.goBack()}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={styles.backBtn}>
+            <ArrowLeft size={22} color={theme.primaryTextColor} />
+          </TouchableOpacity>
+          <CustomText variant="H4" weight="Semibold" numberOfLines={1}>
+            Worklogs
+          </CustomText>
+        </View>
+
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+            onPress={() => setDisplaySheetVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Display and sort options"
+            style={styles.headerBtn}>
+            <SlidersHorizontal size={18} color={theme.primaryTextColor} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+            onPress={() => setFilterSheetVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Filter worklogs"
+            style={styles.headerBtn}>
+            <ListFilter
+              size={19}
+              color={
+                filtersApplied ? theme.primaryColour : theme.primaryTextColor
+              }
+            />
+            {activeFilterCount > 0 ? (
+              <View
+                style={[
+                  styles.filterBadge,
+                  { backgroundColor: theme.primaryColour },
+                ]}>
+                <CustomText
+                  fontSize={9}
+                  weight="Bold"
+                  overrideColor
+                  color="#FFFFFF">
+                  {activeFilterCount > 9 ? '9+' : String(activeFilterCount)}
+                </CustomText>
+              </View>
+            ) : null}
+          </TouchableOpacity>
+        </View>
+      </View>
 
       {/* Search Bar */}
       <View
@@ -1168,6 +1182,25 @@ const styles = StyleSheet.create({
   },
   flex: {
     flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    gap: 8,
+    marginRight: 8,
+  },
+  backBtn: {
+    padding: 4,
+    marginLeft: -4,
   },
   headerActions: {
     flexDirection: 'row',
