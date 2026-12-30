@@ -343,6 +343,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 6,
     paddingHorizontal: 12,
+    paddingVertical: 0,
     marginBottom: 10,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });

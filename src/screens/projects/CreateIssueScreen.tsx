@@ -1627,6 +1627,8 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '500',
     paddingVertical: 0,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   errorText: {
     marginTop: 4,
@@ -1718,6 +1720,8 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     paddingVertical: 0,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   emptySheet: {
     paddingVertical: 28,

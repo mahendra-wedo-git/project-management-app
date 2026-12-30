@@ -621,7 +621,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 8,
     paddingHorizontal: 12,
+    paddingVertical: 0,
     fontSize: 14,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   searchBtn: {
     height: 42,

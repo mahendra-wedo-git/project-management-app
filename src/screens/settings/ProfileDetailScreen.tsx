@@ -983,6 +983,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   tzList: {
     maxHeight: 320,

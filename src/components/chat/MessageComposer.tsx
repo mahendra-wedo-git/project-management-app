@@ -533,6 +533,7 @@ const styles = StyleSheet.create({
     paddingTop: 6,
     paddingBottom: 6,
     maxHeight: 106,
+    includeFontPadding: false,
   },
   emojiBtn: {
     width: 32,

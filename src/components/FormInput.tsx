@@ -119,10 +119,9 @@ export function FormInput<T extends FieldValues>({
                 multiline={multiline}
                 style={[
                   styles.input,
+                  multiline ? styles.inputMultiline : styles.inputSingleLine,
                   {
                     color: theme.primaryTextColor,
-                    textAlignVertical: multiline ? 'top' : 'center',
-                    paddingTop: multiline ? 12 : 0,
                   },
                   style,
                 ]}
@@ -177,7 +176,19 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY,
     fontSize: 13, // matches timely-fronted Input text-body-xs-regular
     fontWeight: '400',
-    paddingVertical: 10,
+    includeFontPadding: false,
+  },
+  inputSingleLine: {
+    alignSelf: 'stretch',
+    paddingTop: 0,
+    paddingBottom: 0,
+    textAlignVertical: 'center',
+  },
+  inputMultiline: {
+    minHeight: 94,
+    paddingTop: 12,
+    paddingBottom: 12,
+    textAlignVertical: 'top',
   },
   eyeBtn: {
     paddingLeft: Spacing[2],

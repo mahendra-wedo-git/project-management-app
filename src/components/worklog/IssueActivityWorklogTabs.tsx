@@ -1303,6 +1303,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginRight: 8,
     paddingVertical: 0,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   sheetRow: {
     flexDirection: 'row',

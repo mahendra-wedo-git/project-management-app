@@ -1135,6 +1135,8 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     paddingVertical: 4,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   appliedFiltersBar: {
     flexDirection: 'row',

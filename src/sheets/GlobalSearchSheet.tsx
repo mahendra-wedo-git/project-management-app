@@ -371,6 +371,9 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     fontSize: 14,
+    paddingVertical: 0,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   center: {
     flex: 1,

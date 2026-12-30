@@ -567,7 +567,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 8,
     paddingHorizontal: 14,
+    paddingVertical: 0,
     fontSize: 15,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   actionsRow: {
     flexDirection: 'row',

@@ -1235,6 +1235,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     fontSize: 14,
     marginBottom: 10,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   searchInputWrap: {
     flexDirection: 'row',
@@ -1250,6 +1252,8 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     paddingVertical: 0,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   chipStrip: {
     gap: 8,

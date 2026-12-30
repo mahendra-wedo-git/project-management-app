@@ -1261,6 +1261,8 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14.5,
     paddingVertical: 0,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   clearBtn: {
     width: 20,
@@ -1458,6 +1460,8 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     paddingVertical: 0,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   memberList: {
     maxHeight: 360,
