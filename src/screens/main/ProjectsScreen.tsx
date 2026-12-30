@@ -482,7 +482,7 @@ export const ProjectsScreen: React.FC = () => {
 
   return (
     <SafeAreaView
-      edges={['top']}
+      edges={['top', 'bottom']}
       style={[
         styles.root,
         { backgroundColor: theme.primaryBackgroundDefaultColor },
@@ -495,13 +495,7 @@ export const ProjectsScreen: React.FC = () => {
         ]}>
         <View style={styles.headerLeft}>
           <TouchableOpacity
-            onPress={() => {
-              if (navigation.canGoBack()) {
-                navigation.goBack();
-              } else {
-                navigation.navigate('HomeTabs', { screen: 'Home' } as any);
-              }
-            }}
+            onPress={() => navigation.goBack()}
             accessibilityRole="button"
             accessibilityLabel="Back"
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -1177,12 +1171,12 @@ const styles = StyleSheet.create({
   listContent: {
     paddingHorizontal: 16,
     paddingTop: 14,
-    paddingBottom: 112,
+    paddingBottom: 28,
   },
   emptyListContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    paddingBottom: 112,
+    paddingBottom: 28,
   },
   sheetRow: {
     flexDirection: 'row',
