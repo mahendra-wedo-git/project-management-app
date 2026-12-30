@@ -1,11 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Switch, TouchableOpacity, View, StyleSheet } from 'react-native';
-import { ChevronDown, ChevronRight, X } from 'lucide-react-native';
+import { Platform, TouchableOpacity, View, StyleSheet } from 'react-native';
+import { ChevronDown, ChevronRight } from 'lucide-react-native';
 import { AppBottomSheet } from '../components/AppBottomSheet';
-import { CustomButton } from '../components/CustomButton';
+import {
+  SheetFooterActions,
+  SheetSectionLabel,
+  SheetToggleSwitch,
+  getSheetCardSurface,
+} from '../components/BottomSheetPrimitives';
 import { CustomText } from '../components/CustomText';
 import { useTheme } from '../store/hooks';
 import { defaultDisplayProperties } from '../store/slices/issuesSlice';
+import { BorderRadius } from '../theme/tokens';
 import { GroupBY, IssueType, OrderBY, ProjectView } from '../types/enums';
 import type { DisplayProperties, IssueViewConfig } from '../types/models';
 
@@ -110,6 +116,13 @@ export const DisplaySheet: React.FC<DisplaySheetProps> = ({
     return item.key !== 'createdOn' && item.key !== 'updatedOn';
   });
 
+  const activeGroupLabel =
+    groupChoices.find(g => g.value === draft.groupBY)?.label || 'State';
+  const activeOrderLabel =
+    ORDER_OPTIONS.find(o => o.value === draft.orderBY)?.label || 'Last Created';
+  const activeTypeLabel =
+    TYPE_OPTIONS.find(t => t.value === draft.issueType)?.label || 'All Issues';
+
   const renderRadioRow = (
     label: string,
     selected: boolean,
@@ -126,7 +139,7 @@ export const DisplaySheet: React.FC<DisplaySheetProps> = ({
           {
             borderColor: selected
               ? theme.primaryColour
-              : theme.borderSubtle01Color,
+              : theme.borderStrong01Color,
           },
         ]}>
         {selected ? (
@@ -138,34 +151,63 @@ export const DisplaySheet: React.FC<DisplaySheetProps> = ({
           />
         ) : null}
       </View>
-      <CustomText variant="Small" style={styles.radioLabel}>
+      <CustomText
+        variant="Small"
+        weight={selected ? 'Semibold' : 'Regular'}
+        style={styles.radioLabel}>
         {label}
       </CustomText>
     </TouchableOpacity>
   );
 
-  const renderAccordionHeader = (
+  const renderAccordionCard = (
     key: 'group' | 'order' | 'type',
     title: string,
+    valueLabel: string,
+    body: React.ReactNode,
   ) => {
     const isOpen = expanded === key;
     return (
-      <TouchableOpacity
-        activeOpacity={0.75}
-        onPress={() => setExpanded(isOpen ? null : key)}
-        style={styles.accordionHeader}>
+      <View
+        style={[
+          styles.accordionCard,
+          getSheetCardSurface({ isDark: theme.isDark, active: false }),
+        ]}>
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => setExpanded(isOpen ? null : key)}
+          style={styles.accordionHeader}>
+          <CustomText
+            variant="Medium"
+            weight="Medium"
+            color={theme.primaryTextColor}>
+            {title}
+          </CustomText>
+          <View style={styles.accordionRight}>
+            <CustomText variant="Small" color={theme.secondaryTextColor}>
+              {valueLabel}
+            </CustomText>
+            {isOpen ? (
+              <ChevronDown size={17} color={theme.secondaryTextColor} />
+            ) : (
+              <ChevronRight size={17} color={theme.placeholderTextColor} />
+            )}
+          </View>
+        </TouchableOpacity>
         {isOpen ? (
-          <ChevronDown size={18} color={theme.placeholderTextColor} />
-        ) : (
-          <ChevronRight size={18} color={theme.placeholderTextColor} />
-        )}
-        <CustomText
-          variant="Medium"
-          color={theme.tertiaryTextColor}
-          style={styles.accordionTitle}>
-          {title}
-        </CustomText>
-      </TouchableOpacity>
+          <View
+            style={[
+              styles.radioWrap,
+              {
+                borderTopColor: theme.isDark
+                  ? 'rgba(255, 255, 255, 0.07)'
+                  : 'rgba(15, 23, 42, 0.06)',
+              },
+            ]}>
+            {body}
+          </View>
+        ) : null}
+      </View>
     );
   };
 
@@ -173,110 +215,14 @@ export const DisplaySheet: React.FC<DisplaySheetProps> = ({
     <AppBottomSheet
       visible={visible}
       onClose={onClose}
-      snapPoints={['85%']}
-      scrollable>
-      <View style={styles.header}>
-        <CustomText variant="H4" weight="Semibold">
-          Display
-        </CustomText>
-        <TouchableOpacity hitSlop={10} onPress={onClose}>
-          <X size={24} color={theme.placeholderTextColor} />
-        </TouchableOpacity>
-      </View>
-
-      {draft.projectView !== ProjectView.spreadsheet ? (
-        <>
-          {renderAccordionHeader('group', 'Group by')}
-          {expanded === 'group' ? (
-            <View style={styles.radioWrap}>
-              {groupChoices.map(opt =>
-                renderRadioRow(opt.label, draft.groupBY === opt.value, () =>
-                  setDraft(prev => ({ ...prev, groupBY: opt.value })),
-                ),
-              )}
-            </View>
-          ) : null}
-          <View
-            style={[
-              styles.divider,
-              { backgroundColor: theme.borderDisabledColor },
-            ]}
-          />
-        </>
-      ) : null}
-
-      {renderAccordionHeader('order', 'Order by')}
-      {expanded === 'order' ? (
-        <View style={styles.radioWrap}>
-          {ORDER_OPTIONS.map(opt =>
-            renderRadioRow(opt.label, draft.orderBY === opt.value, () =>
-              setDraft(prev => ({ ...prev, orderBY: opt.value })),
-            ),
-          )}
-        </View>
-      ) : null}
-      <View
-        style={[
-          styles.divider,
-          { backgroundColor: theme.borderDisabledColor },
-        ]}
-      />
-
-      {renderAccordionHeader('type', 'Issue type')}
-      {expanded === 'type' ? (
-        <View style={styles.radioWrap}>
-          {TYPE_OPTIONS.map(opt =>
-            renderRadioRow(opt.label, draft.issueType === opt.value, () =>
-              setDraft(prev => ({ ...prev, issueType: opt.value })),
-            ),
-          )}
-        </View>
-      ) : null}
-      <View
-        style={[
-          styles.divider,
-          { backgroundColor: theme.borderDisabledColor },
-        ]}
-      />
-
-      <View style={styles.switchRow}>
-        <CustomText variant="Small" color={theme.primaryTextColor}>
-          Show empty states
-        </CustomText>
-        <Switch
-          value={draft.showEmptyGroups}
-          onValueChange={v =>
-            setDraft(prev => ({ ...prev, showEmptyGroups: v }))
-          }
-          trackColor={{
-            false: theme.tertiaryBackgroundDefaultColor,
-            true: theme.primaryColour,
-          }}
-          thumbColor={theme.textOnColor}
-        />
-      </View>
-
-      <View style={styles.switchRow}>
-        <CustomText variant="Small" color={theme.primaryTextColor}>
-          Show sub-issues
-        </CustomText>
-        <Switch
-          value={draft.showSubIssues}
-          onValueChange={v =>
-            setDraft(prev => ({ ...prev, showSubIssues: v }))
-          }
-          trackColor={{
-            false: theme.tertiaryBackgroundDefaultColor,
-            true: theme.primaryColour,
-          }}
-          thumbColor={theme.textOnColor}
-        />
-      </View>
-
-      <View style={styles.defaultActionsRow}>
-        <TouchableOpacity
-          activeOpacity={0.75}
-          onPress={() =>
+      title="Display"
+      headerVariant="center"
+      snapPoints={['86%']}
+      scrollable
+      footer={
+        <SheetFooterActions
+          secondaryLabel="Reset"
+          onSecondaryPress={() =>
             setDraft(prev => ({
               ...prev,
               groupBY: isMyIssues ? GroupBY.stateGroups : GroupBY.state,
@@ -286,14 +232,102 @@ export const DisplaySheet: React.FC<DisplaySheetProps> = ({
               showSubIssues: true,
               displayProperties: { ...defaultDisplayProperties },
             }))
-          }>
+          }
+          primaryLabel="Apply View"
+          onPrimaryPress={() => {
+            onApply(draft);
+            onClose();
+          }}
+        />
+      }>
+      <View style={styles.cardStack}>
+        {draft.projectView !== ProjectView.spreadsheet
+          ? renderAccordionCard(
+              'group',
+              'Group by',
+              activeGroupLabel,
+              groupChoices.map(opt =>
+                renderRadioRow(opt.label, draft.groupBY === opt.value, () =>
+                  setDraft(prev => ({ ...prev, groupBY: opt.value })),
+                ),
+              ),
+            )
+          : null}
+
+        {renderAccordionCard(
+          'order',
+          'Order by',
+          activeOrderLabel,
+          ORDER_OPTIONS.map(opt =>
+            renderRadioRow(opt.label, draft.orderBY === opt.value, () =>
+              setDraft(prev => ({ ...prev, orderBY: opt.value })),
+            ),
+          ),
+        )}
+
+        {renderAccordionCard(
+          'type',
+          'Issue type',
+          activeTypeLabel,
+          TYPE_OPTIONS.map(opt =>
+            renderRadioRow(opt.label, draft.issueType === opt.value, () =>
+              setDraft(prev => ({ ...prev, issueType: opt.value })),
+            ),
+          ),
+        )}
+      </View>
+
+      <View
+        style={[
+          styles.togglesCard,
+          getSheetCardSurface({ isDark: theme.isDark }),
+        ]}>
+        <View
+          style={[
+            styles.switchRow,
+            {
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderBottomColor: theme.isDark
+                ? 'rgba(255, 255, 255, 0.07)'
+                : 'rgba(15, 23, 42, 0.06)',
+            },
+          ]}>
           <CustomText
             variant="Small"
             weight="Medium"
             color={theme.primaryTextColor}>
-            Reset to default
+            Show empty states
           </CustomText>
-        </TouchableOpacity>
+          <SheetToggleSwitch
+            value={draft.showEmptyGroups}
+            onValueChange={v =>
+              setDraft(prev => ({ ...prev, showEmptyGroups: v }))
+            }
+            accessibilityLabel="Show empty states"
+          />
+        </View>
+
+        <View style={styles.switchRow}>
+          <CustomText
+            variant="Small"
+            weight="Medium"
+            color={theme.primaryTextColor}>
+            Show sub-issues
+          </CustomText>
+          <SheetToggleSwitch
+            value={draft.showSubIssues}
+            onValueChange={v =>
+              setDraft(prev => ({ ...prev, showSubIssues: v }))
+            }
+            accessibilityLabel="Show sub-issues"
+          />
+        </View>
+      </View>
+
+      <View style={styles.propsHeaderRow}>
+        <SheetSectionLabel style={styles.propsLabel}>
+          Display Properties
+        </SheetSectionLabel>
         <TouchableOpacity
           activeOpacity={0.75}
           onPress={() => {
@@ -305,17 +339,13 @@ export const DisplaySheet: React.FC<DisplaySheetProps> = ({
             onClose();
           }}>
           <CustomText
-            variant="Small"
-            weight="Medium"
+            variant="XSmall"
+            weight="Semibold"
             color={theme.primaryColour}>
             Set as default
           </CustomText>
         </TouchableOpacity>
       </View>
-
-      <CustomText variant="Large" weight="Semibold" style={styles.propsHeading}>
-        Display Properties
-      </CustomText>
 
       <View style={styles.chipWrap}>
         {visibleProperties.map(item => {
@@ -338,15 +368,19 @@ export const DisplaySheet: React.FC<DisplaySheetProps> = ({
                 {
                   backgroundColor: active
                     ? theme.primaryColour
-                    : theme.primaryBackgroundDefaultColor,
+                    : theme.isDark
+                    ? 'rgba(255, 255, 255, 0.04)'
+                    : '#FFFFFF',
                   borderColor: active
-                    ? 'transparent'
-                    : theme.borderSubtle01Color,
+                    ? theme.primaryColour
+                    : theme.isDark
+                    ? 'rgba(255, 255, 255, 0.1)'
+                    : 'rgba(15, 23, 42, 0.09)',
                 },
               ]}>
               <CustomText
-                variant="Medium"
-                weight="Regular"
+                variant="Small"
+                weight="Medium"
                 overrideColor
                 color={active ? '#FFFFFF' : theme.primaryTextColor}>
                 {item.label}
@@ -355,43 +389,43 @@ export const DisplaySheet: React.FC<DisplaySheetProps> = ({
           );
         })}
       </View>
-
-      <CustomButton
-        text="Apply View"
-        onPress={() => {
-          onApply(draft);
-          onClose();
-        }}
-        style={styles.applyBtn}
-      />
     </AppBottomSheet>
   );
 };
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
+  cardStack: {
+    gap: 10,
+    marginBottom: 12,
+  },
+  accordionCard: {
+    borderRadius: BorderRadius.sheetInner,
+    overflow: 'hidden',
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
   },
   accordionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 14,
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    minHeight: 50,
   },
-  accordionTitle: {
-    marginLeft: 10,
-  },
-  divider: {
-    height: 1,
-    width: '100%',
+  accordionRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   radioWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    paddingBottom: 10,
-    paddingLeft: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   radioRow: {
     width: '50%',
@@ -415,35 +449,44 @@ const styles = StyleSheet.create({
   radioLabel: {
     marginLeft: 8,
   },
+  togglesCard: {
+    borderRadius: BorderRadius.sheetInner,
+    paddingHorizontal: 16,
+    marginBottom: 18,
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
+  },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    minHeight: 54,
     paddingVertical: 12,
   },
-  defaultActionsRow: {
+  propsHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 18,
-    marginTop: 12,
-    marginBottom: 16,
+    justifyContent: 'space-between',
+    marginBottom: 10,
   },
-  propsHeading: {
-    marginBottom: 14,
+  propsLabel: {
+    marginTop: 0,
+    marginBottom: 0,
   },
   chipWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 8,
+    paddingBottom: 6,
   },
   propPill: {
     borderWidth: 1,
-    borderRadius: 5,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-  },
-  applyBtn: {
-    marginTop: 26,
+    borderRadius: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
   },
 });

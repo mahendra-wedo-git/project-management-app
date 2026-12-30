@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import {
-  Modal,
-  ScrollView,
   StyleSheet,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { AppBottomSheet } from '../../../components/AppBottomSheet';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, ChevronDown } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -16,7 +15,6 @@ import { showToast } from '../../../store/slices/uiSlice';
 import { Role, ToastType } from '../../../types/enums';
 import { Avatar } from '../../../components/Avatar';
 import { CustomAppBar } from '../../../components/CustomAppBar';
-import { CustomButton } from '../../../components/CustomButton';
 import { CustomText } from '../../../components/CustomText';
 
 export const ProjectSettingsControlPanel: React.FC<{ projectId: string }> = ({ projectId }) => {
@@ -110,51 +108,52 @@ export const ProjectSettingsControlPanel: React.FC<{ projectId: string }> = ({ p
         </TouchableOpacity>
       </View>
 
-      <Modal
+      <AppBottomSheet
         visible={pickerType !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setPickerType(null)}>
-        <View style={styles.overlay}>
-          <View
-            style={[styles.sheet, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>
-            <CustomText variant="H6" weight="Semibold">
-              {pickerType === 'lead' ? 'Select Project Lead' : 'Select Default Assignee'}
-            </CustomText>
-            <ScrollView style={styles.list}>
-              <TouchableOpacity
-                onPress={() => handlePick(null)}
-                style={[styles.row, { borderBottomColor: theme.borderSubtle01Color }]}>
-                <CustomText variant="Medium" color={theme.placeholderTextColor}>
-                  None
-                </CustomText>
-              </TouchableOpacity>
-              {members.map(m => {
-                const uid = m.member?.id || '';
-                const selected =
-                  pickerType === 'lead' ? uid === currentLeadId : uid === currentAssigneeId;
-                return (
-                  <TouchableOpacity
-                    key={uid}
-                    onPress={() => handlePick(uid)}
-                    style={[styles.row, { borderBottomColor: theme.borderSubtle01Color }]}>
-                    <Avatar
-                      name={memberName(m)}
-                      uri={m.member?.avatar_url || m.member?.avatar}
-                      size={30}
-                    />
-                    <CustomText variant="Medium" style={styles.memberLabel}>
-                      {memberName(m)}
-                    </CustomText>
-                    {selected ? <Check size={18} color={theme.primaryColour} /> : null}
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-            <CustomButton text="Close" filled={false} onPress={() => setPickerType(null)} />
-          </View>
-        </View>
-      </Modal>
+        onClose={() => setPickerType(null)}
+        title={
+          pickerType === 'lead'
+            ? 'Select Project Lead'
+            : 'Select Default Assignee'
+        }
+        snapPoints={['65%']}>
+        <TouchableOpacity
+          onPress={() => handlePick(null)}
+          style={[styles.row, { borderBottomColor: theme.borderSubtle01Color }]}>
+          <CustomText variant="Medium" color={theme.placeholderTextColor}>
+            None
+          </CustomText>
+        </TouchableOpacity>
+        {members.map(m => {
+          const uid = m.member?.id || '';
+          const selected =
+            pickerType === 'lead'
+              ? uid === currentLeadId
+              : uid === currentAssigneeId;
+          return (
+            <TouchableOpacity
+              key={uid}
+              onPress={() => handlePick(uid)}
+              style={[
+                styles.row,
+                { borderBottomColor: theme.borderSubtle01Color },
+              ]}>
+              <Avatar
+                name={memberName(m)}
+                uri={m.member?.avatar_url || m.member?.avatar}
+                size={30}
+              />
+              <CustomText
+                variant="Medium"
+                weight={selected ? 'Semibold' : 'Regular'}
+                style={styles.memberLabel}>
+                {memberName(m)}
+              </CustomText>
+              {selected ? <Check size={18} color={theme.primaryColour} /> : null}
+            </TouchableOpacity>
+          );
+        })}
+      </AppBottomSheet>
     </View>
   );
 };

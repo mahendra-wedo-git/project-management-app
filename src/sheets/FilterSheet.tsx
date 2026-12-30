@@ -1,20 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import {
   Calendar,
   Check,
   ChevronDown,
   ChevronRight,
   Plus,
-  X,
+  RotateCcw,
 } from 'lucide-react-native';
 import { AppBottomSheet } from '../components/AppBottomSheet';
+import {
+  SheetFooterActions,
+  getSheetCardSurface,
+} from '../components/BottomSheetPrimitives';
 import { MemberAvatar } from '../components/Avatar';
-import { CustomButton } from '../components/CustomButton';
 import { CustomText } from '../components/CustomText';
 import { PriorityBadge, StateGroupIcon } from '../components/StateAndPriorityIcons';
 import { useAppSelector, useTheme } from '../store/hooks';
 import { emptyFilters } from '../store/slices/issuesSlice';
+import { BorderRadius } from '../theme/tokens';
 import type { IssueFilters } from '../types/models';
 import { getMemberDisplayLabel } from '../utils/issueNormalizer';
 import { toIsoDateOnly } from '../utils/timeManager';
@@ -104,31 +108,41 @@ export const FilterSheet: React.FC<FilterSheetProps> = ({
 
   const statesList = Object.values(statesMap);
 
-  const renderSectionHeader = (
+  const renderSectionCard = (
     key: string,
     title: string,
     count: number,
-    showDivider = true,
+    summaryText: string,
+    body: React.ReactNode,
   ) => {
     const isOpen = openSection === key;
+    const cardSurface = getSheetCardSurface({
+      isDark: theme.isDark,
+      active: isOpen || count > 0,
+    });
     return (
-      <View>
+      <View
+        style={[
+          styles.sectionCard,
+          cardSurface,
+          isOpen && {
+            backgroundColor: theme.isDark
+              ? 'rgba(255, 255, 255, 0.04)'
+              : '#FFFFFF',
+          },
+        ]}>
         <TouchableOpacity
           activeOpacity={0.75}
           onPress={() => setOpenSection(isOpen ? null : key)}
           style={styles.sectionHeader}>
-          <View style={styles.rowStart}>
-            {isOpen ? (
-              <ChevronDown size={18} color={theme.placeholderTextColor} />
-            ) : (
-              <ChevronRight size={18} color={theme.placeholderTextColor} />
-            )}
-            <CustomText
-              variant="Medium"
-              color={theme.tertiaryTextColor}
-              style={styles.sectionTitleText}>
-              {title}
-            </CustomText>
+          <CustomText
+            variant="Medium"
+            weight="Medium"
+            color={theme.primaryTextColor}
+            style={styles.sectionTitleText}>
+            {title}
+          </CustomText>
+          <View style={styles.sectionRight}>
             {count > 0 ? (
               <View
                 style={[
@@ -143,27 +157,48 @@ export const FilterSheet: React.FC<FilterSheetProps> = ({
                   {String(count)}
                 </CustomText>
               </View>
-            ) : null}
+            ) : (
+              <CustomText
+                variant="Small"
+                color={theme.placeholderTextColor}
+                numberOfLines={1}>
+                {summaryText}
+              </CustomText>
+            )}
+            {isOpen ? (
+              <ChevronDown
+                size={17}
+                strokeWidth={2}
+                color={theme.secondaryTextColor}
+              />
+            ) : (
+              <ChevronRight
+                size={17}
+                strokeWidth={2}
+                color={theme.placeholderTextColor}
+              />
+            )}
           </View>
         </TouchableOpacity>
-        {!isOpen && showDivider ? (
+        {isOpen ? (
           <View
             style={[
-              styles.divider,
-              { backgroundColor: theme.borderSubtle01Color },
-            ]}
-          />
+              styles.sectionBody,
+              {
+                borderTopColor: theme.isDark
+                  ? 'rgba(255, 255, 255, 0.07)'
+                  : 'rgba(15, 23, 42, 0.06)',
+              },
+            ]}>
+            {body}
+          </View>
         ) : null}
       </View>
     );
   };
 
   const renderDatePresets = (field: 'target_date' | 'start_date') => (
-    <View
-      style={[
-        styles.dateChipWrap,
-        { borderBottomColor: theme.borderSubtle01Color },
-      ]}>
+    <View style={styles.dateChipWrap}>
       {DATE_PRESETS.map(preset => {
         const active = matchesPreset(draft[field], preset.fromDays, preset.toDays);
         return (
@@ -183,21 +218,26 @@ export const FilterSheet: React.FC<FilterSheetProps> = ({
               {
                 backgroundColor: active
                   ? theme.primaryColour
-                  : theme.secondaryBackgroundDefaultColor,
+                  : theme.isDark
+                  ? 'rgba(255, 255, 255, 0.05)'
+                  : '#F8FAFC',
                 borderColor: active
-                  ? 'transparent'
-                  : theme.borderSubtle01Color,
+                  ? theme.primaryColour
+                  : theme.isDark
+                  ? 'rgba(255, 255, 255, 0.1)'
+                  : 'rgba(15, 23, 42, 0.09)',
               },
             ]}>
             <Calendar
               size={14}
-              color={active ? '#FFFFFF' : theme.placeholderTextColor}
+              color={active ? '#FFFFFF' : theme.secondaryTextColor}
             />
             <CustomText
               variant="XSmall"
+              weight="Medium"
               overrideColor
               color={active ? '#FFFFFF' : theme.primaryTextColor}
-              style={styles.ml8}>
+              style={styles.ml6}>
               {preset.label}
             </CustomText>
           </TouchableOpacity>
@@ -207,16 +247,46 @@ export const FilterSheet: React.FC<FilterSheetProps> = ({
   );
 
   return (
-    <AppBottomSheet visible={visible} onClose={onClose} snapPoints={['85%']}>
-      <View style={styles.header}>
-        <CustomText variant="H4" weight="Semibold">
-          Filter
-        </CustomText>
-        <TouchableOpacity hitSlop={10} onPress={onClose}>
-          <X size={24} color={theme.placeholderTextColor} />
-        </TouchableOpacity>
-      </View>
-
+    <AppBottomSheet
+      visible={visible}
+      onClose={onClose}
+      title="Filter"
+      headerVariant="center"
+      snapPoints={['85%']}
+      footer={
+        onSaveView ? (
+          <SheetFooterActions
+            secondaryLabel="Save View"
+            secondaryDisabled={!hasFilters}
+            secondaryHighlight={hasFilters}
+            secondaryLeftIcon={
+              <Plus
+                size={16}
+                strokeWidth={2.2}
+                color={
+                  hasFilters ? theme.primaryColour : theme.placeholderTextColor
+                }
+              />
+            }
+            onSecondaryPress={() => onSaveView(draft)}
+            primaryLabel="Apply"
+            onPrimaryPress={() => {
+              onApply(draft);
+              onClose();
+            }}
+          />
+        ) : (
+          <SheetFooterActions
+            secondaryLabel="Cancel"
+            onSecondaryPress={onClose}
+            primaryLabel="Apply"
+            onPrimaryPress={() => {
+              onApply(draft);
+              onClose();
+            }}
+          />
+        )
+      }>
       {hasFilters ? (
         <TouchableOpacity
           activeOpacity={0.75}
@@ -227,162 +297,237 @@ export const FilterSheet: React.FC<FilterSheetProps> = ({
           }}
           style={[
             styles.clearBtn,
-            { borderColor: theme.borderSubtle01Color },
+            {
+              backgroundColor: theme.isDark
+                ? 'rgba(255, 255, 255, 0.06)'
+                : '#F1F5F9',
+            },
           ]}>
-          <CustomText variant="Medium" color={theme.placeholderTextColor}>
-            Clear all Filters
+          <RotateCcw size={13} color={theme.secondaryTextColor} />
+          <CustomText
+            variant="XSmall"
+            weight="Medium"
+            color={theme.secondaryTextColor}>
+            Clear all filters
           </CustomText>
         </TouchableOpacity>
       ) : null}
 
-      {renderSectionHeader('priority', 'Priority', draft.priority.length)}
-      {openSection === 'priority' ? (
-        <View
-          style={[
-            styles.sectionBody,
-            { borderBottomColor: theme.borderSubtle01Color },
-          ]}>
-          {PRIORITIES.map(p => {
+      <View style={styles.cardStack}>
+        {renderSectionCard(
+          'priority',
+          'Priority',
+          draft.priority.length,
+          'Any',
+          PRIORITIES.map((p, idx) => {
             const active = draft.priority.includes(p);
+            const isLast = idx === PRIORITIES.length - 1;
             return (
               <TouchableOpacity
                 key={p}
+                activeOpacity={0.75}
                 onPress={() => toggleVal('priority', p)}
-                style={styles.optionRow}>
+                style={[
+                  styles.optionRow,
+                  !isLast && {
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                    borderBottomColor: theme.borderSubtle01Color,
+                  },
+                ]}>
                 <View style={styles.rowStart}>
-                  <PriorityBadge priority={p} size={24} />
-                  <CustomText variant="Small" style={styles.ml10}>
+                  <PriorityBadge priority={p} size={22} />
+                  <CustomText
+                    variant="Small"
+                    weight={active ? 'Semibold' : 'Regular'}
+                    style={styles.ml10}>
                     {p.charAt(0).toUpperCase() + p.slice(1)}
                   </CustomText>
                 </View>
-                {active ? <Check size={18} color={theme.primaryColour} /> : null}
+                {active ? (
+                  <View
+                    style={[
+                      styles.checkCircle,
+                      { backgroundColor: theme.primaryColour },
+                    ]}>
+                    <Check size={12} strokeWidth={3} color="#FFFFFF" />
+                  </View>
+                ) : null}
               </TouchableOpacity>
             );
-          })}
-        </View>
-      ) : null}
+          }),
+        )}
 
-      {!hideStateFilter ? (
-        <>
-          {renderSectionHeader('state', 'State', draft.state.length)}
-          {openSection === 'state' ? (
-            <View
-              style={[
-                styles.sectionBody,
-                { borderBottomColor: theme.borderSubtle01Color },
-              ]}>
-              {statesList.map(st => {
+        {!hideStateFilter
+          ? renderSectionCard(
+              'state',
+              'State',
+              draft.state.length,
+              'Any',
+              statesList.map((st, idx) => {
                 const active = draft.state.includes(st.id);
+                const isLast = idx === statesList.length - 1;
                 return (
                   <TouchableOpacity
                     key={st.id}
+                    activeOpacity={0.75}
                     onPress={() => toggleVal('state', st.id)}
-                    style={styles.optionRow}>
+                    style={[
+                      styles.optionRow,
+                      !isLast && {
+                        borderBottomWidth: StyleSheet.hairlineWidth,
+                        borderBottomColor: theme.borderSubtle01Color,
+                      },
+                    ]}>
                     <View style={styles.rowStart}>
-                      <StateGroupIcon group={st.group} color={st.color} size={16} />
-                      <CustomText variant="Small" style={styles.ml10}>
+                      <StateGroupIcon
+                        group={st.group}
+                        color={st.color}
+                        size={16}
+                      />
+                      <CustomText
+                        variant="Small"
+                        weight={active ? 'Semibold' : 'Regular'}
+                        style={styles.ml10}>
                         {st.name}
                       </CustomText>
                     </View>
                     {active ? (
-                      <Check size={18} color={theme.primaryColour} />
+                      <View
+                        style={[
+                          styles.checkCircle,
+                          { backgroundColor: theme.primaryColour },
+                        ]}>
+                        <Check size={12} strokeWidth={3} color="#FFFFFF" />
+                      </View>
                     ) : null}
                   </TouchableOpacity>
                 );
-              })}
-            </View>
-          ) : null}
-        </>
-      ) : null}
+              }),
+            )
+          : null}
 
-      {!hideAssigneeFilter ? (
-        <>
-          {renderSectionHeader('assignees', 'Assignees', draft.assignees.length)}
-          {openSection === 'assignees' ? (
-            <View
-              style={[
-                styles.sectionBody,
-                { borderBottomColor: theme.borderSubtle01Color },
-              ]}>
-              {projectMembers.map(m => {
+        {!hideAssigneeFilter ? (
+          <>
+            {renderSectionCard(
+              'assignees',
+              'Assignees',
+              draft.assignees.length,
+              'Anyone',
+              projectMembers.map((m, idx) => {
                 const id = String(m.member?.id || m.id || '');
                 const label = getMemberDisplayLabel(m.member);
                 const active = draft.assignees.includes(id);
+                const isLast = idx === projectMembers.length - 1;
                 return (
                   <TouchableOpacity
                     key={id}
+                    activeOpacity={0.75}
                     onPress={() => toggleVal('assignees', id)}
-                    style={styles.optionRow}>
+                    style={[
+                      styles.optionRow,
+                      !isLast && {
+                        borderBottomWidth: StyleSheet.hairlineWidth,
+                        borderBottomColor: theme.borderSubtle01Color,
+                      },
+                    ]}>
                     <View style={styles.rowStart}>
                       <MemberAvatar
                         avatar={m.member?.avatar_url || m.member?.avatar}
                         name={label}
                         size={26}
                       />
-                      <CustomText variant="Small" style={styles.ml10}>
+                      <CustomText
+                        variant="Small"
+                        weight={active ? 'Semibold' : 'Regular'}
+                        style={styles.ml10}>
                         {label}
                       </CustomText>
                     </View>
                     {active ? (
-                      <Check size={18} color={theme.primaryColour} />
+                      <View
+                        style={[
+                          styles.checkCircle,
+                          { backgroundColor: theme.primaryColour },
+                        ]}>
+                        <Check size={12} strokeWidth={3} color="#FFFFFF" />
+                      </View>
                     ) : null}
                   </TouchableOpacity>
                 );
-              })}
-            </View>
-          ) : null}
+              }),
+            )}
 
-          {renderSectionHeader('created_by', 'Created by', draft.created_by.length)}
-          {openSection === 'created_by' ? (
-            <View
-              style={[
-                styles.sectionBody,
-                { borderBottomColor: theme.borderSubtle01Color },
-              ]}>
-              {projectMembers.map(m => {
+            {renderSectionCard(
+              'created_by',
+              'Created by',
+              draft.created_by.length,
+              'Anyone',
+              projectMembers.map((m, idx) => {
                 const id = String(m.member?.id || m.id || '');
                 const label = getMemberDisplayLabel(m.member);
                 const active = draft.created_by.includes(id);
+                const isLast = idx === projectMembers.length - 1;
                 return (
                   <TouchableOpacity
                     key={id}
+                    activeOpacity={0.75}
                     onPress={() => toggleVal('created_by', id)}
-                    style={styles.optionRow}>
+                    style={[
+                      styles.optionRow,
+                      !isLast && {
+                        borderBottomWidth: StyleSheet.hairlineWidth,
+                        borderBottomColor: theme.borderSubtle01Color,
+                      },
+                    ]}>
                     <View style={styles.rowStart}>
                       <MemberAvatar
                         avatar={m.member?.avatar_url || m.member?.avatar}
                         name={label}
                         size={26}
                       />
-                      <CustomText variant="Small" style={styles.ml10}>
+                      <CustomText
+                        variant="Small"
+                        weight={active ? 'Semibold' : 'Regular'}
+                        style={styles.ml10}>
                         {label}
                       </CustomText>
                     </View>
                     {active ? (
-                      <Check size={18} color={theme.primaryColour} />
+                      <View
+                        style={[
+                          styles.checkCircle,
+                          { backgroundColor: theme.primaryColour },
+                        ]}>
+                        <Check size={12} strokeWidth={3} color="#FFFFFF" />
+                      </View>
                     ) : null}
                   </TouchableOpacity>
                 );
-              })}
-            </View>
-          ) : null}
-        </>
-      ) : null}
+              }),
+            )}
+          </>
+        ) : null}
 
-      {renderSectionHeader('labels', 'Labels', draft.labels.length)}
-      {openSection === 'labels' ? (
-        <View
-          style={[
-            styles.sectionBody,
-            { borderBottomColor: theme.borderSubtle01Color },
-          ]}>
-          {labels.map(l => {
+        {renderSectionCard(
+          'labels',
+          'Labels',
+          draft.labels.length,
+          'Any',
+          labels.map((l, idx) => {
             const active = draft.labels.includes(l.id);
+            const isLast = idx === labels.length - 1;
             return (
               <TouchableOpacity
                 key={l.id}
+                activeOpacity={0.75}
                 onPress={() => toggleVal('labels', l.id)}
-                style={styles.optionRow}>
+                style={[
+                  styles.optionRow,
+                  !isLast && {
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                    borderBottomColor: theme.borderSubtle01Color,
+                  },
+                ]}>
                 <View style={styles.rowStart}>
                   <View
                     style={[
@@ -390,114 +535,95 @@ export const FilterSheet: React.FC<FilterSheetProps> = ({
                       { backgroundColor: l.color || theme.primaryColour },
                     ]}
                   />
-                  <CustomText variant="Small" style={styles.ml10}>
+                  <CustomText
+                    variant="Small"
+                    weight={active ? 'Semibold' : 'Regular'}
+                    style={styles.ml10}>
                     {l.name}
                   </CustomText>
                 </View>
-                {active ? <Check size={18} color={theme.primaryColour} /> : null}
+                {active ? (
+                  <View
+                    style={[
+                      styles.checkCircle,
+                      { backgroundColor: theme.primaryColour },
+                    ]}>
+                    <Check size={12} strokeWidth={3} color="#FFFFFF" />
+                  </View>
+                ) : null}
               </TouchableOpacity>
             );
-          })}
-        </View>
-      ) : null}
+          }),
+        )}
 
-      {renderSectionHeader(
-        'target_date',
-        'Due Date',
-        draft.target_date.length > 0 ? 1 : 0,
-      )}
-      {openSection === 'target_date' ? renderDatePresets('target_date') : null}
+        {renderSectionCard(
+          'target_date',
+          'Due Date',
+          draft.target_date.length > 0 ? 1 : 0,
+          'Any time',
+          renderDatePresets('target_date'),
+        )}
 
-      {renderSectionHeader(
-        'start_date',
-        'Start Date',
-        draft.start_date.length > 0 ? 1 : 0,
-        false,
-      )}
-      {openSection === 'start_date' ? renderDatePresets('start_date') : null}
-
-      <View style={styles.footerRow}>
-        {onSaveView ? (
-          <TouchableOpacity
-            activeOpacity={0.75}
-            disabled={!hasFilters}
-            onPress={() => onSaveView(draft)}
-            style={[
-              styles.saveViewBtn,
-              {
-                borderColor: hasFilters
-                  ? theme.primaryColour
-                  : theme.borderSubtle01Color,
-                backgroundColor: hasFilters
-                  ? theme.secondaryBackgroundActiveColor
-                  : theme.secondaryBackgroundDefaultColor,
-              },
-            ]}>
-            <Plus
-              size={18}
-              color={hasFilters ? theme.primaryColour : theme.placeholderTextColor}
-            />
-            <CustomText
-              variant="Medium"
-              weight="Semibold"
-              overrideColor
-              color={hasFilters ? theme.primaryColour : theme.placeholderTextColor}
-              style={styles.ml8}>
-              Save View
-            </CustomText>
-          </TouchableOpacity>
-        ) : null}
-
-        <CustomButton
-          text="Apply Filter"
-          onPress={() => {
-            onApply(draft);
-            onClose();
-          }}
-          style={onSaveView ? styles.halfApplyBtn : styles.fullApplyBtn}
-        />
+        {renderSectionCard(
+          'start_date',
+          'Start Date',
+          draft.start_date.length > 0 ? 1 : 0,
+          'Any time',
+          renderDatePresets('start_date'),
+        )}
       </View>
     </AppBottomSheet>
   );
 };
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
   clearBtn: {
     alignSelf: 'flex-start',
-    borderWidth: 1,
-    borderRadius: 5,
-    paddingHorizontal: 16,
-    height: 36,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 4,
-    marginBottom: 10,
+    gap: 6,
+    borderRadius: BorderRadius.full,
+    paddingHorizontal: 12,
+    height: 32,
+    marginBottom: 12,
+  },
+  cardStack: {
+    gap: 10,
+    paddingBottom: 6,
+  },
+  sectionCard: {
+    borderRadius: BorderRadius.sheetInner,
+    overflow: 'hidden',
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 15,
+    paddingHorizontal: 16,
+    minHeight: 50,
+    gap: 12,
   },
   sectionTitleText: {
-    marginLeft: 10,
+    flexShrink: 0,
   },
-  divider: {
-    height: 1,
-    width: '100%',
+  sectionRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
   },
   rowStart: {
     flexDirection: 'row',
     alignItems: 'center',
+    flex: 1,
   },
   countPill: {
-    marginLeft: 8,
     minWidth: 20,
     height: 20,
     borderRadius: 10,
@@ -506,60 +632,42 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   sectionBody: {
-    paddingBottom: 10,
-    paddingLeft: 10,
-    borderBottomWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   optionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 10,
-    paddingHorizontal: 4,
+    paddingVertical: 11,
+  },
+  checkCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   dateChipWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
-    paddingBottom: 14,
-    paddingLeft: 10,
-    borderBottomWidth: 1,
+    gap: 8,
+    paddingVertical: 8,
   },
   dateChip: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderRadius: 6,
+    borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  ml8: { marginLeft: 8 },
+  ml6: { marginLeft: 6 },
   ml10: { marginLeft: 10 },
   labelDot: {
     width: 10,
     height: 10,
     borderRadius: 5,
-  },
-  footerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    marginTop: 22,
-  },
-  saveViewBtn: {
-    flex: 1,
-    height: 48,
-    borderRadius: 8,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  halfApplyBtn: {
-    flex: 1,
-  },
-  fullApplyBtn: {
-    flex: 1,
   },
 });

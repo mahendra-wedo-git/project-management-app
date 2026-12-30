@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Check, Plus, UserPlus } from 'lucide-react-native';
@@ -7,6 +7,10 @@ import type { RootStackParamList } from '../navigation/types';
 import { AnimatedScalePressable } from '../components/AnimatedListPrimitives';
 import { MemberAvatar } from '../components/Avatar';
 import { AppBottomSheet } from '../components/AppBottomSheet';
+import {
+  SheetSectionLabel,
+  getSheetCardSurface,
+} from '../components/BottomSheetPrimitives';
 import { CustomText } from '../components/CustomText';
 import { switchActiveWorkspace } from '../store/bootstrap';
 import { useAppDispatch, useAppSelector, useTheme } from '../store/hooks';
@@ -77,7 +81,34 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
       visible={visible}
       onClose={onClose}
       title="Workspace"
-      snapPoints={['55%', '82%']}>
+      subtitle="Switch between your workspaces."
+      snapPoints={['58%', '84%']}
+      footer={
+        <AnimatedScalePressable
+          scaleTo={0.98}
+          onPress={() => {
+            onClose();
+            onCreateWorkspace();
+          }}
+          style={[
+            styles.createBtn,
+            {
+              backgroundColor: theme.isDark
+                ? 'rgba(63, 118, 255, 0.16)'
+                : '#ECF1FF',
+            },
+          ]}>
+          <Plus size={18} strokeWidth={2.2} color={theme.primaryColour} />
+          <CustomText
+            variant="Medium"
+            weight="Semibold"
+            overrideColor
+            color={theme.primaryColour}>
+            Create Workspace
+          </CustomText>
+        </AnimatedScalePressable>
+      }>
+      <SheetSectionLabel>Your Workspaces</SheetSectionLabel>
       <View style={styles.list}>
         {orderedWorkspaces.map((ws, index) => {
           const isSelected = ws.id === selectedWorkspace.id;
@@ -113,12 +144,10 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
               key={ws.id}
               style={[
                 styles.itemCard,
-                isSelected && {
-                  backgroundColor: theme.isDark
-                    ? theme.tertiaryBackgroundDefaultColor
-                    : theme.secondaryBackgroundDefaultColor,
-                  borderColor: theme.borderSubtle00Color,
-                },
+                getSheetCardSurface({
+                  isDark: theme.isDark,
+                  active: isSelected,
+                }),
               ]}>
               <AnimatedScalePressable
                 scaleTo={0.985}
@@ -128,7 +157,7 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
                   <MemberAvatar
                     avatar={ws.logo}
                     name={ws.name}
-                    size={38}
+                    size={40}
                     index={index}
                     rounded={false}
                     style={styles.logo}
@@ -136,7 +165,7 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
                   <View style={styles.metaCol}>
                     <CustomText
                       variant="Medium"
-                      weight={isSelected ? 'Semibold' : 'Medium'}
+                      weight="Semibold"
                       color={theme.primaryTextColor}
                       numberOfLines={1}>
                       {ws.name}
@@ -153,7 +182,7 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
                           <View
                             style={[
                               styles.dot,
-                              { backgroundColor: theme.tertiaryTextColor },
+                              { backgroundColor: theme.placeholderTextColor },
                             ]}
                           />
                           <CustomText
@@ -170,7 +199,7 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
                           <View
                             style={[
                               styles.dot,
-                              { backgroundColor: theme.tertiaryTextColor },
+                              { backgroundColor: theme.placeholderTextColor },
                             ]}
                           />
                           <CustomText
@@ -186,7 +215,13 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
                 </View>
 
                 {isSelected ? (
-                  <Check size={19} color={theme.primaryTextColor} />
+                  <View
+                    style={[
+                      styles.checkBadge,
+                      { backgroundColor: theme.primaryColour },
+                    ]}>
+                    <Check size={12} strokeWidth={3} color="#FFFFFF" />
+                  </View>
                 ) : null}
               </AnimatedScalePressable>
 
@@ -198,14 +233,16 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
                     style={[
                       styles.actionChip,
                       {
-                        backgroundColor: theme.primaryBackgroundDefaultColor,
-                        borderColor: theme.borderSubtle01Color,
+                        backgroundColor: theme.layer2BackgroundColor,
+                        borderColor: theme.isDark
+                          ? 'rgba(255, 255, 255, 0.12)'
+                          : 'rgba(15, 23, 42, 0.09)',
                       },
                     ]}>
-                    <UserPlus size={14} color={theme.secondaryTextColor} />
+                    <UserPlus size={14} color={theme.primaryColour} />
                     <CustomText
                       variant="XSmall"
-                      weight="Medium"
+                      weight="Semibold"
                       color={theme.primaryTextColor}>
                       Invite members
                     </CustomText>
@@ -216,40 +253,24 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
           );
         })}
       </View>
-
-      <AnimatedScalePressable
-        scaleTo={0.98}
-        onPress={() => {
-          onClose();
-          onCreateWorkspace();
-        }}
-        style={[
-          styles.createRow,
-          { borderTopColor: theme.borderSubtle01Color },
-        ]}>
-        <Plus size={18} color={theme.primaryColour} />
-        <CustomText
-          variant="Medium"
-          weight="Medium"
-          color={theme.primaryColour}
-          style={styles.ml10}>
-          Create Workspace
-        </CustomText>
-      </AnimatedScalePressable>
     </AppBottomSheet>
   );
 };
 
 const styles = StyleSheet.create({
   list: {
-    gap: Spacing[1],
+    gap: 10,
   },
   itemCard: {
-    borderRadius: BorderRadius.xl,
-    borderWidth: BorderWidth.hairline,
-    borderColor: 'transparent',
-    paddingHorizontal: Spacing[2.5],
-    paddingVertical: Spacing[2.5],
+    borderRadius: BorderRadius.sheetInner,
+    paddingHorizontal: Spacing[3.5],
+    paddingVertical: Spacing[3],
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
   },
   row: {
     flexDirection: 'row',
@@ -264,9 +285,9 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   logo: {
-    width: 38,
-    height: 38,
-    borderRadius: BorderRadius.md,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     marginRight: Spacing[3],
   },
   metaCol: {
@@ -280,37 +301,48 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   dot: {
-    width: 3.5,
-    height: 3.5,
-    borderRadius: 2,
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
   },
   deptText: {
     flexShrink: 1,
+  },
+  checkBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   actionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: Spacing[2],
-    marginTop: Spacing[2.5],
+    marginTop: Spacing[3],
   },
   actionChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    height: 32,
+    height: 34,
     paddingHorizontal: Spacing[3],
-    borderRadius: BorderRadius.lg,
-    borderWidth: BorderWidth.hairline,
+    borderRadius: 10,
+    borderWidth: BorderWidth.default,
   },
-  createRow: {
+  createBtn: {
+    height: 48,
+    borderRadius: BorderRadius.sheetControl,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: Spacing[4],
-    marginTop: Spacing[2],
-    borderTopWidth: BorderWidth.hairline,
-  },
-  ml10: {
-    marginLeft: 10,
+    justifyContent: 'center',
+    gap: 8,
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
   },
 });

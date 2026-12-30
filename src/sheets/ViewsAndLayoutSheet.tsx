@@ -1,10 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { AppBottomSheet } from '../components/AppBottomSheet';
-import { CustomButton } from '../components/CustomButton';
+import {
+  SheetFooterActions,
+  SheetSectionLabel,
+  SheetToggleSwitch,
+  getSheetCardSurface,
+} from '../components/BottomSheetPrimitives';
 import { CustomText } from '../components/CustomText';
 import { useTheme } from '../store/hooks';
+import { BorderRadius } from '../theme/tokens';
 import {
   GroupBY,
   IssueType,
@@ -94,32 +100,48 @@ export const ViewsAndLayoutSheet: React.FC<ViewsAndLayoutSheetProps> = ({
       visible={visible}
       onClose={onClose}
       title="Display & Layout"
-      snapPoints={['75%', '92%']}>
-      <CustomText variant="Small" weight="Semibold" style={styles.sectionTitle}>
-        Layout
-      </CustomText>
+      subtitle="Customize how your view is organized."
+      snapPoints={['78%', '92%']}
+      footer={
+        <SheetFooterActions
+          secondaryLabel="Cancel"
+          onSecondaryPress={onClose}
+          primaryLabel="Apply"
+          onPrimaryPress={() => {
+            onApply(draft);
+            onClose();
+          }}
+        />
+      }>
+      <SheetSectionLabel>Layout</SheetSectionLabel>
       <View style={styles.chipWrap}>
         {LAYOUT_OPTIONS.map(opt => {
           const active = draft.projectView === opt.value;
           return (
             <TouchableOpacity
               key={opt.value}
+              activeOpacity={0.75}
               onPress={() => setDraft({ ...draft, projectView: opt.value })}
               style={[
                 styles.pill,
                 {
                   borderColor: active
                     ? theme.primaryColour
-                    : theme.borderSubtle01Color,
+                    : theme.isDark
+                    ? 'rgba(255, 255, 255, 0.1)'
+                    : 'rgba(15, 23, 42, 0.09)',
                   backgroundColor: active
-                    ? theme.secondaryBackgroundActiveColor
-                    : 'transparent',
+                    ? theme.primaryColour
+                    : theme.isDark
+                    ? 'rgba(255, 255, 255, 0.04)'
+                    : '#FFFFFF',
                 },
               ]}>
               <CustomText
-                variant="XSmall"
+                variant="Small"
                 weight="Medium"
-                color={active ? theme.primaryColour : theme.primaryTextColor}>
+                overrideColor
+                color={active ? '#FFFFFF' : theme.primaryTextColor}>
                 {opt.label}
               </CustomText>
             </TouchableOpacity>
@@ -127,63 +149,115 @@ export const ViewsAndLayoutSheet: React.FC<ViewsAndLayoutSheetProps> = ({
         })}
       </View>
 
-      <CustomText variant="Small" weight="Semibold" style={styles.sectionTitle}>
-        Group By
-      </CustomText>
-      {groupChoices.map(opt => {
-        const active = draft.groupBY === opt.value;
-        return (
-          <TouchableOpacity
-            key={opt.value}
-            onPress={() => setDraft({ ...draft, groupBY: opt.value })}
-            style={styles.optionRow}>
-            <CustomText variant="Small">{opt.label}</CustomText>
-            {active ? <Check size={18} color={theme.primaryColour} /> : null}
-          </TouchableOpacity>
-        );
-      })}
+      <SheetSectionLabel style={styles.sectionGap}>Group By</SheetSectionLabel>
+      <View
+        style={[
+          styles.groupCard,
+          getSheetCardSurface({ isDark: theme.isDark }),
+        ]}>
+        {groupChoices.map((opt, idx) => {
+          const active = draft.groupBY === opt.value;
+          const isLast = idx === groupChoices.length - 1;
+          return (
+            <TouchableOpacity
+              key={opt.value}
+              activeOpacity={0.75}
+              onPress={() => setDraft({ ...draft, groupBY: opt.value })}
+              style={[
+                styles.optionRow,
+                !isLast && {
+                  borderBottomWidth: StyleSheet.hairlineWidth,
+                  borderBottomColor: theme.borderSubtle01Color,
+                },
+              ]}>
+              <CustomText
+                variant="Small"
+                weight={active ? 'Semibold' : 'Regular'}>
+                {opt.label}
+              </CustomText>
+              {active ? (
+                <View
+                  style={[
+                    styles.checkBadge,
+                    { backgroundColor: theme.primaryColour },
+                  ]}>
+                  <Check size={12} strokeWidth={3} color="#FFFFFF" />
+                </View>
+              ) : null}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
 
-      <CustomText variant="Small" weight="Semibold" style={styles.sectionTitle}>
-        Order By
-      </CustomText>
-      {ORDER_OPTIONS.map(opt => {
-        const active = draft.orderBY === opt.value;
-        return (
-          <TouchableOpacity
-            key={opt.value}
-            onPress={() => setDraft({ ...draft, orderBY: opt.value })}
-            style={styles.optionRow}>
-            <CustomText variant="Small">{opt.label}</CustomText>
-            {active ? <Check size={18} color={theme.primaryColour} /> : null}
-          </TouchableOpacity>
-        );
-      })}
+      <SheetSectionLabel style={styles.sectionGap}>Order By</SheetSectionLabel>
+      <View
+        style={[
+          styles.groupCard,
+          getSheetCardSurface({ isDark: theme.isDark }),
+        ]}>
+        {ORDER_OPTIONS.map((opt, idx) => {
+          const active = draft.orderBY === opt.value;
+          const isLast = idx === ORDER_OPTIONS.length - 1;
+          return (
+            <TouchableOpacity
+              key={opt.value}
+              activeOpacity={0.75}
+              onPress={() => setDraft({ ...draft, orderBY: opt.value })}
+              style={[
+                styles.optionRow,
+                !isLast && {
+                  borderBottomWidth: StyleSheet.hairlineWidth,
+                  borderBottomColor: theme.borderSubtle01Color,
+                },
+              ]}>
+              <CustomText
+                variant="Small"
+                weight={active ? 'Semibold' : 'Regular'}>
+                {opt.label}
+              </CustomText>
+              {active ? (
+                <View
+                  style={[
+                    styles.checkBadge,
+                    { backgroundColor: theme.primaryColour },
+                  ]}>
+                  <Check size={12} strokeWidth={3} color="#FFFFFF" />
+                </View>
+              ) : null}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
 
-      <CustomText variant="Small" weight="Semibold" style={styles.sectionTitle}>
-        Issue Type
-      </CustomText>
+      <SheetSectionLabel style={styles.sectionGap}>Issue Type</SheetSectionLabel>
       <View style={styles.chipWrap}>
         {TYPE_OPTIONS.map(opt => {
           const active = draft.issueType === opt.value;
           return (
             <TouchableOpacity
               key={opt.value}
+              activeOpacity={0.75}
               onPress={() => setDraft({ ...draft, issueType: opt.value })}
               style={[
                 styles.pill,
                 {
                   borderColor: active
                     ? theme.primaryColour
-                    : theme.borderSubtle01Color,
+                    : theme.isDark
+                    ? 'rgba(255, 255, 255, 0.1)'
+                    : 'rgba(15, 23, 42, 0.09)',
                   backgroundColor: active
-                    ? theme.secondaryBackgroundActiveColor
-                    : 'transparent',
+                    ? theme.primaryColour
+                    : theme.isDark
+                    ? 'rgba(255, 255, 255, 0.04)'
+                    : '#FFFFFF',
                 },
               ]}>
               <CustomText
-                variant="XSmall"
+                variant="Small"
                 weight="Medium"
-                color={active ? theme.primaryColour : theme.primaryTextColor}>
+                overrideColor
+                color={active ? '#FFFFFF' : theme.primaryTextColor}>
                 {opt.label}
               </CustomText>
             </TouchableOpacity>
@@ -191,37 +265,52 @@ export const ViewsAndLayoutSheet: React.FC<ViewsAndLayoutSheetProps> = ({
         })}
       </View>
 
-      <View style={styles.switchRow}>
-        <CustomText variant="Small" weight="Medium">
-          Show Sub-issues
-        </CustomText>
-        <Switch
-          value={draft.showSubIssues}
-          onValueChange={v => setDraft({ ...draft, showSubIssues: v })}
-          trackColor={{ true: theme.primaryColour }}
-        />
+      <View
+        style={[
+          styles.groupCard,
+          styles.switchCardGap,
+          getSheetCardSurface({ isDark: theme.isDark }),
+        ]}>
+        <View
+          style={[
+            styles.switchRow,
+            {
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderBottomColor: theme.borderSubtle01Color,
+            },
+          ]}>
+          <CustomText variant="Small" weight="Medium">
+            Show Sub-issues
+          </CustomText>
+          <SheetToggleSwitch
+            value={draft.showSubIssues}
+            onValueChange={v => setDraft({ ...draft, showSubIssues: v })}
+            accessibilityLabel="Show Sub-issues"
+          />
+        </View>
+
+        <View style={styles.switchRow}>
+          <CustomText variant="Small" weight="Medium">
+            Show Empty Groups
+          </CustomText>
+          <SheetToggleSwitch
+            value={draft.showEmptyGroups}
+            onValueChange={v => setDraft({ ...draft, showEmptyGroups: v })}
+            accessibilityLabel="Show Empty Groups"
+          />
+        </View>
       </View>
 
-      <View style={styles.switchRow}>
-        <CustomText variant="Small" weight="Medium">
-          Show Empty Groups
-        </CustomText>
-        <Switch
-          value={draft.showEmptyGroups}
-          onValueChange={v => setDraft({ ...draft, showEmptyGroups: v })}
-          trackColor={{ true: theme.primaryColour }}
-        />
-      </View>
-
-      <CustomText variant="Small" weight="Semibold" style={styles.sectionTitle}>
+      <SheetSectionLabel style={styles.sectionGap}>
         Display Properties
-      </CustomText>
+      </SheetSectionLabel>
       <View style={styles.chipWrap}>
         {DISPLAY_KEYS.map(item => {
           const active = draft.displayProperties[item.key];
           return (
             <TouchableOpacity
               key={item.key}
+              activeOpacity={0.75}
               onPress={() =>
                 setDraft({
                   ...draft,
@@ -236,39 +325,34 @@ export const ViewsAndLayoutSheet: React.FC<ViewsAndLayoutSheetProps> = ({
                 {
                   borderColor: active
                     ? theme.primaryColour
-                    : theme.borderSubtle01Color,
+                    : theme.isDark
+                    ? 'rgba(255, 255, 255, 0.1)'
+                    : 'rgba(15, 23, 42, 0.09)',
                   backgroundColor: active
-                    ? theme.secondaryBackgroundActiveColor
-                    : 'transparent',
+                    ? theme.primaryColour
+                    : theme.isDark
+                    ? 'rgba(255, 255, 255, 0.04)'
+                    : '#FFFFFF',
                 },
               ]}>
               <CustomText
-                variant="XSmall"
+                variant="Small"
                 weight="Medium"
-                color={active ? theme.primaryColour : theme.primaryTextColor}>
+                overrideColor
+                color={active ? '#FFFFFF' : theme.primaryTextColor}>
                 {item.label}
               </CustomText>
             </TouchableOpacity>
           );
         })}
       </View>
-
-      <CustomButton
-        text="Apply"
-        onPress={() => {
-          onApply(draft);
-          onClose();
-        }}
-        style={styles.applyBtn}
-      />
     </AppBottomSheet>
   );
 };
 
 const styles = StyleSheet.create({
-  sectionTitle: {
+  sectionGap: {
     marginTop: 18,
-    marginBottom: 8,
   },
   chipWrap: {
     flexDirection: 'row',
@@ -277,23 +361,42 @@ const styles = StyleSheet.create({
   },
   pill: {
     borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    borderRadius: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+  },
+  groupCard: {
+    borderRadius: BorderRadius.sheetInner,
+    paddingHorizontal: 16,
+    overflow: 'hidden',
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
+  },
+  switchCardGap: {
+    marginTop: 16,
   },
   optionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 10,
+    minHeight: 46,
   },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    minHeight: 54,
     paddingVertical: 12,
   },
-  applyBtn: {
-    marginTop: 22,
+  checkBadge: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

@@ -1,9 +1,17 @@
 import React from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { X } from 'lucide-react-native';
+import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import {
+  Calendar,
+  Check,
+  Columns3,
+  List,
+  Table2,
+} from 'lucide-react-native';
 import { AppBottomSheet } from '../components/AppBottomSheet';
+import { getSheetCardSurface } from '../components/BottomSheetPrimitives';
 import { CustomText } from '../components/CustomText';
 import { useTheme } from '../store/hooks';
+import { BorderRadius } from '../theme/tokens';
 import { ProjectView } from '../types/enums';
 
 interface LayoutSheetProps {
@@ -13,11 +21,36 @@ interface LayoutSheetProps {
   onSelect: (view: ProjectView) => void;
 }
 
-const LAYOUT_OPTIONS: Array<{ label: string; value: ProjectView }> = [
-  { label: 'Kanban View', value: ProjectView.kanban },
-  { label: 'List View', value: ProjectView.list },
-  { label: 'Calendar View', value: ProjectView.calendar },
-  { label: 'Spreadsheet View', value: ProjectView.spreadsheet },
+const LAYOUT_OPTIONS: Array<{
+  label: string;
+  description: string;
+  value: ProjectView;
+  Icon: typeof Columns3;
+}> = [
+  {
+    label: 'Kanban View',
+    description: 'Visual columns grouped by status',
+    value: ProjectView.kanban,
+    Icon: Columns3,
+  },
+  {
+    label: 'List View',
+    description: 'Compact scannable issue rows',
+    value: ProjectView.list,
+    Icon: List,
+  },
+  {
+    label: 'Calendar View',
+    description: 'Schedule issues by target date',
+    value: ProjectView.calendar,
+    Icon: Calendar,
+  },
+  {
+    label: 'Spreadsheet View',
+    description: 'Dense tabular grid of properties',
+    value: ProjectView.spreadsheet,
+    Icon: Table2,
+  },
 ];
 
 export const LayoutSheet: React.FC<LayoutSheetProps> = ({
@@ -32,100 +65,105 @@ export const LayoutSheet: React.FC<LayoutSheetProps> = ({
     <AppBottomSheet
       visible={visible}
       onClose={onClose}
-      snapPoints={['48%']}
-      scrollable={false}>
-      <View style={styles.header}>
-        <CustomText variant="H4" weight="Semibold">
-          Layout
-        </CustomText>
-        <TouchableOpacity hitSlop={10} onPress={onClose}>
-          <X size={24} color={theme.placeholderTextColor} />
-        </TouchableOpacity>
-      </View>
-
-      {LAYOUT_OPTIONS.map((opt, idx) => {
-        const selected = currentView === opt.value;
-        const isLast = idx === LAYOUT_OPTIONS.length - 1;
-        return (
-          <View key={opt.value}>
+      title="Layout"
+      subtitle="Choose how issues are displayed."
+      snapPoints={['68%']}
+      scrollable>
+      <View style={styles.list}>
+        {LAYOUT_OPTIONS.map(({ label, description, value, Icon }) => {
+          const selected = currentView === value;
+          return (
             <TouchableOpacity
-              activeOpacity={0.75}
+              key={value}
+              activeOpacity={0.78}
               onPress={() => {
-                onSelect(opt.value);
+                onSelect(value);
                 onClose();
               }}
-              style={styles.optionRow}>
+              style={[
+                styles.optionCard,
+                getSheetCardSurface({ isDark: theme.isDark, active: selected }),
+              ]}>
               <View
                 style={[
-                  styles.radioOuter,
+                  styles.iconWrap,
                   {
-                    borderColor: selected
+                    backgroundColor: selected
                       ? theme.primaryColour
-                      : theme.borderSubtle01Color,
+                      : theme.isDark
+                      ? 'rgba(255, 255, 255, 0.07)'
+                      : '#F1F5F9',
                   },
                 ]}>
-                {selected ? (
-                  <View
-                    style={[
-                      styles.radioInner,
-                      { backgroundColor: theme.primaryColour },
-                    ]}
-                  />
-                ) : null}
+                <Icon
+                  size={18}
+                  color={selected ? '#FFFFFF' : theme.secondaryTextColor}
+                />
               </View>
-              <CustomText
-                variant="H6"
-                weight="Regular"
-                color={theme.primaryTextColor}
-                style={styles.optionLabel}>
-                {opt.label}
-              </CustomText>
+              <View style={styles.textCol}>
+                <CustomText
+                  variant="Medium"
+                  weight={selected ? 'Semibold' : 'Medium'}
+                  color={theme.primaryTextColor}>
+                  {label}
+                </CustomText>
+                <CustomText
+                  variant="XSmall"
+                  color={theme.secondaryTextColor}>
+                  {description}
+                </CustomText>
+              </View>
+              {selected ? (
+                <View
+                  style={[
+                    styles.checkBadge,
+                    { backgroundColor: theme.primaryColour },
+                  ]}>
+                  <Check size={12} strokeWidth={3} color="#FFFFFF" />
+                </View>
+              ) : null}
             </TouchableOpacity>
-            {!isLast ? (
-              <View
-                style={[
-                  styles.divider,
-                  { backgroundColor: theme.borderDisabledColor },
-                ]}
-              />
-            ) : null}
-          </View>
-        );
-      })}
+          );
+        })}
+      </View>
     </AppBottomSheet>
   );
 };
 
 const styles = StyleSheet.create({
-  header: {
+  list: {
+    gap: 10,
+  },
+  optionCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    borderRadius: BorderRadius.sheetInner,
+    gap: 12,
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
   },
-  optionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 50,
-  },
-  radioOuter: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
+  iconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  radioInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+  textCol: {
+    flex: 1,
+    gap: 1,
   },
-  optionLabel: {
-    marginLeft: 14,
-  },
-  divider: {
-    height: 1,
-    width: '100%',
+  checkBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

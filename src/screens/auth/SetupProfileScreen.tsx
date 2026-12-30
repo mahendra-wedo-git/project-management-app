@@ -279,6 +279,8 @@ export const SetupProfileScreen: React.FC = () => {
         <FlatList
           data={filteredTimeZones}
           keyExtractor={item => item.value}
+          keyboardShouldPersistTaps="handled"
+          style={styles.tzList}
           renderItem={({ item }) => (
             <TouchableOpacity
               onPress={() => {
@@ -347,5 +349,8 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     textAlignVertical: 'center',
     includeFontPadding: false,
+  },
+  tzList: {
+    maxHeight: 380,
   },
 });

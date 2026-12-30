@@ -1,35 +1,63 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  TouchableOpacity,
   View,
+  ViewStyle,
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { X } from 'lucide-react-native';
 import { useTheme } from '../store/hooks';
 import { BorderRadius, BorderWidth, Shadows } from '../theme/tokens';
 import { CustomText } from './CustomText';
 
-interface AppBottomSheetProps {
+export interface AppBottomSheetProps {
   visible: boolean;
   onClose: () => void;
   title?: string;
+  subtitle?: string;
+  headerRight?: React.ReactNode;
+  headerVariant?: 'left' | 'center';
+  showCloseButton?: boolean;
+  showHeaderDivider?: boolean;
   snapPoints?: Array<string | number>;
+  maxHeightRatio?: number;
   scrollable?: boolean;
+  floating?: boolean;
+  dismissKeyboardOnOpen?: boolean;
+  footer?: React.ReactNode;
+  contentStyle?: ViewStyle;
+  contentContainerStyle?: ViewStyle;
   children: React.ReactNode;
 }
 
 function parseMaxHeight(
   snapPoints: Array<string | number> | undefined,
+  maxHeightRatio: number | undefined,
   windowHeight: number,
+  floating: boolean,
+  bottomOffset: number,
+  topInset: number,
 ): number {
+  const safeCeiling = Math.max(
+    240,
+    windowHeight - topInset - (floating ? bottomOffset + 22 : 16),
+  );
+  if (typeof maxHeightRatio === 'number' && maxHeightRatio > 0) {
+    return Math.min(safeCeiling, Math.round(windowHeight * maxHeightRatio));
+  }
   if (!snapPoints || snapPoints.length === 0) {
-    return Math.round(windowHeight * 0.85);
+    return Math.min(safeCeiling, Math.round(windowHeight * 0.85));
   }
   const values = snapPoints
     .map(pt => {
@@ -48,100 +76,421 @@ function parseMaxHeight(
     })
     .filter(v => v > 0);
   if (values.length === 0) {
-    return Math.round(windowHeight * 0.85);
+    return Math.min(safeCeiling, Math.round(windowHeight * 0.85));
   }
-  return Math.min(Math.round(windowHeight * 0.94), Math.max(...values));
+  return Math.min(safeCeiling, Math.max(...values));
 }
+
+const DISMISS_DISTANCE = 92;
+const DISMISS_VELOCITY = 0.75;
 
 export const AppBottomSheet: React.FC<AppBottomSheetProps> = ({
   visible,
   onClose,
   title,
+  subtitle,
+  headerRight,
+  headerVariant = 'left',
+  showCloseButton = true,
+  showHeaderDivider = false,
   snapPoints,
+  maxHeightRatio,
   scrollable = true,
+  floating = true,
+  dismissKeyboardOnOpen = true,
+  footer,
+  contentStyle,
+  contentContainerStyle,
   children,
 }) => {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
 
-  useEffect(() => {
-    if (visible) {
-      Keyboard.dismiss();
-    }
-  }, [visible]);
+  const [rendered, setRendered] = useState(visible);
+  const renderedRef = useRef(visible);
+  const progress = useRef(new Animated.Value(visible ? 1 : 0)).current;
+  const dragY = useRef(new Animated.Value(0)).current;
+  const onCloseRef = useRef(onClose);
+  const dismissingRef = useRef(false);
 
+  onCloseRef.current = onClose;
+  renderedRef.current = rendered;
+
+  const bottomMargin = floating ? Math.max(insets.bottom, 10) : 0;
   const maxHeight = useMemo(
-    () => parseMaxHeight(snapPoints, windowHeight),
-    [snapPoints, windowHeight],
+    () =>
+      parseMaxHeight(
+        snapPoints,
+        maxHeightRatio,
+        windowHeight,
+        floating,
+        bottomMargin,
+        insets.top,
+      ),
+    [snapPoints, maxHeightRatio, windowHeight, floating, bottomMargin, insets.top],
   );
 
-  const handleClose = () => {
+  const offscreenOffset = Math.min(windowHeight, maxHeight + 80);
+
+  useEffect(() => {
+    if (visible) {
+      dismissingRef.current = false;
+      if (dismissKeyboardOnOpen) {
+        Keyboard.dismiss();
+      }
+      setRendered(true);
+      dragY.setValue(0);
+      progress.stopAnimation();
+      progress.setValue(0);
+      Animated.spring(progress, {
+        toValue: 1,
+        damping: 26,
+        stiffness: 240,
+        mass: 0.9,
+        useNativeDriver: true,
+      }).start();
+    } else if (renderedRef.current) {
+      progress.stopAnimation();
+      Animated.timing(progress, {
+        toValue: 0,
+        duration: 210,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished) {
+          setRendered(false);
+          dragY.setValue(0);
+          dismissingRef.current = false;
+        }
+      });
+    }
+  }, [visible, dismissKeyboardOnOpen, progress, dragY]);
+
+  const requestClose = useCallback(() => {
+    if (dismissingRef.current) {
+      return;
+    }
     Keyboard.dismiss();
-    onClose();
-  };
+    onCloseRef.current();
+  }, []);
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => false,
+        onMoveShouldSetPanResponder: (_, gesture) =>
+          gesture.dy > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.25,
+        onPanResponderGrant: () => {
+          dragY.stopAnimation();
+        },
+        onPanResponderMove: (_, gesture) => {
+          if (gesture.dy > 0) {
+            dragY.setValue(gesture.dy);
+          } else {
+            // Subtle rubber-band resistance when pulling upward
+            dragY.setValue(gesture.dy * 0.14);
+          }
+        },
+        onPanResponderRelease: (_, gesture) => {
+          if (
+            gesture.dy > DISMISS_DISTANCE ||
+            gesture.vy > DISMISS_VELOCITY
+          ) {
+            dismissingRef.current = true;
+            Keyboard.dismiss();
+            Animated.parallel([
+              Animated.timing(dragY, {
+                toValue: offscreenOffset,
+                duration: 200,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+              }),
+              Animated.timing(progress, {
+                toValue: 0,
+                duration: 190,
+                easing: Easing.out(Easing.quad),
+                useNativeDriver: true,
+              }),
+            ]).start(() => {
+              dismissingRef.current = false;
+              setRendered(false);
+              dragY.setValue(0);
+              onCloseRef.current();
+            });
+          } else {
+            Animated.spring(dragY, {
+              toValue: 0,
+              damping: 22,
+              stiffness: 260,
+              useNativeDriver: true,
+            }).start();
+          }
+        },
+        onPanResponderTerminate: () => {
+          Animated.spring(dragY, {
+            toValue: 0,
+            damping: 22,
+            stiffness: 260,
+            useNativeDriver: true,
+          }).start();
+        },
+      }),
+    [dragY, progress, offscreenOffset],
+  );
+
+  if (!rendered) {
+    return null;
+  }
+
+  const baseTranslateY = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [offscreenOffset, 0],
+  });
+
+  const combinedTranslateY = Animated.add(baseTranslateY, dragY);
+
+  const backdropDragFade = dragY.interpolate({
+    inputRange: [0, Math.max(220, offscreenOffset * 0.65)],
+    outputRange: [1, 0.15],
+    extrapolate: 'clamp',
+  });
+
+  const backdropOpacity = Animated.multiply(progress, backdropDragFade);
+
+  const hasHeader = Boolean(title || subtitle || headerRight);
+  const isCenteredHeader = headerVariant === 'center';
+
+  const sheetBorderColor = theme.isDark
+    ? 'rgba(255, 255, 255, 0.09)'
+    : 'rgba(15, 23, 42, 0.06)';
+
+  const backdropColor = theme.isDark
+    ? 'rgba(0, 0, 0, 0.62)'
+    : 'rgba(15, 23, 42, 0.36)';
+
+  const handleColor = theme.isDark
+    ? 'rgba(255, 255, 255, 0.24)'
+    : 'rgba(15, 23, 42, 0.16)';
+
+  const closeBgColor = theme.isDark
+    ? 'rgba(255, 255, 255, 0.09)'
+    : 'rgba(15, 23, 42, 0.06)';
 
   return (
     <Modal
-      visible={visible}
+      visible={rendered}
       transparent
-      animationType="slide"
+      animationType="none"
       statusBarTranslucent
-      onRequestClose={handleClose}>
+      onRequestClose={requestClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.flex}>
-        <Pressable style={styles.backdrop} onPress={handleClose}>
-          <Pressable
-            onPress={() => {}}
+        <View style={styles.root}>
+          <Animated.View
             style={[
-              styles.sheet,
-              Shadows.md,
+              styles.backdrop,
               {
-                backgroundColor: theme.layer2BackgroundColor,
-                borderTopColor: theme.borderSubtle01Color,
-                borderTopWidth: BorderWidth.hairline,
-                maxHeight,
-                paddingBottom: Math.max(insets.bottom, 16),
+                backgroundColor: backdropColor,
+                opacity: backdropOpacity,
               },
             ]}>
-            <View style={styles.handleWrap}>
-              <View
-                style={[
-                  styles.handle,
-                  { backgroundColor: theme.borderStrong01Color },
-                ]}
-              />
-            </View>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={requestClose}
+              accessibilityLabel="Dismiss bottom sheet"
+            />
+          </Animated.View>
 
-            {title ? (
+          <Animated.View
+            style={[
+              styles.sheetHost,
+              floating
+                ? [styles.floatingHost, { marginBottom: bottomMargin }]
+                : styles.dockedHost,
+              { transform: [{ translateY: combinedTranslateY }] },
+            ]}>
+            <View
+              style={[
+                Shadows.sheet,
+                floating ? styles.floatingShadow : styles.dockedShadow,
+                { maxHeight },
+              ]}>
               <View
                 style={[
-                  styles.header,
-                  { borderBottomColor: theme.borderSubtle01Color },
+                  styles.sheet,
+                  floating ? styles.floatingSheet : styles.dockedSheet,
+                  {
+                    backgroundColor: theme.layer2BackgroundColor,
+                    borderColor: sheetBorderColor,
+                    borderWidth: floating
+                      ? BorderWidth.default
+                      : BorderWidth.hairline,
+                    maxHeight,
+                    paddingBottom: floating ? 0 : Math.max(insets.bottom, 12),
+                  },
+                  contentStyle,
                 ]}>
-                <CustomText
-                  variant="H6"
-                  weight="Semibold"
-                  color={theme.primaryTextColor}>
-                  {title}
-                </CustomText>
-              </View>
-            ) : null}
+              <View {...panResponder.panHandlers}>
+                <View style={styles.handleWrap}>
+                  <View
+                    style={[styles.handle, { backgroundColor: handleColor }]}
+                  />
+                </View>
 
-            {scrollable ? (
-              <ScrollView
-                style={styles.scroll}
-                contentContainerStyle={styles.scrollContent}
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}>
-                {children}
-              </ScrollView>
-            ) : (
-              <View style={styles.fixedContent}>{children}</View>
-            )}
-          </Pressable>
-        </Pressable>
+                {hasHeader ? (
+                  <View
+                    style={[
+                      styles.header,
+                      showHeaderDivider && [
+                        styles.headerDivider,
+                        { borderBottomColor: theme.borderSubtle01Color },
+                      ],
+                    ]}>
+                    {isCenteredHeader ? (
+                      <>
+                        <View style={styles.headerSideSlot} />
+                        <View style={styles.centerTitleBlock}>
+                          {title ? (
+                            <CustomText
+                              variant="H5"
+                              weight="Semibold"
+                              color={theme.primaryTextColor}
+                              numberOfLines={1}
+                              style={styles.titleText}>
+                              {title}
+                            </CustomText>
+                          ) : null}
+                          {subtitle ? (
+                            <CustomText
+                              variant="XSmall"
+                              color={theme.secondaryTextColor}
+                              numberOfLines={2}
+                              style={styles.centerSubtitle}>
+                              {subtitle}
+                            </CustomText>
+                          ) : null}
+                        </View>
+                        <View
+                          style={[
+                            styles.headerSideSlot,
+                            styles.headerSideSlotRight,
+                          ]}>
+                          {headerRight}
+                          {showCloseButton ? (
+                            <TouchableOpacity
+                              onPress={requestClose}
+                              activeOpacity={0.75}
+                              accessibilityRole="button"
+                              accessibilityLabel="Close"
+                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                              style={[
+                                styles.closeBtn,
+                                { backgroundColor: closeBgColor },
+                              ]}>
+                              <X
+                                size={16}
+                                strokeWidth={2.2}
+                                color={theme.secondaryTextColor}
+                              />
+                            </TouchableOpacity>
+                          ) : null}
+                        </View>
+                      </>
+                    ) : (
+                      <>
+                        <View style={styles.leftTitleBlock}>
+                          {title ? (
+                            <CustomText
+                              variant="H5"
+                              weight="Semibold"
+                              color={theme.primaryTextColor}
+                              numberOfLines={1}
+                              style={styles.titleText}>
+                              {title}
+                            </CustomText>
+                          ) : null}
+                          {subtitle ? (
+                            <CustomText
+                              variant="XSmall"
+                              color={theme.secondaryTextColor}
+                              numberOfLines={2}
+                              style={styles.subtitleText}>
+                              {subtitle}
+                            </CustomText>
+                          ) : null}
+                        </View>
+
+                        <View style={styles.headerActions}>
+                          {headerRight}
+                          {showCloseButton ? (
+                            <TouchableOpacity
+                              onPress={requestClose}
+                              activeOpacity={0.75}
+                              accessibilityRole="button"
+                              accessibilityLabel="Close"
+                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                              style={[
+                                styles.closeBtn,
+                                { backgroundColor: closeBgColor },
+                              ]}>
+                              <X
+                                size={16}
+                                strokeWidth={2.2}
+                                color={theme.secondaryTextColor}
+                              />
+                            </TouchableOpacity>
+                          ) : null}
+                        </View>
+                      </>
+                    )}
+                  </View>
+                ) : null}
+              </View>
+
+              {scrollable ? (
+                <ScrollView
+                  style={styles.scroll}
+                  contentContainerStyle={[
+                    styles.scrollContent,
+                    footer ? styles.scrollContentWithFooter : null,
+                    contentContainerStyle,
+                  ]}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}
+                  bounces>
+                  {children}
+                </ScrollView>
+              ) : (
+                <View
+                  style={[
+                    styles.fixedContent,
+                    footer ? styles.fixedContentWithFooter : null,
+                    contentContainerStyle,
+                  ]}>
+                  {children}
+                </View>
+              )}
+
+              {footer ? (
+                <View
+                  style={[
+                    styles.footer,
+                    {
+                      borderTopColor: theme.isDark
+                        ? 'rgba(255, 255, 255, 0.06)'
+                        : 'rgba(15, 23, 42, 0.05)',
+                      backgroundColor: theme.layer2BackgroundColor,
+                    },
+                  ]}>
+                  {footer}
+                </View>
+              ) : null}
+              </View>
+            </View>
+          </Animated.View>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -151,42 +500,157 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
-  backdrop: {
+  root: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
     justifyContent: 'flex-end',
   },
-  sheet: {
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+  },
+  sheetHost: {
+    width: '100%',
+    position: 'relative',
+  },
+  floatingHost: {
+    paddingHorizontal: 10,
+  },
+  dockedHost: {
+    paddingHorizontal: 0,
+  },
+  floatingShadow: {
+    width: '100%',
+    borderRadius: BorderRadius.sheet,
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
+  },
+  dockedShadow: {
+    width: '100%',
     borderTopLeftRadius: BorderRadius.sheet,
     borderTopRightRadius: BorderRadius.sheet,
-    paddingTop: 10,
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
+  },
+  sheet: {
     width: '100%',
+    overflow: 'hidden',
+  },
+  floatingSheet: {
+    borderRadius: BorderRadius.sheet,
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
+  },
+  dockedSheet: {
+    borderTopLeftRadius: BorderRadius.sheet,
+    borderTopRightRadius: BorderRadius.sheet,
+    borderBottomWidth: 0,
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
   },
   handleWrap: {
     alignItems: 'center',
-    paddingBottom: 8,
+    paddingTop: 10,
+    paddingBottom: 6,
   },
   handle: {
-    width: 44,
+    width: 36,
     height: 4,
     borderRadius: 2,
   },
   header: {
-    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 6,
     paddingBottom: 12,
-    borderBottomWidth: 1,
+    gap: 12,
+  },
+  headerDivider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginBottom: 4,
+  },
+  headerSideSlot: {
+    minWidth: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  headerSideSlotRight: {
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
+  centerTitleBlock: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+  },
+  centerSubtitle: {
+    textAlign: 'center',
+  },
+  leftTitleBlock: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  titleText: {
+    letterSpacing: -0.3,
+    fontSize: 19,
+    lineHeight: 24,
+  },
+  subtitleText: {
+    lineHeight: 17,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scroll: {
     flexGrow: 0,
   },
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
+    paddingHorizontal: 20,
+    paddingTop: 6,
     paddingBottom: 24,
   },
+  scrollContentWithFooter: {
+    paddingBottom: 12,
+  },
   fixedContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
+    paddingTop: 6,
+    paddingBottom: 20,
+    flexShrink: 1,
+  },
+  fixedContentWithFooter: {
+    paddingBottom: 12,
+  },
+  footer: {
+    paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: 16,
+    paddingBottom: 18,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
 });

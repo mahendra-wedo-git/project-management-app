@@ -3,9 +3,7 @@ import {
   ActivityIndicator,
   Image,
   Keyboard,
-  Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -13,8 +11,8 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ImagePlus, Trash2, X } from 'lucide-react-native';
+import { ImagePlus, Trash2 } from 'lucide-react-native';
+import { AppBottomSheet } from '../AppBottomSheet';
 import { launchImageLibrary } from 'react-native-image-picker';
 import {
   PRESET_COVER_IMAGES,
@@ -66,9 +64,8 @@ export const CoverImagePickerModal: React.FC<CoverImagePickerModalProps> = ({
   onRemoveCover,
 }) => {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const hasUnsplashConfigured = useAppSelector(
     s => s.config.data.hasUnsplashConfigured,
   );
@@ -192,11 +189,13 @@ export const CoverImagePickerModal: React.FC<CoverImagePickerModalProps> = ({
 
   const numCols = windowWidth >= 640 ? 4 : 2;
   const gridGap = 10;
-  const horizontalPad = 16;
+  // Floating sheet inset (10 * 2) + inner padding (20 * 2) + border (1 * 2)
+  const totalHorizontalChrome = 62;
   const cardWidth = Math.floor(
-    (windowWidth - horizontalPad * 2 - gridGap * (numCols - 1)) / numCols,
+    (windowWidth - totalHorizontalChrome - gridGap * (numCols - 1)) / numCols,
   );
   const cardHeight = Math.round(cardWidth * 0.58);
+  const bodyHeight = Math.min(460, Math.round(windowHeight * 0.54));
 
   const previewUri = pickedAsset?.uri || resolveAssetUrl(currentCoverUrl);
   const tabs: Array<{ key: CoverPickerTab; label: string }> = [
@@ -206,46 +205,13 @@ export const CoverImagePickerModal: React.FC<CoverImagePickerModalProps> = ({
   ];
 
   return (
-    <Modal
+    <AppBottomSheet
       visible={visible}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable
-          onPress={() => {}}
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: theme.primaryBackgroundDefaultColor,
-              paddingBottom: Math.max(insets.bottom, 16),
-            },
-          ]}>
-          {/* Handle + Header */}
-          <View style={styles.handleWrap}>
-            <View
-              style={[
-                styles.handle,
-                { backgroundColor: theme.borderStrong01Color },
-              ]}
-            />
-          </View>
-
-          <View style={styles.headerRow}>
-            <CustomText variant="H6" weight="Semibold">
-              Change cover
-            </CustomText>
-            <TouchableOpacity
-              hitSlop={10}
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close">
-              <X size={20} color={theme.primaryTextColor} />
-            </TouchableOpacity>
-          </View>
-
-          {/* Segmented Tabs (Unsplash | Images | Upload) */}
+      onClose={onClose}
+      title="Change cover"
+      snapPoints={['82%']}
+      scrollable={false}>
+      {/* Segmented Tabs (Unsplash | Images | Upload) */}
           <View
             style={[
               styles.tabTrack,
@@ -283,7 +249,7 @@ export const CoverImagePickerModal: React.FC<CoverImagePickerModalProps> = ({
           </View>
 
           {/* Tab Body */}
-          <View style={styles.bodyWrap}>
+          <View style={[styles.bodyWrap, { height: bodyHeight }]}>
             {activeTab === 'unsplash' ? (
               <View style={styles.tabContent}>
                 <View style={styles.searchRow}>
@@ -542,50 +508,23 @@ export const CoverImagePickerModal: React.FC<CoverImagePickerModalProps> = ({
               </View>
             )}
           </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+    </AppBottomSheet>
   );
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    height: '78%',
-  },
-  handleWrap: {
-    alignItems: 'center',
-    paddingBottom: 6,
-  },
-  handle: {
-    width: 38,
-    height: 4,
-    borderRadius: 2,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
   tabTrack: {
     flexDirection: 'row',
-    borderRadius: 10,
+    flexShrink: 0,
+    borderRadius: 12,
     padding: 4,
     marginBottom: 14,
   },
   tabItem: {
     flex: 1,
+    minHeight: 36,
     paddingVertical: 8,
-    borderRadius: 7,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -603,8 +542,8 @@ const styles = StyleSheet.create({
     }),
   },
   bodyWrap: {
-    flex: 1,
-    minHeight: 0,
+    width: '100%',
+    minHeight: 280,
   },
   tabContent: {
     flex: 1,

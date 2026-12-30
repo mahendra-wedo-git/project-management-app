@@ -2,17 +2,16 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
-  Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   TouchableOpacity,
   View,
   useWindowDimensions,
 } from 'react-native';
+import { AppBottomSheet } from '../../components/AppBottomSheet';
+import { SheetSearchInput } from '../../components/BottomSheetPrimitives';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Camera, Check, ChevronDown, X } from 'lucide-react-native';
+import { Camera, Check, ChevronDown } from 'lucide-react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { launchImageLibrary } from 'react-native-image-picker';
 import { Controller, useForm } from 'react-hook-form';
@@ -40,7 +39,6 @@ import { ToastType } from '../../types/enums';
 import { TIME_ZONES } from '../../utils/timezoneManager';
 import { profileDetailSchema } from '../../validation/schemas';
 import { CustomAppBar } from '../../components/CustomAppBar';
-import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
 import { FormInput } from '../../components/FormInput';
 import {
@@ -663,78 +661,46 @@ export const ProfileDetailScreen: React.FC<Props> = ({ navigation }) => {
                   <ChevronDown size={18} color={theme.placeholderTextColor} />
                 </TouchableOpacity>
 
-                <Modal
+                <AppBottomSheet
                   visible={tzModal}
-                  transparent
-                  animationType="slide"
-                  statusBarTranslucent
-                  onRequestClose={() => setTzModal(false)}>
-                  <Pressable
-                    style={styles.overlay}
-                    onPress={() => setTzModal(false)}>
-                    <Pressable
-                      onPress={() => {}}
-                      style={[
-                        styles.sheet,
-                        {
-                          backgroundColor: theme.primaryBackgroundDefaultColor,
-                          paddingBottom: Math.max(insets.bottom, 20),
-                        },
-                      ]}>
-                      <View style={styles.sheetHeader}>
-                        <CustomText variant="H6" weight="Semibold">
-                          Select Timezone
-                        </CustomText>
-                        <TouchableOpacity
-                          hitSlop={10}
-                          onPress={() => setTzModal(false)}>
-                          <X size={20} color={theme.primaryTextColor} />
-                        </TouchableOpacity>
-                      </View>
-                      <TextInput
-                        value={tzQuery}
-                        onChangeText={setTzQuery}
-                        placeholder="Search timezone..."
-                        placeholderTextColor={theme.placeholderTextColor}
+                  onClose={() => setTzModal(false)}
+                  title="Select Timezone"
+                  snapPoints={['74%']}
+                  scrollable={false}>
+                  <SheetSearchInput
+                    value={tzQuery}
+                    onChangeText={setTzQuery}
+                    placeholder="Search timezone..."
+                    style={styles.tzSearchGap}
+                  />
+                  <ScrollView
+                    style={styles.tzList}
+                    keyboardShouldPersistTaps="handled"
+                    showsVerticalScrollIndicator={false}>
+                    {filteredTimezones.map(tz => (
+                      <TouchableOpacity
+                        key={tz.value}
+                        onPress={() => {
+                          onChange(tz.value);
+                          setTzModal(false);
+                        }}
                         style={[
-                          styles.search,
-                          {
-                            color: theme.primaryTextColor,
-                            borderColor: theme.borderSubtle01Color,
-                            backgroundColor:
-                              theme.secondaryBackgroundDefaultColor,
-                          },
-                        ]}
-                      />
-                      <ScrollView style={styles.tzList}>
-                        {filteredTimezones.map(tz => (
-                          <TouchableOpacity
-                            key={tz.value}
-                            onPress={() => {
-                              onChange(tz.value);
-                              setTzModal(false);
-                            }}
-                            style={[
-                              styles.tzRow,
-                              { borderBottomColor: theme.borderSubtle01Color },
-                            ]}>
-                            <CustomText variant="Small" style={styles.tzLabel}>
-                              {tz.label}
-                            </CustomText>
-                            {value === tz.value ? (
-                              <Check size={16} color={theme.primaryColour} />
-                            ) : null}
-                          </TouchableOpacity>
-                        ))}
-                      </ScrollView>
-                      <CustomButton
-                        text="Close"
-                        filled={false}
-                        onPress={() => setTzModal(false)}
-                      />
-                    </Pressable>
-                  </Pressable>
-                </Modal>
+                          styles.tzRow,
+                          { borderBottomColor: theme.borderSubtle01Color },
+                        ]}>
+                        <CustomText
+                          variant="Small"
+                          weight={value === tz.value ? 'Semibold' : 'Regular'}
+                          style={styles.tzLabel}>
+                          {tz.label}
+                        </CustomText>
+                        {value === tz.value ? (
+                          <Check size={16} color={theme.primaryColour} />
+                        ) : null}
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </AppBottomSheet>
               </View>
             )}
           />
@@ -961,33 +927,11 @@ const styles = StyleSheet.create({
   saveBtnDisabled: {
     opacity: 0.55,
   },
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-    gap: 12,
-    maxHeight: '80%',
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  search: {
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    textAlignVertical: 'center',
-    includeFontPadding: false,
+  tzSearchGap: {
+    marginBottom: 10,
   },
   tzList: {
-    maxHeight: 320,
+    maxHeight: 360,
   },
   tzRow: {
     flexDirection: 'row',

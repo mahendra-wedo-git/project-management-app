@@ -1,17 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Image,
-  Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { AppBottomSheet } from '../../components/AppBottomSheet';
+import { SheetFooterActions } from '../../components/BottomSheetPrimitives';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import {
   SafeAreaView,
-  useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import {
   ChartColumn,
@@ -25,7 +24,6 @@ import {
   Shapes,
   SlidersHorizontal,
   Users,
-  X,
 } from 'lucide-react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -47,7 +45,6 @@ import {
   AnimatedScalePressable,
 } from '../../components/AnimatedListPrimitives';
 import { MemberAvatar } from '../../components/Avatar';
-import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
 import { BorderRadius, BorderWidth, Spacing } from '../../theme/tokens';
 import { WorkspaceSwitcherSheet } from '../../sheets/WorkspaceSwitcherSheet';
@@ -63,7 +60,6 @@ interface MenuRowConfig {
 
 export const SettingsHomeScreen: React.FC = () => {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
   const navigation = useNavigation<Nav>();
 
@@ -535,71 +531,29 @@ export const SettingsHomeScreen: React.FC = () => {
       />
 
       {/* Logout Confirmation Sheet */}
-      <Modal
+      <AppBottomSheet
         visible={logoutSheetVisible}
-        transparent
-        animationType="slide"
-        statusBarTranslucent
-        onRequestClose={() => setLogoutSheetVisible(false)}>
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => setLogoutSheetVisible(false)}>
-          <Pressable
-            onPress={() => { }}
-            style={[
-              styles.logoutModalSheet,
-              {
-                backgroundColor: theme.layer2BackgroundColor,
-                borderTopColor: theme.borderSubtle01Color,
-                paddingBottom: Math.max(insets.bottom, 20),
-              },
-            ]}>
-            <View style={styles.sheetHandleWrap}>
-              <View
-                style={[
-                  styles.sheetHandle,
-                  { backgroundColor: theme.borderStrong01Color },
-                ]}
-              />
-            </View>
-            <View style={styles.logoutSheetBody}>
-              <View style={styles.logoutSheetHeader}>
-                <CustomText variant="H5" weight="Semibold">
-                  Logout
-                </CustomText>
-                <TouchableOpacity
-                  hitSlop={10}
-                  onPress={() => setLogoutSheetVisible(false)}>
-                  <X size={20} color={theme.primaryTextColor} />
-                </TouchableOpacity>
-              </View>
-              <CustomText
-                variant="Medium"
-                color={theme.secondaryTextColor}
-                style={styles.logoutPrompt}>
-                Are you sure you want to logout from your account?
-              </CustomText>
-              <View style={styles.logoutActions}>
-                <CustomButton
-                  text="Cancel"
-                  variant="neutral-primary"
-                  size="lg"
-                  onPress={() => setLogoutSheetVisible(false)}
-                  style={styles.actionBtn}
-                />
-                <CustomButton
-                  text="Logout"
-                  variant="danger"
-                  size="lg"
-                  loading={loggingOut}
-                  onPress={handleConfirmLogout}
-                  style={styles.actionBtn}
-                />
-              </View>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        onClose={() => setLogoutSheetVisible(false)}
+        title="Logout"
+        snapPoints={['44%']}
+        scrollable
+        footer={
+          <SheetFooterActions
+            secondaryLabel="Cancel"
+            onSecondaryPress={() => setLogoutSheetVisible(false)}
+            primaryLabel="Logout"
+            primaryColor={theme.textErrorColor}
+            primaryLoading={loggingOut}
+            onPrimaryPress={handleConfirmLogout}
+          />
+        }>
+        <CustomText
+          variant="Medium"
+          color={theme.secondaryTextColor}
+          style={styles.logoutPrompt}>
+          Are you sure you want to logout from your account?
+        </CustomText>
+      </AppBottomSheet>
     </SafeAreaView>
   );
 };

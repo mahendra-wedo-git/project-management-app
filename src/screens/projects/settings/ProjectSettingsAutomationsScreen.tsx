@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import {
-  Modal,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { AppBottomSheet } from '../../../components/AppBottomSheet';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, ChevronDown } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -15,7 +15,6 @@ import { fetchProjectDetail, updateProject } from '../../../store/slices/project
 import { showToast } from '../../../store/slices/uiSlice';
 import { Role, ToastType } from '../../../types/enums';
 import { CustomAppBar } from '../../../components/CustomAppBar';
-import { CustomButton } from '../../../components/CustomButton';
 import { CustomText } from '../../../components/CustomText';
 import { StateGroupIcon } from '../../../components/StateAndPriorityIcons';
 
@@ -159,56 +158,63 @@ export const ProjectSettingsAutomationsPanel: React.FC<{ projectId: string }> = 
         </TouchableOpacity>
       </View>
 
-      <Modal
+      <AppBottomSheet
         visible={modalType !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setModalType(null)}>
-        <View style={styles.overlay}>
-          <View style={[styles.sheet, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>
-            <CustomText variant="H6" weight="Semibold">
-              {modalType === 'state' ? 'Select Auto-close State' : 'Select Duration'}
-            </CustomText>
-            {modalType === 'state'
-              ? cancelledStates.map(s => (
-                  <TouchableOpacity
-                    key={s.id}
-                    onPress={() => handleUpdate({ default_state: s.id })}
-                    style={[styles.optionRow, { borderBottomColor: theme.borderSubtle01Color }]}>
-                    <StateGroupIcon group="cancelled" color={s.color} size={16} />
-                    <CustomText variant="Medium" style={styles.optionLabel}>
-                      {s.name}
-                    </CustomText>
-                    {s.id === project?.default_state ? (
-                      <Check size={18} color={theme.primaryColour} />
-                    ) : null}
-                  </TouchableOpacity>
-                ))
-              : MONTH_OPTIONS.map(opt => {
-                  const selected =
-                    modalType === 'close' ? closeIn === opt.value : archiveIn === opt.value;
-                  return (
-                    <TouchableOpacity
-                      key={opt.value}
-                      onPress={() =>
-                        handleUpdate(
-                          modalType === 'close'
-                            ? { close_in: opt.value }
-                            : { archive_in: opt.value },
-                        )
-                      }
-                      style={[styles.optionRow, { borderBottomColor: theme.borderSubtle01Color }]}>
-                      <CustomText variant="Medium" style={styles.optionLabel}>
-                        {opt.label}
-                      </CustomText>
-                      {selected ? <Check size={18} color={theme.primaryColour} /> : null}
-                    </TouchableOpacity>
-                  );
-                })}
-            <CustomButton text="Cancel" filled={false} onPress={() => setModalType(null)} />
-          </View>
-        </View>
-      </Modal>
+        onClose={() => setModalType(null)}
+        title={
+          modalType === 'state' ? 'Select Auto-close State' : 'Select Duration'
+        }
+        snapPoints={['54%']}>
+        {modalType === 'state'
+          ? cancelledStates.map(s => (
+              <TouchableOpacity
+                key={s.id}
+                onPress={() => handleUpdate({ default_state: s.id })}
+                style={[
+                  styles.optionRow,
+                  { borderBottomColor: theme.borderSubtle01Color },
+                ]}>
+                <StateGroupIcon group="cancelled" color={s.color} size={16} />
+                <CustomText variant="Medium" style={styles.optionLabel}>
+                  {s.name}
+                </CustomText>
+                {s.id === project?.default_state ? (
+                  <Check size={18} color={theme.primaryColour} />
+                ) : null}
+              </TouchableOpacity>
+            ))
+          : MONTH_OPTIONS.map(opt => {
+              const selected =
+                modalType === 'close'
+                  ? closeIn === opt.value
+                  : archiveIn === opt.value;
+              return (
+                <TouchableOpacity
+                  key={opt.value}
+                  onPress={() =>
+                    handleUpdate(
+                      modalType === 'close'
+                        ? { close_in: opt.value }
+                        : { archive_in: opt.value },
+                    )
+                  }
+                  style={[
+                    styles.optionRow,
+                    { borderBottomColor: theme.borderSubtle01Color },
+                  ]}>
+                  <CustomText
+                    variant="Medium"
+                    weight={selected ? 'Semibold' : 'Regular'}
+                    style={styles.optionLabel}>
+                    {opt.label}
+                  </CustomText>
+                  {selected ? (
+                    <Check size={18} color={theme.primaryColour} />
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })}
+      </AppBottomSheet>
     </ScrollView>
   );
 };

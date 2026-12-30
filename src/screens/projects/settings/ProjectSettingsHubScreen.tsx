@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import {
   Alert,
-  Modal,
   ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
+import { AppBottomSheet } from '../../../components/AppBottomSheet';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2 } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -24,7 +24,6 @@ import {
 } from '../../../components/AnimatedListPrimitives';
 import { Avatar } from '../../../components/Avatar';
 import { CustomAppBar } from '../../../components/CustomAppBar';
-import { CustomButton } from '../../../components/CustomButton';
 import { CustomText } from '../../../components/CustomText';
 import { SwipeableTabs } from '../../../components/SwipeableTabs';
 import { ProjectSettingsAutomationsPanel } from './ProjectSettingsAutomationsScreen';
@@ -203,61 +202,50 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
         </AnimatedScalePressable>
       ) : null}
 
-      <Modal
+      <AppBottomSheet
         visible={inviteModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setInviteModalVisible(false)}>
-        <View style={styles.overlay}>
-          <View style={[styles.sheet, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>
-            <CustomText variant="H6" weight="Semibold">
-              Add Workspace Member
-            </CustomText>
-            <ScrollView style={styles.availList}>
-              {availableToAdd.length === 0 ? (
-                <CustomText variant="Small" color={theme.placeholderTextColor}>
-                  All workspace members are already in this project.
+        onClose={() => setInviteModalVisible(false)}
+        title="Add Workspace Member"
+        snapPoints={['65%']}>
+        {availableToAdd.length === 0 ? (
+          <CustomText variant="Small" color={theme.placeholderTextColor}>
+            All workspace members are already in this project.
+          </CustomText>
+        ) : (
+          availableToAdd.map(wm => {
+            const name =
+              wm.member?.display_name ||
+              `${wm.member?.first_name || ''} ${wm.member?.last_name || ''}`.trim() ||
+              wm.member?.email ||
+              'Member';
+            return (
+              <AnimatedScalePressable
+                key={wm.id}
+                scaleTo={0.98}
+                onPress={() => wm.member?.id && handleAddMember(wm.member.id)}
+                style={[
+                  styles.availRow,
+                  { borderBottomColor: theme.borderSubtle01Color },
+                ]}>
+                <Avatar
+                  name={name}
+                  uri={wm.member?.avatar_url || wm.member?.avatar}
+                  size={30}
+                />
+                <CustomText variant="Medium" style={styles.availName}>
+                  {name}
                 </CustomText>
-              ) : (
-                availableToAdd.map(wm => {
-                  const name =
-                    wm.member?.display_name ||
-                    `${wm.member?.first_name || ''} ${wm.member?.last_name || ''}`.trim() ||
-                    wm.member?.email ||
-                    'Member';
-                  return (
-                    <AnimatedScalePressable
-                      key={wm.id}
-                      scaleTo={0.98}
-                      onPress={() => wm.member?.id && handleAddMember(wm.member.id)}
-                      style={[
-                        styles.availRow,
-                        { borderBottomColor: theme.borderSubtle01Color },
-                      ]}>
-                      <Avatar
-                        name={name}
-                        uri={wm.member?.avatar_url || wm.member?.avatar}
-                        size={30}
-                      />
-                      <CustomText variant="Medium" style={styles.availName}>
-                        {name}
-                      </CustomText>
-                      <CustomText variant="Small" color={theme.primaryColour}>
-                        Add
-                      </CustomText>
-                    </AnimatedScalePressable>
-                  );
-                })
-              )}
-            </ScrollView>
-            <CustomButton
-              text="Close"
-              filled={false}
-              onPress={() => setInviteModalVisible(false)}
-            />
-          </View>
-        </View>
-      </Modal>
+                <CustomText
+                  variant="Small"
+                  weight="Semibold"
+                  color={theme.primaryColour}>
+                  Add
+                </CustomText>
+              </AnimatedScalePressable>
+            );
+          })
+        )}
+      </AppBottomSheet>
     </View>
   );
 

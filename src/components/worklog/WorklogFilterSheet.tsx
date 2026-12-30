@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Platform,
   ScrollView,
   StyleSheet,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Calendar } from 'react-native-calendars';
-import { Check, FolderKanban, Search, Users, X } from 'lucide-react-native';
+import { Check, FolderKanban, Users } from 'lucide-react-native';
 import { useAppSelector, useTheme } from '../../store/hooks';
+import { BorderRadius } from '../../theme/tokens';
 import type { WorklogFiltersState } from '../../types/models';
 import { getMemberDisplayLabel } from '../../utils/issueNormalizer';
 import {
@@ -18,7 +19,11 @@ import {
 } from '../../utils/worklogHelper';
 import { AppBottomSheet } from '../AppBottomSheet';
 import { MemberAvatar } from '../Avatar';
-import { CustomButton } from '../CustomButton';
+import {
+  SheetFooterActions,
+  SheetSearchInput,
+  getSheetCardSurface,
+} from '../BottomSheetPrimitives';
 import { CustomText } from '../CustomText';
 
 type FilterTab = 'type' | 'members' | 'teams' | 'project' | 'date';
@@ -200,12 +205,41 @@ export const WorklogFilterSheet: React.FC<WorklogFilterSheetProps> = ({
     [projects, q],
   );
 
+  const renderCheckBadge = () => (
+    <View
+      style={[
+        styles.checkBadge,
+        { backgroundColor: theme.primaryColour },
+      ]}>
+      <Check size={12} strokeWidth={3} color="#FFFFFF" />
+    </View>
+  );
+
   return (
     <AppBottomSheet
       visible={visible}
       onClose={onClose}
       title="Filters"
-      snapPoints={['85%']}>
+      headerVariant="center"
+      snapPoints={['86%']}
+      footer={
+        <SheetFooterActions
+          secondaryLabel="Clear All"
+          onSecondaryPress={() => {
+            onReset();
+            onClose();
+          }}
+          primaryLabel="Apply"
+          onPrimaryPress={() => {
+            const finalized: WorklogFiltersState =
+              draft.start_date && !draft.end_date
+                ? { ...draft, end_date: draft.start_date }
+                : draft;
+            onApply(finalized);
+            onClose();
+          }}
+        />
+      }>
       {/* Category Tabs */}
       <ScrollView
         horizontal
@@ -226,16 +260,21 @@ export const WorklogFilterSheet: React.FC<WorklogFilterSheetProps> = ({
                 {
                   borderColor: active
                     ? theme.primaryColour
-                    : theme.borderSubtle01Color,
+                    : theme.isDark
+                    ? 'rgba(255, 255, 255, 0.1)'
+                    : 'rgba(15, 23, 42, 0.08)',
                   backgroundColor: active
-                    ? theme.primaryBackgroundSelectedColour
-                    : theme.secondaryBackgroundDefaultColor,
+                    ? theme.primaryColour
+                    : theme.isDark
+                    ? 'rgba(255, 255, 255, 0.05)'
+                    : '#F8FAFC',
                 },
               ]}>
               <CustomText
                 variant="XSmall"
-                weight={active ? 'Semibold' : 'Medium'}
-                color={active ? theme.primaryColour : theme.primaryTextColor}>
+                weight="Semibold"
+                overrideColor
+                color={active ? '#FFFFFF' : theme.primaryTextColor}>
                 {tab.count > 0 ? `${tab.label} (${tab.count})` : tab.label}
               </CustomText>
             </TouchableOpacity>
@@ -243,30 +282,14 @@ export const WorklogFilterSheet: React.FC<WorklogFilterSheetProps> = ({
         })}
       </ScrollView>
 
-      {/* Search bar for non-date tabs */}
+      {/* Soft Pill Search Bar */}
       {activeTab !== 'date' ? (
-        <View
-          style={[
-            styles.searchBox,
-            {
-              borderColor: theme.borderSubtle01Color,
-              backgroundColor: theme.secondaryBackgroundDefaultColor,
-            },
-          ]}>
-          <Search size={15} color={theme.tertiaryTextColor} />
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search..."
-            placeholderTextColor={theme.placeholderTextColor}
-            style={[styles.searchInput, { color: theme.primaryTextColor }]}
-          />
-          {search ? (
-            <TouchableOpacity onPress={() => setSearch('')}>
-              <X size={15} color={theme.tertiaryTextColor} />
-            </TouchableOpacity>
-          ) : null}
-        </View>
+        <SheetSearchInput
+          value={search}
+          onChangeText={setSearch}
+          placeholder={`Search ${activeTab}...`}
+          style={styles.searchGap}
+        />
       ) : null}
 
       {/* Tab Body */}
@@ -275,34 +298,45 @@ export const WorklogFilterSheet: React.FC<WorklogFilterSheetProps> = ({
           filteredTypes.length === 0 ? (
             <CustomText
               variant="Small"
-              color={theme.tertiaryTextColor}
+              color={theme.placeholderTextColor}
               style={styles.emptyText}>
               No matches found
             </CustomText>
           ) : (
-            filteredTypes.map(opt => {
-              const Icon = opt.icon;
-              const checked = draft.worklog_type.includes(opt.key);
-              return (
-                <TouchableOpacity
-                  key={opt.key}
-                  onPress={() => toggleMulti('worklog_type', opt.key)}
-                  style={[
-                    styles.optionRow,
-                    { borderBottomColor: theme.borderSubtle01Color },
-                  ]}>
-                  <View style={styles.optionLeft}>
-                    <Icon size={16} color={opt.color} />
-                    <CustomText variant="Small" weight="Medium">
-                      {opt.title}
-                    </CustomText>
-                  </View>
-                  {checked ? (
-                    <Check size={17} color={theme.primaryColour} />
-                  ) : null}
-                </TouchableOpacity>
-              );
-            })
+            <View
+              style={[
+                styles.cardGroup,
+                getSheetCardSurface({ isDark: theme.isDark }),
+              ]}>
+              {filteredTypes.map((opt, idx) => {
+                const Icon = opt.icon;
+                const checked = draft.worklog_type.includes(opt.key);
+                const isLast = idx === filteredTypes.length - 1;
+                return (
+                  <TouchableOpacity
+                    key={opt.key}
+                    activeOpacity={0.75}
+                    onPress={() => toggleMulti('worklog_type', opt.key)}
+                    style={[
+                      styles.optionRow,
+                      !isLast && {
+                        borderBottomWidth: StyleSheet.hairlineWidth,
+                        borderBottomColor: theme.borderSubtle01Color,
+                      },
+                    ]}>
+                    <View style={styles.optionLeft}>
+                      <Icon size={17} color={opt.color} />
+                      <CustomText
+                        variant="Small"
+                        weight={checked ? 'Semibold' : 'Medium'}>
+                        {opt.title}
+                      </CustomText>
+                    </View>
+                    {checked ? renderCheckBadge() : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           )
         ) : null}
 
@@ -310,41 +344,52 @@ export const WorklogFilterSheet: React.FC<WorklogFilterSheetProps> = ({
           filteredMembers.length === 0 ? (
             <CustomText
               variant="Small"
-              color={theme.tertiaryTextColor}
+              color={theme.placeholderTextColor}
               style={styles.emptyText}>
               No matches found
             </CustomText>
           ) : (
-            filteredMembers.map(m => {
-              const memberId = String(m.member?.id || m.id || '');
-              const label = getMemberDisplayLabel(m.member);
-              const isMe = memberId === currentUserId;
-              const checked = draft.user.includes(memberId);
-              return (
-                <TouchableOpacity
-                  key={memberId}
-                  onPress={() => toggleMulti('user', memberId)}
-                  style={[
-                    styles.optionRow,
-                    { borderBottomColor: theme.borderSubtle01Color },
-                  ]}>
-                  <View style={styles.optionLeft}>
-                    <MemberAvatar
-                      avatar={m.member?.avatar_url || m.member?.avatar}
-                      name={label}
-                      size={26}
-                      rounded
-                    />
-                    <CustomText variant="Small" weight="Medium">
-                      {isMe ? 'You' : label}
-                    </CustomText>
-                  </View>
-                  {checked ? (
-                    <Check size={17} color={theme.primaryColour} />
-                  ) : null}
-                </TouchableOpacity>
-              );
-            })
+            <View
+              style={[
+                styles.cardGroup,
+                getSheetCardSurface({ isDark: theme.isDark }),
+              ]}>
+              {filteredMembers.map((m, idx) => {
+                const memberId = String(m.member?.id || m.id || '');
+                const label = getMemberDisplayLabel(m.member);
+                const isMe = memberId === currentUserId;
+                const checked = draft.user.includes(memberId);
+                const isLast = idx === filteredMembers.length - 1;
+                return (
+                  <TouchableOpacity
+                    key={memberId}
+                    activeOpacity={0.75}
+                    onPress={() => toggleMulti('user', memberId)}
+                    style={[
+                      styles.optionRow,
+                      !isLast && {
+                        borderBottomWidth: StyleSheet.hairlineWidth,
+                        borderBottomColor: theme.borderSubtle01Color,
+                      },
+                    ]}>
+                    <View style={styles.optionLeft}>
+                      <MemberAvatar
+                        avatar={m.member?.avatar_url || m.member?.avatar}
+                        name={label}
+                        size={28}
+                        rounded
+                      />
+                      <CustomText
+                        variant="Small"
+                        weight={checked ? 'Semibold' : 'Medium'}>
+                        {isMe ? 'You' : label}
+                      </CustomText>
+                    </View>
+                    {checked ? renderCheckBadge() : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           )
         ) : null}
 
@@ -352,33 +397,44 @@ export const WorklogFilterSheet: React.FC<WorklogFilterSheetProps> = ({
           filteredTeams.length === 0 ? (
             <CustomText
               variant="Small"
-              color={theme.tertiaryTextColor}
+              color={theme.placeholderTextColor}
               style={styles.emptyText}>
               No teams found
             </CustomText>
           ) : (
-            filteredTeams.map(team => {
-              const checked = draft.teams.includes(team.id);
-              return (
-                <TouchableOpacity
-                  key={team.id}
-                  onPress={() => toggleMulti('teams', team.id)}
-                  style={[
-                    styles.optionRow,
-                    { borderBottomColor: theme.borderSubtle01Color },
-                  ]}>
-                  <View style={styles.optionLeft}>
-                    <Users size={16} color={theme.tertiaryTextColor} />
-                    <CustomText variant="Small" weight="Medium">
-                      {team.name}
-                    </CustomText>
-                  </View>
-                  {checked ? (
-                    <Check size={17} color={theme.primaryColour} />
-                  ) : null}
-                </TouchableOpacity>
-              );
-            })
+            <View
+              style={[
+                styles.cardGroup,
+                getSheetCardSurface({ isDark: theme.isDark }),
+              ]}>
+              {filteredTeams.map((team, idx) => {
+                const checked = draft.teams.includes(team.id);
+                const isLast = idx === filteredTeams.length - 1;
+                return (
+                  <TouchableOpacity
+                    key={team.id}
+                    activeOpacity={0.75}
+                    onPress={() => toggleMulti('teams', team.id)}
+                    style={[
+                      styles.optionRow,
+                      !isLast && {
+                        borderBottomWidth: StyleSheet.hairlineWidth,
+                        borderBottomColor: theme.borderSubtle01Color,
+                      },
+                    ]}>
+                    <View style={styles.optionLeft}>
+                      <Users size={16} color={theme.tertiaryTextColor} />
+                      <CustomText
+                        variant="Small"
+                        weight={checked ? 'Semibold' : 'Medium'}>
+                        {team.name}
+                      </CustomText>
+                    </View>
+                    {checked ? renderCheckBadge() : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           )
         ) : null}
 
@@ -386,41 +442,54 @@ export const WorklogFilterSheet: React.FC<WorklogFilterSheetProps> = ({
           filteredProjects.length === 0 ? (
             <CustomText
               variant="Small"
-              color={theme.tertiaryTextColor}
+              color={theme.placeholderTextColor}
               style={styles.emptyText}>
               No matches found
             </CustomText>
           ) : (
-            filteredProjects.map(proj => {
-              const checked = draft.project.includes(proj.id);
-              return (
-                <TouchableOpacity
-                  key={proj.id}
-                  onPress={() => toggleMulti('project', proj.id)}
-                  style={[
-                    styles.optionRow,
-                    { borderBottomColor: theme.borderSubtle01Color },
-                  ]}>
-                  <View style={styles.optionLeft}>
-                    <FolderKanban size={16} color={theme.primaryColour} />
-                    <CustomText
-                      variant="Small"
-                      weight="Medium"
-                      numberOfLines={1}>
-                      {proj.name}
-                    </CustomText>
-                  </View>
-                  {checked ? (
-                    <Check size={17} color={theme.primaryColour} />
-                  ) : null}
-                </TouchableOpacity>
-              );
-            })
+            <View
+              style={[
+                styles.cardGroup,
+                getSheetCardSurface({ isDark: theme.isDark }),
+              ]}>
+              {filteredProjects.map((proj, idx) => {
+                const checked = draft.project.includes(proj.id);
+                const isLast = idx === filteredProjects.length - 1;
+                return (
+                  <TouchableOpacity
+                    key={proj.id}
+                    activeOpacity={0.75}
+                    onPress={() => toggleMulti('project', proj.id)}
+                    style={[
+                      styles.optionRow,
+                      !isLast && {
+                        borderBottomWidth: StyleSheet.hairlineWidth,
+                        borderBottomColor: theme.borderSubtle01Color,
+                      },
+                    ]}>
+                    <View style={styles.optionLeft}>
+                      <FolderKanban size={16} color={theme.primaryColour} />
+                      <CustomText
+                        variant="Small"
+                        weight={checked ? 'Semibold' : 'Medium'}
+                        numberOfLines={1}>
+                        {proj.name}
+                      </CustomText>
+                    </View>
+                    {checked ? renderCheckBadge() : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           )
         ) : null}
 
         {activeTab === 'date' ? (
-          <View>
+          <View
+            style={[
+              styles.calendarCard,
+              getSheetCardSurface({ isDark: theme.isDark }),
+            ]}>
             <View style={styles.dateSummaryRow}>
               <CustomText variant="XSmall" color={theme.secondaryTextColor}>
                 {draft.start_date && draft.end_date
@@ -440,9 +509,9 @@ export const WorklogFilterSheet: React.FC<WorklogFilterSheetProps> = ({
                   }>
                   <CustomText
                     variant="XSmall"
-                    weight="Medium"
+                    weight="Semibold"
                     color={theme.textErrorColor}>
-                    Clear dates
+                    Clear
                   </CustomText>
                 </TouchableOpacity>
               ) : null}
@@ -452,8 +521,8 @@ export const WorklogFilterSheet: React.FC<WorklogFilterSheetProps> = ({
               markedDates={markedDates}
               onDayPress={day => handleDayPress(day.dateString)}
               theme={{
-                backgroundColor: theme.primaryBackgroundDefaultColor,
-                calendarBackground: theme.primaryBackgroundDefaultColor,
+                backgroundColor: 'transparent',
+                calendarBackground: 'transparent',
                 textSectionTitleColor: theme.placeholderTextColor,
                 dayTextColor: theme.primaryTextColor,
                 todayTextColor: theme.primaryColour,
@@ -464,33 +533,6 @@ export const WorklogFilterSheet: React.FC<WorklogFilterSheetProps> = ({
           </View>
         ) : null}
       </View>
-
-      {/* Footer Actions */}
-      <View style={styles.footerRow}>
-        <CustomButton
-          text="Clear All"
-          filled={false}
-          borderColor={theme.borderSubtle01Color}
-          textColor={theme.primaryTextColor}
-          onPress={() => {
-            onReset();
-            onClose();
-          }}
-          style={styles.footerBtn}
-        />
-        <CustomButton
-          text="Apply Filters"
-          onPress={() => {
-            const finalized: WorklogFiltersState =
-              draft.start_date && !draft.end_date
-                ? { ...draft, end_date: draft.start_date }
-                : draft;
-            onApply(finalized);
-            onClose();
-          }}
-          style={styles.footerBtn}
-        />
-      </View>
     </AppBottomSheet>
   );
 };
@@ -499,64 +541,73 @@ const styles = StyleSheet.create({
   tabsRow: {
     flexDirection: 'row',
     gap: 8,
-    paddingBottom: 12,
+    paddingBottom: 14,
   },
   tabChip: {
     borderWidth: 1,
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    borderRadius: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
   },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    height: 40,
-    marginBottom: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    paddingVertical: 0,
-    textAlignVertical: 'center',
-    includeFontPadding: false,
+  searchGap: {
+    marginBottom: 14,
   },
   listBody: {
-    minHeight: 200,
+    minHeight: 180,
+    paddingBottom: 6,
+  },
+  cardGroup: {
+    borderRadius: BorderRadius.sheetInner,
+    paddingHorizontal: 16,
+    overflow: 'hidden',
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
   },
   optionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    minHeight: 50,
+    paddingVertical: 10,
   },
   optionLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
     flexShrink: 1,
+  },
+  checkBadge: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyText: {
     textAlign: 'center',
     paddingVertical: 28,
   },
+  calendarCard: {
+    borderRadius: BorderRadius.sheetInner,
+    padding: 12,
+    overflow: 'hidden',
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
+  },
   dateSummaryRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 6,
+    paddingHorizontal: 4,
     gap: 8,
-  },
-  footerRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 16,
-  },
-  footerBtn: {
-    flex: 1,
   },
 });

@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import {
   Alert,
-  Modal,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { AppBottomSheet } from '../../../components/AppBottomSheet';
+import { SheetFooterActions } from '../../../components/BottomSheetPrimitives';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import { useFieldArray, useForm } from 'react-hook-form';
@@ -264,64 +265,54 @@ export const ProjectSettingsEstimatesPanel: React.FC<{ projectId: string }> = ({
         </TouchableOpacity>
       ) : null}
 
-      <Modal
+      <AppBottomSheet
         visible={modalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setModalVisible(false)}>
-        <View style={styles.overlay}>
-          <View
-            style={[styles.sheet, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>
-            <CustomText variant="H6" weight="Semibold">
-              {editing ? 'Edit Estimate' : 'Create Estimate'}
-            </CustomText>
-            <ScrollView contentContainerStyle={styles.modalForm} keyboardShouldPersistTaps="handled">
-              <FormInput
-                control={control}
-                name="name"
-                label="Name"
-                required
-                placeholder="e.g., Fibonacci Points"
-              />
-              <FormInput
-                control={control}
-                name="description"
-                label="Description"
-                placeholder="Optional description..."
-              />
-              <CustomText variant="Small" weight="Semibold" color={theme.secondaryTextColor}>
-                Estimate Points (1-6)
-              </CustomText>
-              <View style={styles.pointsGrid}>
-                {fields.map((field, index) => (
-                  <View key={field.id} style={styles.pointCell}>
-                    <FormInput
-                      control={control}
-                      name={`points.${index}.value`}
-                      label={`Point ${index + 1}`}
-                      placeholder={`${index + 1}`}
-                    />
-                  </View>
-                ))}
+        onClose={() => setModalVisible(false)}
+        title={editing ? 'Edit Estimate' : 'Create Estimate'}
+        snapPoints={['82%']}
+        footer={
+          <SheetFooterActions
+            secondaryLabel="Cancel"
+            onSecondaryPress={() => setModalVisible(false)}
+            primaryLabel={editing ? 'Update' : 'Create'}
+            primaryLoading={isSubmitting}
+            onPrimaryPress={handleSubmit(onSave)}
+          />
+        }>
+        <View style={styles.modalForm}>
+          <FormInput
+            control={control}
+            name="name"
+            label="Name"
+            required
+            placeholder="e.g., Fibonacci Points"
+          />
+          <FormInput
+            control={control}
+            name="description"
+            label="Description"
+            placeholder="Optional description..."
+          />
+          <CustomText
+            variant="Small"
+            weight="Semibold"
+            color={theme.secondaryTextColor}>
+            Estimate Points (1-6)
+          </CustomText>
+          <View style={styles.pointsGrid}>
+            {fields.map((field, index) => (
+              <View key={field.id} style={styles.pointCell}>
+                <FormInput
+                  control={control}
+                  name={`points.${index}.value`}
+                  label={`Point ${index + 1}`}
+                  placeholder={`${index + 1}`}
+                />
               </View>
-            </ScrollView>
-            <View style={styles.modalButtons}>
-              <CustomButton
-                text="Cancel"
-                filled={false}
-                style={styles.modalBtn}
-                onPress={() => setModalVisible(false)}
-              />
-              <CustomButton
-                text={editing ? 'Update' : 'Create'}
-                loading={isSubmitting}
-                style={styles.modalBtn}
-                onPress={handleSubmit(onSave)}
-              />
-            </View>
+            ))}
           </View>
         </View>
-      </Modal>
+      </AppBottomSheet>
     </View>
   );
 };

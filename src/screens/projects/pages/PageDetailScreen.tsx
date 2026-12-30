@@ -2,13 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
-  Modal,
   ScrollView,
   StyleSheet,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { AppBottomSheet } from '../../../components/AppBottomSheet';
+import { SheetFooterActions } from '../../../components/BottomSheetPrimitives';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ArrowUpRight,
@@ -40,7 +41,6 @@ import type { PageBlockItem } from '../../../types/models';
 import { stripHtml } from '../../../utils/htmlUtils';
 import { pageBlockSchema } from '../../../validation/schemas';
 import { CustomAppBar } from '../../../components/CustomAppBar';
-import { CustomButton } from '../../../components/CustomButton';
 import { CustomText } from '../../../components/CustomText';
 import { EmptyState } from '../../../components/EmptyState';
 import { FormInput } from '../../../components/FormInput';
@@ -459,108 +459,82 @@ export const PageDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         </TouchableOpacity>
       ) : null}
 
-      {/* Block Editor Modal */}
-      <Modal
+      {/* Block Editor Sheet */}
+      <AppBottomSheet
         visible={blockModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setBlockModalVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <View
-            style={[
-              styles.modalSheet,
-              { backgroundColor: theme.primaryBackgroundDefaultColor },
-            ]}>
-            <CustomText variant="H6" weight="Semibold">
-              {editingBlock ? 'Edit Block' : 'Add Block'}
-            </CustomText>
+        onClose={() => setBlockModalVisible(false)}
+        title={editingBlock ? 'Edit Block' : 'Add Block'}
+        snapPoints={['68%']}
+        footer={
+          <SheetFooterActions
+            secondaryLabel="Cancel"
+            onSecondaryPress={() => setBlockModalVisible(false)}
+            primaryLabel={editingBlock ? 'Update' : 'Add Block'}
+            primaryLoading={isSubmitting}
+            onPrimaryPress={handleSubmit(onSaveBlock)}
+          />
+        }>
+        <FormInput
+          control={control}
+          name="name"
+          label="Block Title"
+          required
+          placeholder="Enter block title"
+        />
+        <FormInput
+          control={control}
+          name="description"
+          label="Description"
+          placeholder="Write details..."
+          multiline
+          numberOfLines={4}
+        />
+      </AppBottomSheet>
 
-            <FormInput
-              control={control}
-              name="name"
-              label="Block Title"
-              required
-              placeholder="Enter block title"
-            />
-            <FormInput
-              control={control}
-              name="description"
-              label="Description"
-              placeholder="Write details..."
-              multiline
-              numberOfLines={4}
-            />
-
-            <View style={styles.modalButtons}>
-              <CustomButton
-                text="Cancel"
-                filled={false}
-                style={styles.modalBtn}
-                onPress={() => setBlockModalVisible(false)}
-              />
-              <CustomButton
-                text={editingBlock ? 'Update' : 'Add Block'}
-                loading={isSubmitting}
-                style={styles.modalBtn}
-                onPress={handleSubmit(onSaveBlock)}
-              />
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Labels Picker Modal */}
-      <Modal
+      {/* Labels Picker Sheet */}
+      <AppBottomSheet
         visible={showLabelsModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowLabelsModal(false)}>
-        <View style={styles.modalOverlay}>
-          <View
-            style={[
-              styles.modalSheet,
-              { backgroundColor: theme.primaryBackgroundDefaultColor },
-            ]}>
-            <CustomText variant="H6" weight="Semibold">
-              Page Labels
-            </CustomText>
-            <ScrollView style={styles.labelList}>
-              {projectLabels.map(lbl => {
-                const selected = page?.labels?.includes(lbl.id);
-                return (
-                  <TouchableOpacity
-                    key={lbl.id}
-                    onPress={() => handleToggleLabel(lbl.id)}
-                    style={[
-                      styles.labelRow,
-                      {
-                        backgroundColor: selected
-                          ? theme.primaryBackgroundSelectedColour
-                          : 'transparent',
-                      },
-                    ]}>
-                    <View
-                      style={[
-                        styles.colorDot,
-                        { backgroundColor: lbl.color || theme.primaryColour },
-                      ]}
-                    />
-                    <CustomText variant="Medium" style={styles.labelName}>
-                      {lbl.name}
-                    </CustomText>
-                    {selected ? (
-                      <CustomText variant="Small" color={theme.primaryColour}>
-                        Selected
-                      </CustomText>
-                    ) : null}
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-            <CustomButton text="Done" onPress={() => setShowLabelsModal(false)} />
-          </View>
-        </View>
-      </Modal>
+        onClose={() => setShowLabelsModal(false)}
+        title="Page Labels"
+        snapPoints={['62%']}
+        footer={
+          <SheetFooterActions
+            primaryLabel="Done"
+            onPrimaryPress={() => setShowLabelsModal(false)}
+          />
+        }>
+        {projectLabels.map(lbl => {
+          const selected = page?.labels?.includes(lbl.id);
+          return (
+            <TouchableOpacity
+              key={lbl.id}
+              onPress={() => handleToggleLabel(lbl.id)}
+              style={[
+                styles.labelRow,
+                {
+                  backgroundColor: selected
+                    ? theme.primaryBackgroundSelectedColour
+                    : 'transparent',
+                },
+              ]}>
+              <View
+                style={[
+                  styles.colorDot,
+                  { backgroundColor: lbl.color || theme.primaryColour },
+                ]}
+              />
+              <CustomText variant="Medium" style={styles.labelName}>
+                {lbl.name}
+              </CustomText>
+              {selected ? (
+                <CustomText variant="Small" color={theme.primaryColour}>
+                  Selected
+                </CustomText>
+              ) : null}
+            </TouchableOpacity>
+          );
+        })}
+      </AppBottomSheet>
     </SafeAreaView>
   );
 };

@@ -3,15 +3,15 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  Modal,
   ScrollView,
   StyleSheet,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { AppBottomSheet } from '../../components/AppBottomSheet';
+import { SheetSearchInput } from '../../components/BottomSheetPrimitives';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, ChevronDown, Search, X } from 'lucide-react-native';
+import { Check, ChevronDown } from 'lucide-react-native';
 import { launchImageLibrary } from 'react-native-image-picker';
 import { Controller, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
@@ -409,80 +409,50 @@ export const WorkspaceGeneralScreen: React.FC<Props> = ({ navigation }) => {
                 <ChevronDown size={18} color={theme.placeholderTextColor} />
               </TouchableOpacity>
 
-              <Modal
+              <AppBottomSheet
                 visible={tzModal}
-                transparent
-                animationType="slide"
-                onRequestClose={() => setTzModal(false)}>
-                <View style={styles.overlay}>
-                  <View
-                    style={[
-                      styles.tzSheet,
-                      { backgroundColor: theme.primaryBackgroundDefaultColor },
-                    ]}>
-                    <View style={styles.tzHeader}>
-                      <CustomText variant="H6" weight="Semibold">
-                        Workspace Timezone
-                      </CustomText>
+                onClose={() => setTzModal(false)}
+                title="Workspace Timezone"
+                snapPoints={['76%']}
+                scrollable={false}>
+                <SheetSearchInput
+                  value={tzQuery}
+                  onChangeText={setTzQuery}
+                  placeholder="Search timezone..."
+                  style={styles.tzSearchGap}
+                />
+                <FlatList
+                  data={filteredTimezones}
+                  keyExtractor={item => item.value}
+                  keyboardShouldPersistTaps="handled"
+                  style={styles.tzFlatList}
+                  renderItem={({ item }) => {
+                    const active = value === item.value;
+                    return (
                       <TouchableOpacity
-                        hitSlop={10}
-                        onPress={() => setTzModal(false)}>
-                        <X size={20} color={theme.primaryTextColor} />
-                      </TouchableOpacity>
-                    </View>
-                    <View
-                      style={[
-                        styles.searchBox,
-                        {
-                          backgroundColor: theme.secondaryBackgroundDefaultColor,
-                          borderColor: theme.borderSubtle01Color,
-                        },
-                      ]}>
-                      <Search size={16} color={theme.placeholderTextColor} />
-                      <TextInput
-                        value={tzQuery}
-                        onChangeText={setTzQuery}
-                        placeholder="Search timezone..."
-                        placeholderTextColor={theme.placeholderTextColor}
-                        autoCapitalize="none"
+                        onPress={() => {
+                          onChange(item.value);
+                          setTzModal(false);
+                        }}
                         style={[
-                          styles.searchInput,
-                          { color: theme.primaryTextColor },
-                        ]}
-                      />
-                    </View>
-                    <FlatList
-                      data={filteredTimezones}
-                      keyExtractor={item => item.value}
-                      keyboardShouldPersistTaps="handled"
-                      renderItem={({ item }) => {
-                        const active = value === item.value;
-                        return (
-                          <TouchableOpacity
-                            onPress={() => {
-                              onChange(item.value);
-                              setTzModal(false);
-                            }}
-                            style={[
-                              styles.optionRow,
-                              { borderBottomColor: theme.borderSubtle01Color },
-                            ]}>
-                            <CustomText
-                              variant="Small"
-                              numberOfLines={1}
-                              style={styles.optionLabel}>
-                              {item.label}
-                            </CustomText>
-                            {active ? (
-                              <Check size={18} color={theme.primaryColour} />
-                            ) : null}
-                          </TouchableOpacity>
-                        );
-                      }}
-                    />
-                  </View>
-                </View>
-              </Modal>
+                          styles.optionRow,
+                          { borderBottomColor: theme.borderSubtle01Color },
+                        ]}>
+                        <CustomText
+                          variant="Small"
+                          weight={active ? 'Semibold' : 'Regular'}
+                          numberOfLines={1}
+                          style={styles.optionLabel}>
+                          {item.label}
+                        </CustomText>
+                        {active ? (
+                          <Check size={18} color={theme.primaryColour} />
+                        ) : null}
+                      </TouchableOpacity>
+                    );
+                  }}
+                />
+              </AppBottomSheet>
             </View>
           )}
         />
@@ -641,38 +611,11 @@ const styles = StyleSheet.create({
   leaveSection: {
     marginTop: Spacing[2],
   },
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
+  tzSearchGap: {
+    marginBottom: Spacing[3],
   },
-  tzSheet: {
-    height: '72%',
-    borderTopLeftRadius: BorderRadius.sheet,
-    borderTopRightRadius: BorderRadius.sheet,
-    padding: Spacing[4],
-    gap: Spacing[3],
-  },
-  tzHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 40,
-    borderRadius: BorderRadius.md,
-    borderWidth: BorderWidth.default,
-    paddingHorizontal: Spacing[3],
-    gap: Spacing[2],
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 13,
-    paddingVertical: 0,
-    textAlignVertical: 'center',
-    includeFontPadding: false,
+  tzFlatList: {
+    maxHeight: 380,
   },
   optionRow: {
     flexDirection: 'row',

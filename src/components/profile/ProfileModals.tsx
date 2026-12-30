@@ -1,17 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
   StyleSheet,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Camera, Mail, Trash2, X } from 'lucide-react-native';
+import { Camera, Mail, Trash2 } from 'lucide-react-native';
+import { AppBottomSheet } from '../AppBottomSheet';
+import {
+  SheetFooterActions,
+  getSheetCardSurface,
+} from '../BottomSheetPrimitives';
 import { useAppDispatch, useTheme } from '../../store/hooks';
 import {
   deactivateAccount,
@@ -20,7 +20,6 @@ import {
 } from '../../store/slices/profileSlice';
 import { showToast } from '../../store/slices/uiSlice';
 import { ToastType } from '../../types/enums';
-import { CustomButton } from '../CustomButton';
 import { CustomText } from '../CustomText';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -43,7 +42,6 @@ export const ChangeEmailModal: React.FC<ChangeEmailModalProps> = ({
 }) => {
   const theme = useTheme();
   const dispatch = useAppDispatch();
-  const insets = useSafeAreaInsets();
 
   const [step, setStep] = useState<'EMAIL' | 'UNIQUE_CODE'>('EMAIL');
   const [email, setEmail] = useState('');
@@ -118,170 +116,115 @@ export const ChangeEmailModal: React.FC<ChangeEmailModalProps> = ({
   };
 
   return (
-    <Modal
+    <AppBottomSheet
       visible={visible}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.flex}>
-        <Pressable style={styles.backdrop} onPress={onClose}>
-          <Pressable
-            onPress={() => {}}
+      onClose={onClose}
+      title="Change email"
+      subtitle={
+        isCodeStep
+          ? 'Enter the verification code sent to your new email.'
+          : 'We will send a verification code to confirm it.'
+      }
+      headerRight={<Mail size={18} color={theme.primaryColour} />}
+      snapPoints={['65%']}
+      footer={
+        <SheetFooterActions
+          secondaryLabel="Cancel"
+          secondaryDisabled={submitting}
+          onSecondaryPress={onClose}
+          primaryLabel={isCodeStep ? 'Confirm' : 'Continue'}
+          primaryLoading={submitting}
+          onPrimaryPress={handleSubmit}
+        />
+      }>
+      <View style={styles.fieldGroup}>
+        <CustomText
+          variant="Small"
+          weight="Medium"
+          color={theme.tertiaryTextColor}>
+          New email
+        </CustomText>
+        <TextInput
+          value={email}
+          onChangeText={val => {
+            setEmail(val);
+            if (emailError) {
+              setEmailError('');
+            }
+          }}
+          editable={!isCodeStep && !submitting}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          placeholder="name@company.com"
+          placeholderTextColor={theme.placeholderTextColor}
+          style={[
+            styles.input,
+            {
+              color: isCodeStep
+                ? theme.secondaryTextColor
+                : theme.primaryTextColor,
+              borderColor: emailError
+                ? theme.textErrorColor
+                : theme.borderSubtle01Color,
+              backgroundColor: isCodeStep
+                ? theme.tertiaryBackgroundDefaultColor
+                : theme.primaryBackgroundDefaultColor,
+            },
+          ]}
+        />
+        {emailError ? (
+          <CustomText variant="XSmall" color={theme.textErrorColor}>
+            {emailError}
+          </CustomText>
+        ) : null}
+      </View>
+
+      {isCodeStep ? (
+        <View style={styles.fieldGroup}>
+          <CustomText
+            variant="Small"
+            weight="Medium"
+            color={theme.tertiaryTextColor}>
+            Verification code
+          </CustomText>
+          <TextInput
+            value={code}
+            onChangeText={val => {
+              setCode(val);
+              if (codeError) {
+                setCodeError('');
+              }
+            }}
+            editable={!submitting}
+            keyboardType="number-pad"
+            maxLength={6}
+            placeholder="Enter the 6-digit code"
+            placeholderTextColor={theme.placeholderTextColor}
             style={[
-              styles.sheet,
+              styles.input,
               {
+                color: theme.primaryTextColor,
+                borderColor: codeError
+                  ? theme.textErrorColor
+                  : theme.borderSubtle01Color,
                 backgroundColor: theme.primaryBackgroundDefaultColor,
-                paddingBottom: Math.max(insets.bottom, 20),
               },
-            ]}>
-            <View style={styles.handleWrap}>
-              <View
-                style={[
-                  styles.handle,
-                  { backgroundColor: theme.borderStrong01Color },
-                ]}
-              />
-            </View>
-
-            <View style={styles.headerRow}>
-              <View style={styles.headerTitleWrap}>
-                <Mail size={18} color={theme.primaryColour} />
-                <CustomText variant="H6" weight="Semibold">
-                  Change email
-                </CustomText>
-              </View>
-              <TouchableOpacity
-                hitSlop={10}
-                onPress={onClose}
-                accessibilityRole="button"
-                accessibilityLabel="Close">
-                <X size={20} color={theme.primaryTextColor} />
-              </TouchableOpacity>
-            </View>
-
-            <CustomText
-              variant="Small"
-              color={theme.secondaryTextColor}
-              style={styles.description}>
-              {isCodeStep
-                ? 'We have sent a verification code to your new email address. Enter it below to confirm the change.'
-                : 'Enter your new email address. We will send a verification code to confirm it. You will be signed out after the change.'}
+            ]}
+          />
+          {codeError ? (
+            <CustomText variant="XSmall" color={theme.textErrorColor}>
+              {codeError}
             </CustomText>
-
-            <View style={styles.fieldGroup}>
-              <CustomText
-                variant="Small"
-                weight="Medium"
-                color={theme.tertiaryTextColor}>
-                New email
-              </CustomText>
-              <TextInput
-                value={email}
-                onChangeText={val => {
-                  setEmail(val);
-                  if (emailError) {
-                    setEmailError('');
-                  }
-                }}
-                editable={!isCodeStep && !submitting}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="email-address"
-                placeholder="name@company.com"
-                placeholderTextColor={theme.placeholderTextColor}
-                style={[
-                  styles.input,
-                  {
-                    color: isCodeStep
-                      ? theme.secondaryTextColor
-                      : theme.primaryTextColor,
-                    borderColor: emailError
-                      ? theme.textErrorColor
-                      : theme.borderSubtle01Color,
-                    backgroundColor: isCodeStep
-                      ? theme.tertiaryBackgroundDefaultColor
-                      : theme.primaryBackgroundDefaultColor,
-                  },
-                ]}
-              />
-              {emailError ? (
-                <CustomText variant="XSmall" color={theme.textErrorColor}>
-                  {emailError}
-                </CustomText>
-              ) : null}
-            </View>
-
-            {isCodeStep ? (
-              <View style={styles.fieldGroup}>
-                <CustomText
-                  variant="Small"
-                  weight="Medium"
-                  color={theme.tertiaryTextColor}>
-                  Verification code
-                </CustomText>
-                <TextInput
-                  value={code}
-                  onChangeText={val => {
-                    setCode(val);
-                    if (codeError) {
-                      setCodeError('');
-                    }
-                  }}
-                  editable={!submitting}
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  placeholder="Enter the 6-digit code"
-                  placeholderTextColor={theme.placeholderTextColor}
-                  style={[
-                    styles.input,
-                    {
-                      color: theme.primaryTextColor,
-                      borderColor: codeError
-                        ? theme.textErrorColor
-                        : theme.borderSubtle01Color,
-                      backgroundColor: theme.primaryBackgroundDefaultColor,
-                    },
-                  ]}
-                />
-                {codeError ? (
-                  <CustomText variant="XSmall" color={theme.textErrorColor}>
-                    {codeError}
-                  </CustomText>
-                ) : (
-                  <CustomText variant="XSmall" color="#16A34A">
-                    The code is valid for 10 minutes. Check your inbox (and spam
-                    folder).
-                  </CustomText>
-                )}
-              </View>
-            ) : null}
-
-            <View
-              style={[
-                styles.actionsRow,
-                { borderTopColor: theme.borderSubtle01Color },
-              ]}>
-              <CustomButton
-                text="Cancel"
-                filled={false}
-                onPress={onClose}
-                disabled={submitting}
-                style={styles.actionBtn}
-              />
-              <CustomButton
-                text={isCodeStep ? 'Confirm' : 'Continue'}
-                loading={submitting}
-                onPress={handleSubmit}
-                style={styles.actionBtn}
-              />
-            </View>
-          </Pressable>
-        </Pressable>
-      </KeyboardAvoidingView>
-    </Modal>
+          ) : (
+            <CustomText variant="XSmall" color="#16A34A">
+              The code is valid for 10 minutes. Check your inbox (and spam
+              folder).
+            </CustomText>
+          )}
+        </View>
+      ) : null}
+    </AppBottomSheet>
   );
 };
 
@@ -301,7 +244,6 @@ export const DeactivateAccountModal: React.FC<DeactivateAccountModalProps> = ({
 }) => {
   const theme = useTheme();
   const dispatch = useAppDispatch();
-  const insets = useSafeAreaInsets();
   const [isDeactivating, setIsDeactivating] = useState(false);
 
   const handleConfirm = async () => {
@@ -332,76 +274,31 @@ export const DeactivateAccountModal: React.FC<DeactivateAccountModalProps> = ({
   };
 
   return (
-    <Modal
+    <AppBottomSheet
       visible={visible}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable
-          onPress={() => {}}
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: theme.primaryBackgroundDefaultColor,
-              paddingBottom: Math.max(insets.bottom, 20),
-            },
-          ]}>
-          <View style={styles.handleWrap}>
-            <View
-              style={[
-                styles.handle,
-                { backgroundColor: theme.borderStrong01Color },
-              ]}
-            />
-          </View>
-
-          <View style={styles.headerRow}>
-            <CustomText variant="H6" weight="Semibold">
-              Deactivate your account
-            </CustomText>
-            <TouchableOpacity
-              hitSlop={10}
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close">
-              <X size={20} color={theme.primaryTextColor} />
-            </TouchableOpacity>
-          </View>
-
-          <CustomText
-            variant="Small"
-            color={theme.secondaryTextColor}
-            style={styles.description}>
-            When deactivating an account, all of the data and resources within
-            that account will be permanently removed and cannot be recovered.
-          </CustomText>
-
-          <View
-            style={[
-              styles.actionsRow,
-              { borderTopColor: theme.borderSubtle01Color },
-            ]}>
-            <CustomButton
-              text="Cancel"
-              filled={false}
-              onPress={onClose}
-              disabled={isDeactivating}
-              style={styles.actionBtn}
-            />
-            <CustomButton
-              text={isDeactivating ? 'Deactivating...' : 'Confirm'}
-              color={theme.textErrorColor}
-              textColor="#FFFFFF"
-              loading={isDeactivating}
-              onPress={handleConfirm}
-              style={styles.actionBtn}
-            />
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      onClose={onClose}
+      title="Deactivate your account"
+      snapPoints={['45%']}
+      scrollable={false}
+      footer={
+        <SheetFooterActions
+          secondaryLabel="Cancel"
+          secondaryDisabled={isDeactivating}
+          onSecondaryPress={onClose}
+          primaryLabel={isDeactivating ? 'Deactivating...' : 'Confirm'}
+          primaryColor={theme.textErrorColor}
+          primaryLoading={isDeactivating}
+          onPrimaryPress={handleConfirm}
+        />
+      }>
+      <CustomText
+        variant="Small"
+        color={theme.secondaryTextColor}
+        style={styles.description}>
+        When deactivating an account, all of the data and resources within that
+        account will be permanently removed and cannot be recovered.
+      </CustomText>
+    </AppBottomSheet>
   );
 };
 
@@ -430,167 +327,120 @@ export const PhotoActionSheet: React.FC<PhotoActionSheetProps> = ({
   onRemove,
 }) => {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
 
   return (
-    <Modal
+    <AppBottomSheet
       visible={visible}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable
-          onPress={() => {}}
+      onClose={onClose}
+      title={title}
+      snapPoints={['48%']}
+      scrollable>
+      <View
+        style={[
+          styles.photoCardGroup,
+          getSheetCardSurface({ isDark: theme.isDark }),
+        ]}>
+        <TouchableOpacity
+          activeOpacity={0.75}
+          disabled={busy}
+          onPress={() => {
+            onClose();
+            onUpload();
+          }}
           style={[
-            styles.sheet,
-            {
-              backgroundColor: theme.primaryBackgroundDefaultColor,
-              paddingBottom: Math.max(insets.bottom, 20),
+            styles.optionRow,
+            hasExistingPhoto && {
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderBottomColor: theme.borderSubtle01Color,
             },
           ]}>
-          <View style={styles.handleWrap}>
-            <View
-              style={[
-                styles.handle,
-                { backgroundColor: theme.borderStrong01Color },
-              ]}
-            />
-          </View>
-
-          <View style={styles.headerRow}>
-            <CustomText variant="H6" weight="Semibold">
-              {title}
-            </CustomText>
-            <TouchableOpacity hitSlop={10} onPress={onClose}>
-              <X size={20} color={theme.primaryTextColor} />
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity
-            activeOpacity={0.75}
-            disabled={busy}
-            onPress={() => {
-              onClose();
-              onUpload();
-            }}
+          <View
             style={[
-              styles.optionRow,
+              styles.optionIconWrap,
               {
-                borderColor: theme.borderSubtle01Color,
-                backgroundColor: theme.secondaryBackgroundDefaultColor,
+                backgroundColor: theme.isDark
+                  ? 'rgba(255, 255, 255, 0.08)'
+                  : '#F1F5F9',
               },
             ]}>
             {busy ? (
               <ActivityIndicator size="small" color={theme.primaryColour} />
             ) : (
-              <Camera size={18} color={theme.primaryTextColor} />
+              <Camera size={17} color={theme.primaryTextColor} />
             )}
-            <CustomText variant="Medium" weight="Medium">
-              {uploadLabel}
-            </CustomText>
-          </TouchableOpacity>
+          </View>
+          <CustomText variant="Medium" weight="Medium">
+            {uploadLabel}
+          </CustomText>
+        </TouchableOpacity>
 
-          {hasExistingPhoto ? (
-            <TouchableOpacity
-              activeOpacity={0.75}
-              disabled={busy}
-              onPress={() => {
-                onClose();
-                onRemove();
-              }}
+        {hasExistingPhoto ? (
+          <TouchableOpacity
+            activeOpacity={0.75}
+            disabled={busy}
+            onPress={() => {
+              onClose();
+              onRemove();
+            }}
+            style={styles.optionRow}>
+            <View
               style={[
-                styles.optionRow,
+                styles.optionIconWrap,
                 {
-                  borderColor: theme.textErrorColor,
-                  backgroundColor: theme.primaryBackgroundDefaultColor,
+                  backgroundColor: theme.isDark
+                    ? 'rgba(220, 62, 62, 0.16)'
+                    : 'rgba(220, 62, 62, 0.08)',
                 },
               ]}>
-              <Trash2 size={18} color={theme.textErrorColor} />
-              <CustomText
-                variant="Medium"
-                weight="Medium"
-                color={theme.textErrorColor}>
-                Remove photo
-              </CustomText>
-            </TouchableOpacity>
-          ) : null}
-        </Pressable>
-      </Pressable>
-    </Modal>
+              <Trash2 size={17} color={theme.textErrorColor} />
+            </View>
+            <CustomText
+              variant="Medium"
+              weight="Medium"
+              color={theme.textErrorColor}>
+              Remove photo
+            </CustomText>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+    </AppBottomSheet>
   );
 };
 
 const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    gap: 12,
-  },
-  handleWrap: {
-    alignItems: 'center',
-    paddingBottom: 4,
-  },
-  handle: {
-    width: 38,
-    height: 4,
-    borderRadius: 2,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerTitleWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
   description: {
     lineHeight: 20,
   },
   fieldGroup: {
     gap: 6,
+    marginBottom: 14,
   },
   input: {
     height: 46,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 0,
     fontSize: 15,
     textAlignVertical: 'center',
     includeFontPadding: false,
   },
-  actionsRow: {
-    flexDirection: 'row',
-    gap: 10,
-    paddingTop: 14,
-    marginTop: 4,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  actionBtn: {
-    flex: 1,
-    height: 44,
-    borderRadius: 8,
+  photoCardGroup: {
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    overflow: 'hidden',
   },
   optionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    minHeight: 54,
+  },
+  optionIconWrap: {
+    width: 34,
+    height: 34,
     borderRadius: 10,
-    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

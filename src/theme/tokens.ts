@@ -34,7 +34,10 @@ export const BorderRadius = {
   md: 6, // Buttons, inputs, small controls (rounded-md)
   lg: 8, // Cards, modals, tab lists (rounded-lg)
   xl: 12,
-  sheet: 16, // Bottom sheets
+  xxl: 14,
+  sheet: 30, // Premium floating bottom sheet outer radius
+  sheetInner: 16, // Card rows & grouped sections inside sheets
+  sheetControl: 14, // Buttons & search inputs inside sheets
   full: 9999, // Avatars, toggles, pills
 } as const;
 
@@ -55,7 +58,7 @@ export const ControlHeight = {
 } as const;
 
 export const Shadows: Record<
-  'none' | 'raised100' | 'xs2' | 'xs' | 'sm' | 'md' | 'onboardingSm',
+  'none' | 'raised100' | 'xs2' | 'xs' | 'sm' | 'md' | 'sheet' | 'onboardingSm',
   ViewStyle
 > = {
   none: {},
@@ -121,6 +124,19 @@ export const Shadows: Record<
     },
     android: {
       elevation: 6,
+    },
+    default: {},
+  })!,
+  // Floating elevated bottom sheet shadow
+  sheet: Platform.select<ViewStyle>({
+    ios: {
+      shadowColor: '#0F172A',
+      shadowOffset: { width: 0, height: 12 },
+      shadowOpacity: 0.16,
+      shadowRadius: 32,
+    },
+    android: {
+      elevation: 18,
     },
     default: {},
   })!,

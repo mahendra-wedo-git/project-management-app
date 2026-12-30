@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   FlatList,
-  Modal,
   RefreshControl,
   StyleSheet,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { AppBottomSheet } from '../../components/AppBottomSheet';
+import { getSheetCardSurface } from '../../components/BottomSheetPrimitives';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Archive,
@@ -233,110 +233,127 @@ export const InboxScreen: React.FC = () => {
         {renderTabList('watching', watching)}
       </SwipeableTabs>
 
-      {/* Filter Extra Views Modal */}
-      <Modal
+      {/* Filter Extra Views Sheet */}
+      <AppBottomSheet
         visible={filterModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setFilterModal(false)}>
-        <TouchableOpacity
-          activeOpacity={1}
-          onPress={() => setFilterModal(false)}
-          style={styles.overlay}>
-          <View style={[styles.sheet, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>
-            <CustomText variant="H6" weight="Semibold">
-              Notification Views
-            </CustomText>
-            {(
-              [
-                { key: 'unread', label: 'Unread Notifications' },
-                { key: 'archived', label: 'Archived Notifications' },
-                { key: 'snoozed', label: 'Snoozed Notifications' },
-              ] as const
-            ).map(opt => (
-              <AnimatedScalePressable
-                key={opt.key}
-                scaleTo={0.98}
-                onPress={() => {
-                  setFilterModal(false);
-                  navigation.navigate('NotificationExtra', { tab: opt.key });
-                }}
-                style={[styles.sheetRow, { borderBottomColor: theme.borderSubtle01Color }]}>
-                <Bell size={17} color={theme.primaryTextColor} />
-                <CustomText variant="Medium">{opt.label}</CustomText>
-              </AnimatedScalePressable>
-            ))}
-          </View>
-        </TouchableOpacity>
-      </Modal>
+        onClose={() => setFilterModal(false)}
+        title="Notification Views"
+        snapPoints={['44%']}
+        scrollable={false}>
+        <View
+          style={[
+            styles.sheetCardGroup,
+            getSheetCardSurface({ isDark: theme.isDark }),
+          ]}>
+          {(
+            [
+              { key: 'unread', label: 'Unread Notifications' },
+              { key: 'archived', label: 'Archived Notifications' },
+              { key: 'snoozed', label: 'Snoozed Notifications' },
+            ] as const
+          ).map((opt, idx, arr) => (
+            <AnimatedScalePressable
+              key={opt.key}
+              scaleTo={0.98}
+              onPress={() => {
+                setFilterModal(false);
+                navigation.navigate('NotificationExtra', { tab: opt.key });
+              }}
+              style={[
+                styles.sheetRow,
+                idx < arr.length - 1 && {
+                  borderBottomWidth: StyleSheet.hairlineWidth,
+                  borderBottomColor: theme.borderSubtle01Color,
+                },
+              ]}>
+              <Bell size={17} color={theme.primaryTextColor} />
+              <CustomText variant="Medium" weight="Medium">
+                {opt.label}
+              </CustomText>
+            </AnimatedScalePressable>
+          ))}
+        </View>
+      </AppBottomSheet>
 
-      {/* Notification Item Actions Modal */}
-      <Modal
+      {/* Notification Item Actions Sheet */}
+      <AppBottomSheet
         visible={selectedNotif !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setSelectedNotif(null)}>
-        <TouchableOpacity
-          activeOpacity={1}
-          onPress={() => setSelectedNotif(null)}
-          style={styles.overlay}>
-          <View style={[styles.sheet, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>
-            {selectedNotif ? (
-              <>
-                <AnimatedScalePressable
-                  scaleTo={0.98}
-                  onPress={() => {
-                    const item = selectedNotif;
-                    setSelectedNotif(null);
-                    if (slug) {
-                      dispatch(
-                        markNotificationRead({
-                          slug,
-                          notificationId: item.id,
-                          read: !item.read_at,
-                        }),
-                      );
-                    }
-                  }}
-                  style={[styles.sheetRow, { borderBottomColor: theme.borderSubtle01Color }]}>
-                  <CheckCheck size={17} color={theme.primaryTextColor} />
-                  <CustomText variant="Medium">
-                    {selectedNotif.read_at ? 'Mark as Unread' : 'Mark as Read'}
-                  </CustomText>
-                </AnimatedScalePressable>
-                <AnimatedScalePressable
-                  scaleTo={0.98}
-                  onPress={() => {
-                    const item = selectedNotif;
-                    setSelectedNotif(null);
-                    if (slug) {
-                      dispatch(
-                        archiveNotification({
-                          slug,
-                          notificationId: item.id,
-                          archive: !item.archived_at,
-                        }),
-                      );
-                    }
-                  }}
-                  style={[styles.sheetRow, { borderBottomColor: theme.borderSubtle01Color }]}>
-                  <Archive size={17} color={theme.primaryTextColor} />
-                  <CustomText variant="Medium">
-                    {selectedNotif.archived_at ? 'Unarchive' : 'Archive'}
-                  </CustomText>
-                </AnimatedScalePressable>
-                <AnimatedScalePressable
-                  scaleTo={0.98}
-                  onPress={() => handleSnooze(selectedNotif, 4)}
-                  style={styles.sheetRow}>
-                  <Clock size={17} color={theme.primaryTextColor} />
-                  <CustomText variant="Medium">Snooze for 4 hours</CustomText>
-                </AnimatedScalePressable>
-              </>
-            ) : null}
+        onClose={() => setSelectedNotif(null)}
+        title="Notification actions"
+        snapPoints={['44%']}
+        scrollable={false}>
+        {selectedNotif ? (
+          <View
+            style={[
+              styles.sheetCardGroup,
+              getSheetCardSurface({ isDark: theme.isDark }),
+            ]}>
+            <AnimatedScalePressable
+              scaleTo={0.98}
+              onPress={() => {
+                const item = selectedNotif;
+                setSelectedNotif(null);
+                if (slug) {
+                  dispatch(
+                    markNotificationRead({
+                      slug,
+                      notificationId: item.id,
+                      read: !item.read_at,
+                    }),
+                  );
+                }
+              }}
+              style={[
+                styles.sheetRow,
+                {
+                  borderBottomWidth: StyleSheet.hairlineWidth,
+                  borderBottomColor: theme.borderSubtle01Color,
+                },
+              ]}>
+              <CheckCheck size={17} color={theme.primaryTextColor} />
+              <CustomText variant="Medium" weight="Medium">
+                {selectedNotif.read_at ? 'Mark as Unread' : 'Mark as Read'}
+              </CustomText>
+            </AnimatedScalePressable>
+            <AnimatedScalePressable
+              scaleTo={0.98}
+              onPress={() => {
+                const item = selectedNotif;
+                setSelectedNotif(null);
+                if (slug) {
+                  dispatch(
+                    archiveNotification({
+                      slug,
+                      notificationId: item.id,
+                      archive: !item.archived_at,
+                    }),
+                  );
+                }
+              }}
+              style={[
+                styles.sheetRow,
+                {
+                  borderBottomWidth: StyleSheet.hairlineWidth,
+                  borderBottomColor: theme.borderSubtle01Color,
+                },
+              ]}>
+              <Archive size={17} color={theme.primaryTextColor} />
+              <CustomText variant="Medium" weight="Medium">
+                {selectedNotif.archived_at ? 'Unarchive' : 'Archive'}
+              </CustomText>
+            </AnimatedScalePressable>
+            <AnimatedScalePressable
+              scaleTo={0.98}
+              onPress={() => handleSnooze(selectedNotif, 4)}
+              style={styles.sheetRow}>
+              <Clock size={17} color={theme.primaryTextColor} />
+              <CustomText variant="Medium" weight="Medium">
+                Snooze for 4 hours
+              </CustomText>
+            </AnimatedScalePressable>
           </View>
-        </TouchableOpacity>
-      </Modal>
+        ) : null}
+      </AppBottomSheet>
     </SafeAreaView>
   );
 };
@@ -375,11 +392,15 @@ const styles = StyleSheet.create({
   moreBtn: { padding: 4 },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, gap: 6 },
+  sheetCardGroup: {
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    overflow: 'hidden',
+  },
   sheetRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    minHeight: 52,
   },
 });

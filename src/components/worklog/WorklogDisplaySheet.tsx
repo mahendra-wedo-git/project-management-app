@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import {
   ArrowDownWideNarrow,
   ArrowUpNarrowWide,
@@ -8,6 +8,7 @@ import {
   Table2,
 } from 'lucide-react-native';
 import { useTheme } from '../../store/hooks';
+import { BorderRadius } from '../../theme/tokens';
 import type {
   WorklogDisplayProperties,
   WorklogLayoutType,
@@ -18,6 +19,10 @@ import {
   WORKLOG_SPREADSHEET_PROPERTY_LIST,
 } from '../../utils/worklogHelper';
 import { AppBottomSheet } from '../AppBottomSheet';
+import {
+  SheetSectionLabel,
+  getSheetCardSurface,
+} from '../BottomSheetPrimitives';
 import { CustomText } from '../CustomText';
 
 interface WorklogDisplaySheetProps {
@@ -48,15 +53,10 @@ export const WorklogDisplaySheet: React.FC<WorklogDisplaySheetProps> = ({
       visible={visible}
       onClose={onClose}
       title="Display & Sort"
-      snapPoints={['80%']}>
+      subtitle="Customize layout, columns, and sorting."
+      snapPoints={['82%']}>
       {/* Layout Toggle */}
-      <CustomText
-        variant="XSmall"
-        weight="Semibold"
-        color={theme.secondaryTextColor}
-        style={styles.sectionLabel}>
-        Layout
-      </CustomText>
+      <SheetSectionLabel>Layout</SheetSectionLabel>
       <View style={styles.layoutRow}>
         {(
           [
@@ -68,27 +68,32 @@ export const WorklogDisplaySheet: React.FC<WorklogDisplaySheetProps> = ({
           return (
             <TouchableOpacity
               key={opt.key}
-              activeOpacity={0.75}
+              activeOpacity={0.78}
               onPress={() => onChangeLayout(opt.key)}
               style={[
                 styles.layoutBtn,
                 {
                   borderColor: active
                     ? theme.primaryColour
-                    : theme.borderSubtle01Color,
+                    : theme.isDark
+                    ? 'rgba(255, 255, 255, 0.1)'
+                    : 'rgba(15, 23, 42, 0.08)',
                   backgroundColor: active
-                    ? theme.primaryBackgroundSelectedColour
-                    : theme.secondaryBackgroundDefaultColor,
+                    ? theme.primaryColour
+                    : theme.isDark
+                    ? 'rgba(255, 255, 255, 0.04)'
+                    : '#FFFFFF',
                 },
               ]}>
               <opt.Icon
                 size={16}
-                color={active ? theme.primaryColour : theme.tertiaryTextColor}
+                color={active ? '#FFFFFF' : theme.secondaryTextColor}
               />
               <CustomText
                 variant="Small"
-                weight={active ? 'Semibold' : 'Medium'}
-                color={active ? theme.primaryColour : theme.primaryTextColor}>
+                weight="Semibold"
+                overrideColor
+                color={active ? '#FFFFFF' : theme.primaryTextColor}>
                 {opt.label}
               </CustomText>
             </TouchableOpacity>
@@ -97,13 +102,9 @@ export const WorklogDisplaySheet: React.FC<WorklogDisplaySheetProps> = ({
       </View>
 
       {/* Display Properties */}
-      <CustomText
-        variant="XSmall"
-        weight="Semibold"
-        color={theme.secondaryTextColor}
-        style={styles.sectionLabel}>
-        Display properties
-      </CustomText>
+      <SheetSectionLabel style={styles.sectionGap}>
+        Display Properties
+      </SheetSectionLabel>
       <View style={styles.chipsWrap}>
         {WORKLOG_SPREADSHEET_PROPERTY_LIST.map(prop => {
           const detail = WORKLOG_SPREADSHEET_PROPERTY_DETAILS[prop];
@@ -118,16 +119,21 @@ export const WorklogDisplaySheet: React.FC<WorklogDisplaySheetProps> = ({
                 {
                   borderColor: active
                     ? theme.primaryColour
-                    : theme.borderSubtle01Color,
+                    : theme.isDark
+                    ? 'rgba(255, 255, 255, 0.1)'
+                    : 'rgba(15, 23, 42, 0.09)',
                   backgroundColor: active
-                    ? theme.primaryBackgroundSelectedColour
-                    : theme.primaryBackgroundDefaultColor,
+                    ? theme.primaryColour
+                    : theme.isDark
+                    ? 'rgba(255, 255, 255, 0.04)'
+                    : '#FFFFFF',
                 },
               ]}>
               <CustomText
-                variant="XSmall"
+                variant="Small"
                 weight="Medium"
-                color={active ? theme.primaryColour : theme.secondaryTextColor}>
+                overrideColor
+                color={active ? '#FFFFFF' : theme.primaryTextColor}>
                 {detail.title}
               </CustomText>
             </TouchableOpacity>
@@ -136,107 +142,113 @@ export const WorklogDisplaySheet: React.FC<WorklogDisplaySheetProps> = ({
       </View>
 
       {/* Sort By */}
-      <CustomText
-        variant="XSmall"
-        weight="Semibold"
-        color={theme.secondaryTextColor}
-        style={styles.sectionLabel}>
-        Sort by
-      </CustomText>
-      {WORKLOG_SPREADSHEET_PROPERTY_LIST.map(prop => {
-        const detail = WORKLOG_SPREADSHEET_PROPERTY_DETAILS[prop];
-        const isAsc = orderBy === detail.ascendingOrderKey;
-        const isDesc = orderBy === detail.descendingOrderKey;
-        return (
-          <View
-            key={prop}
-            style={[
-              styles.sortRow,
-              { borderBottomColor: theme.borderSubtle01Color },
-            ]}>
-            <CustomText
-              variant="Small"
-              weight={isAsc || isDesc ? 'Semibold' : 'Regular'}
-              color={theme.primaryTextColor}>
-              {detail.title}
-            </CustomText>
-            <View style={styles.sortBtns}>
-              <TouchableOpacity
-                activeOpacity={0.75}
-                onPress={() => onChangeOrderBy(detail.ascendingOrderKey)}
-                style={[
-                  styles.sortBtn,
-                  {
-                    borderColor: isAsc
-                      ? theme.primaryColour
-                      : theme.borderSubtle01Color,
-                    backgroundColor: isAsc
-                      ? theme.primaryBackgroundSelectedColour
-                      : theme.secondaryBackgroundDefaultColor,
-                  },
-                ]}>
-                <ArrowUpNarrowWide
-                  size={13}
-                  color={isAsc ? theme.primaryColour : theme.tertiaryTextColor}
-                />
-                <CustomText
-                  variant="XSmall"
-                  weight="Medium"
-                  color={isAsc ? theme.primaryColour : theme.secondaryTextColor}>
-                  {detail.ascendingOrderTitle}
-                </CustomText>
-                {isAsc ? (
-                  <Check size={12} color={theme.primaryColour} />
-                ) : null}
-              </TouchableOpacity>
+      <SheetSectionLabel style={styles.sectionGap}>Sort By</SheetSectionLabel>
+      <View
+        style={[
+          styles.sortCard,
+          getSheetCardSurface({ isDark: theme.isDark }),
+        ]}>
+        {WORKLOG_SPREADSHEET_PROPERTY_LIST.map((prop, idx) => {
+          const detail = WORKLOG_SPREADSHEET_PROPERTY_DETAILS[prop];
+          const isAsc = orderBy === detail.ascendingOrderKey;
+          const isDesc = orderBy === detail.descendingOrderKey;
+          const isLast = idx === WORKLOG_SPREADSHEET_PROPERTY_LIST.length - 1;
+          return (
+            <View
+              key={prop}
+              style={[
+                styles.sortRow,
+                !isLast && {
+                  borderBottomWidth: StyleSheet.hairlineWidth,
+                  borderBottomColor: theme.borderSubtle01Color,
+                },
+              ]}>
+              <CustomText
+                variant="Small"
+                weight={isAsc || isDesc ? 'Semibold' : 'Medium'}
+                color={theme.primaryTextColor}>
+                {detail.title}
+              </CustomText>
+              <View style={styles.sortBtns}>
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => onChangeOrderBy(detail.ascendingOrderKey)}
+                  style={[
+                    styles.sortBtn,
+                    {
+                      borderColor: isAsc
+                        ? theme.primaryColour
+                        : theme.isDark
+                        ? 'rgba(255, 255, 255, 0.1)'
+                        : 'rgba(15, 23, 42, 0.08)',
+                      backgroundColor: isAsc
+                        ? theme.primaryColour
+                        : theme.isDark
+                        ? 'rgba(255, 255, 255, 0.06)'
+                        : '#F8FAFC',
+                    },
+                  ]}>
+                  <ArrowUpNarrowWide
+                    size={13}
+                    color={isAsc ? '#FFFFFF' : theme.secondaryTextColor}
+                  />
+                  <CustomText
+                    variant="XSmall"
+                    weight="Medium"
+                    overrideColor
+                    color={isAsc ? '#FFFFFF' : theme.secondaryTextColor}>
+                    {detail.ascendingOrderTitle}
+                  </CustomText>
+                  {isAsc ? <Check size={12} strokeWidth={2.8} color="#FFFFFF" /> : null}
+                </TouchableOpacity>
 
-              <TouchableOpacity
-                activeOpacity={0.75}
-                onPress={() => onChangeOrderBy(detail.descendingOrderKey)}
-                style={[
-                  styles.sortBtn,
-                  {
-                    borderColor: isDesc
-                      ? theme.primaryColour
-                      : theme.borderSubtle01Color,
-                    backgroundColor: isDesc
-                      ? theme.primaryBackgroundSelectedColour
-                      : theme.secondaryBackgroundDefaultColor,
-                  },
-                ]}>
-                <ArrowDownWideNarrow
-                  size={13}
-                  color={isDesc ? theme.primaryColour : theme.tertiaryTextColor}
-                />
-                <CustomText
-                  variant="XSmall"
-                  weight="Medium"
-                  color={
-                    isDesc ? theme.primaryColour : theme.secondaryTextColor
-                  }>
-                  {detail.descendingOrderTitle}
-                </CustomText>
-                {isDesc ? (
-                  <Check size={12} color={theme.primaryColour} />
-                ) : null}
-              </TouchableOpacity>
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => onChangeOrderBy(detail.descendingOrderKey)}
+                  style={[
+                    styles.sortBtn,
+                    {
+                      borderColor: isDesc
+                        ? theme.primaryColour
+                        : theme.isDark
+                        ? 'rgba(255, 255, 255, 0.1)'
+                        : 'rgba(15, 23, 42, 0.08)',
+                      backgroundColor: isDesc
+                        ? theme.primaryColour
+                        : theme.isDark
+                        ? 'rgba(255, 255, 255, 0.06)'
+                        : '#F8FAFC',
+                    },
+                  ]}>
+                  <ArrowDownWideNarrow
+                    size={13}
+                    color={isDesc ? '#FFFFFF' : theme.secondaryTextColor}
+                  />
+                  <CustomText
+                    variant="XSmall"
+                    weight="Medium"
+                    overrideColor
+                    color={isDesc ? '#FFFFFF' : theme.secondaryTextColor}>
+                    {detail.descendingOrderTitle}
+                  </CustomText>
+                  {isDesc ? <Check size={12} strokeWidth={2.8} color="#FFFFFF" /> : null}
+                </TouchableOpacity>
+              </View>
             </View>
-          </View>
-        );
-      })}
+          );
+        })}
+      </View>
     </AppBottomSheet>
   );
 };
 
 const styles = StyleSheet.create({
-  sectionLabel: {
-    marginTop: 8,
-    marginBottom: 8,
+  sectionGap: {
+    marginTop: 18,
   },
   layoutRow: {
     flexDirection: 'row',
     gap: 10,
-    marginBottom: 14,
   },
   layoutBtn: {
     flex: 1,
@@ -245,27 +257,42 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     borderWidth: 1,
-    borderRadius: 10,
-    paddingVertical: 10,
+    borderRadius: BorderRadius.sheetControl,
+    height: 46,
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
   },
   chipsWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 16,
   },
   propChip: {
     borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    borderRadius: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+  },
+  sortCard: {
+    borderRadius: BorderRadius.sheetInner,
+    paddingHorizontal: 16,
+    overflow: 'hidden',
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
   },
   sortRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 12,
   },
   sortBtns: {
     flexDirection: 'row',
@@ -277,8 +304,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
   },
 });
