@@ -532,18 +532,27 @@ const FloatingTabItem: React.FC<{
   reduceMotion,
   onPress,
 }) => {
-  const focusProgress = useRef(new Animated.Value(isHighlighted ? 1 : 0)).current;
+  const focusProgress = useRef(
+    new Animated.Value(isHighlighted ? 1 : 0),
+  ).current;
+  const iconScale = useRef(new Animated.Value(focused ? 1.04 : 1)).current;
   const pressScale = useRef(new Animated.Value(1)).current;
-  const pulseScale = useRef(new Animated.Value(1)).current;
+  const iconLift = useRef(new Animated.Value(0)).current;
+  const iconRotate = useRef(new Animated.Value(0)).current;
+  const haloScale = useRef(new Animated.Value(0.5)).current;
+  const haloOpacity = useRef(new Animated.Value(0)).current;
+  const labelScale = useRef(new Animated.Value(1)).current;
   const badgeScale = useRef(new Animated.Value(badgeCount > 0 ? 1 : 0)).current;
+
   const prevFocusedRef = useRef(focused);
   const prevBadgeCountRef = useRef(badgeCount);
-  const pulseAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const gearStepRef = useRef(0);
+  const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
   const pressAnimRef = useRef<Animated.CompositeAnimation | null>(null);
 
   const combinedScale = useMemo(
-    () => Animated.multiply(pressScale, pulseScale),
-    [pressScale, pulseScale],
+    () => Animated.multiply(iconScale, pressScale),
+    [iconScale, pressScale],
   );
 
   const outlineOpacity = useMemo(
@@ -555,28 +564,299 @@ const FloatingTabItem: React.FC<{
     [focusProgress, inactiveTintOpacity],
   );
 
-  const playSelectionPulse = useCallback(() => {
+  const rotateOutput = useMemo(
+    () =>
+      tabName === 'Settings'
+        ? iconRotate.interpolate({
+            inputRange: [0, 1],
+            outputRange: ['0deg', '90deg'],
+          })
+        : iconRotate.interpolate({
+            inputRange: [-1, 1],
+            outputRange: ['-90deg', '90deg'],
+          }),
+    [iconRotate, tabName],
+  );
+
+  const playActivationAnimation = useCallback(() => {
+    activeAnimRef.current?.stop();
+
     if (reduceMotion) {
+      haloOpacity.setValue(0);
+      haloScale.setValue(0.5);
+      iconScale.setValue(1);
+      iconLift.setValue(0);
+      labelScale.setValue(1);
+      if (tabName !== 'Settings') {
+        iconRotate.setValue(0);
+      }
       return;
     }
-    pulseAnimRef.current?.stop();
-    const anim = Animated.sequence([
-      Animated.timing(pulseScale, {
-        toValue: 1.07,
-        duration: 95,
+
+    haloScale.setValue(0.55);
+    haloOpacity.setValue(0.18);
+
+    const haloAnim = Animated.parallel([
+      Animated.timing(haloScale, {
+        toValue: 1.55,
+        duration: 360,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
-      Animated.spring(pulseScale, {
-        toValue: 1,
-        tension: 300,
-        friction: 18,
+      Animated.timing(haloOpacity, {
+        toValue: 0,
+        duration: 360,
+        easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
     ]);
-    pulseAnimRef.current = anim;
-    anim.start();
-  }, [pulseScale, reduceMotion]);
+
+    const scalePop = Animated.sequence([
+      Animated.timing(iconScale, {
+        toValue: 0.86,
+        duration: 70,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.spring(iconScale, {
+        toValue: 1.14,
+        speed: 32,
+        bounciness: 12,
+        useNativeDriver: true,
+      }),
+      Animated.spring(iconScale, {
+        toValue: 1.04,
+        speed: 22,
+        bounciness: 8,
+        useNativeDriver: true,
+      }),
+    ]);
+
+    const labelPop = Animated.sequence([
+      Animated.timing(labelScale, {
+        toValue: 0.94,
+        duration: 65,
+        useNativeDriver: true,
+      }),
+      Animated.spring(labelScale, {
+        toValue: 1,
+        speed: 24,
+        bounciness: 8,
+        useNativeDriver: true,
+      }),
+    ]);
+
+    let iconSignature: Animated.CompositeAnimation;
+    if (tabName === 'Settings') {
+      // Smooth gear quarter-turn on each activation
+      gearStepRef.current += 1;
+      iconSignature = Animated.spring(iconRotate, {
+        toValue: gearStepRef.current,
+        speed: 14,
+        bounciness: 9,
+        useNativeDriver: true,
+      });
+    } else if (tabName === 'Chat') {
+      // Smooth chat bubble hop & playful wobble
+      iconLift.setValue(0);
+      iconRotate.setValue(0);
+      iconSignature = Animated.parallel([
+        Animated.sequence([
+          Animated.timing(iconLift, {
+            toValue: -3.5,
+            duration: 105,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.spring(iconLift, {
+            toValue: 0,
+            speed: 20,
+            bounciness: 12,
+            useNativeDriver: true,
+          }),
+        ]),
+        Animated.sequence([
+          Animated.timing(iconRotate, {
+            toValue: -0.12,
+            duration: 75,
+            useNativeDriver: true,
+          }),
+          Animated.timing(iconRotate, {
+            toValue: 0.1,
+            duration: 85,
+            useNativeDriver: true,
+          }),
+          Animated.spring(iconRotate, {
+            toValue: 0,
+            speed: 22,
+            bounciness: 10,
+            useNativeDriver: true,
+          }),
+        ]),
+      ]);
+    } else if (tabName === 'Issues') {
+      // Crisp check-circle lift & tilt
+      iconLift.setValue(0);
+      iconRotate.setValue(0);
+      iconSignature = Animated.parallel([
+        Animated.sequence([
+          Animated.timing(iconLift, {
+            toValue: -2.5,
+            duration: 95,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.spring(iconLift, {
+            toValue: 0,
+            speed: 22,
+            bounciness: 10,
+            useNativeDriver: true,
+          }),
+        ]),
+        Animated.sequence([
+          Animated.timing(iconRotate, {
+            toValue: -0.11,
+            duration: 80,
+            useNativeDriver: true,
+          }),
+          Animated.spring(iconRotate, {
+            toValue: 0,
+            speed: 20,
+            bounciness: 12,
+            useNativeDriver: true,
+          }),
+        ]),
+      ]);
+    } else {
+      // Home dashboard grid pop & subtle lift
+      iconLift.setValue(0);
+      iconRotate.setValue(0);
+      iconSignature = Animated.parallel([
+        Animated.sequence([
+          Animated.timing(iconLift, {
+            toValue: -3,
+            duration: 100,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.spring(iconLift, {
+            toValue: 0,
+            speed: 22,
+            bounciness: 12,
+            useNativeDriver: true,
+          }),
+        ]),
+        Animated.sequence([
+          Animated.timing(iconRotate, {
+            toValue: -0.06,
+            duration: 70,
+            useNativeDriver: true,
+          }),
+          Animated.spring(iconRotate, {
+            toValue: 0,
+            speed: 24,
+            bounciness: 9,
+            useNativeDriver: true,
+          }),
+        ]),
+      ]);
+    }
+
+    const combined = Animated.parallel([
+      haloAnim,
+      scalePop,
+      labelPop,
+      iconSignature,
+    ]);
+    activeAnimRef.current = combined;
+    combined.start(({ finished }) => {
+      if (finished) {
+        haloOpacity.setValue(0);
+        haloScale.setValue(0.5);
+      }
+    });
+  }, [
+    haloOpacity,
+    haloScale,
+    iconLift,
+    iconRotate,
+    iconScale,
+    labelScale,
+    reduceMotion,
+    tabName,
+  ]);
+
+  const resetToUnfocused = useCallback(() => {
+    activeAnimRef.current?.stop();
+    pressAnimRef.current?.stop();
+
+    // Immediately clear halo so an interrupted activation never leaves a stuck circle
+    haloOpacity.setValue(0);
+    haloScale.setValue(0.5);
+
+    if (reduceMotion) {
+      iconScale.setValue(1);
+      pressScale.setValue(1);
+      iconLift.setValue(0);
+      labelScale.setValue(1);
+      if (tabName !== 'Settings') {
+        iconRotate.setValue(0);
+      }
+      return;
+    }
+
+    const resetAnimations: Animated.CompositeAnimation[] = [
+      Animated.spring(iconScale, {
+        toValue: 1,
+        useNativeDriver: true,
+        speed: 24,
+        bounciness: 4,
+      }),
+      Animated.spring(pressScale, {
+        toValue: 1,
+        useNativeDriver: true,
+        speed: 30,
+        bounciness: 4,
+      }),
+      Animated.spring(iconLift, {
+        toValue: 0,
+        useNativeDriver: true,
+        speed: 24,
+        bounciness: 4,
+      }),
+      Animated.spring(labelScale, {
+        toValue: 1,
+        useNativeDriver: true,
+        speed: 24,
+        bounciness: 4,
+      }),
+    ];
+
+    if (tabName !== 'Settings') {
+      resetAnimations.push(
+        Animated.spring(iconRotate, {
+          toValue: 0,
+          useNativeDriver: true,
+          speed: 24,
+          bounciness: 4,
+        }),
+      );
+    }
+
+    const resetAnim = Animated.parallel(resetAnimations);
+    activeAnimRef.current = resetAnim;
+    resetAnim.start();
+  }, [
+    haloOpacity,
+    haloScale,
+    iconLift,
+    iconRotate,
+    iconScale,
+    labelScale,
+    pressScale,
+    reduceMotion,
+    tabName,
+  ]);
 
   useEffect(() => {
     if (reduceMotion) {
@@ -597,9 +877,11 @@ const FloatingTabItem: React.FC<{
     const wasFocused = prevFocusedRef.current;
     prevFocusedRef.current = focused;
     if (focused && !wasFocused) {
-      playSelectionPulse();
+      playActivationAnimation();
+    } else if (!focused && wasFocused) {
+      resetToUnfocused();
     }
-  }, [focused, playSelectionPulse]);
+  }, [focused, playActivationAnimation, resetToUnfocused]);
 
   useEffect(() => {
     const hadBadge = prevBadgeCountRef.current > 0;
@@ -624,7 +906,7 @@ const FloatingTabItem: React.FC<{
 
   useEffect(() => {
     return () => {
-      pulseAnimRef.current?.stop();
+      activeAnimRef.current?.stop();
       pressAnimRef.current?.stop();
     };
   }, []);
@@ -635,9 +917,9 @@ const FloatingTabItem: React.FC<{
     }
     pressAnimRef.current?.stop();
     const anim = Animated.spring(pressScale, {
-      toValue: 0.93,
-      tension: 380,
-      friction: 26,
+      toValue: 0.88,
+      speed: 50,
+      bounciness: 0,
       useNativeDriver: true,
     });
     pressAnimRef.current = anim;
@@ -652,8 +934,8 @@ const FloatingTabItem: React.FC<{
     }
     const anim = Animated.spring(pressScale, {
       toValue: 1,
-      tension: 320,
-      friction: 20,
+      speed: 30,
+      bounciness: 8,
       useNativeDriver: true,
     });
     pressAnimRef.current = anim;
@@ -662,7 +944,7 @@ const FloatingTabItem: React.FC<{
 
   const handlePress = () => {
     if (focused) {
-      playSelectionPulse();
+      playActivationAnimation();
     }
     onPress();
   };
@@ -680,36 +962,55 @@ const FloatingTabItem: React.FC<{
       onPressOut={handlePressOut}
       onPress={handlePress}
     >
-      <Animated.View
-        style={[
-          styles.tabInner,
-          {
-            transform: [{ scale: combinedScale }],
-          },
-        ]}
-      >
+      <View style={styles.tabInner}>
         <View style={styles.iconStage}>
           <Animated.View
-            style={[styles.iconLayer, { opacity: outlineOpacity }]}
-          >
-            <NativeTabGlyph
-              tabName={tabName}
-              size={iconSize}
-              color={inactiveTintHex}
-              filled={false}
-              FallbackIcon={FallbackIcon}
-            />
-          </Animated.View>
+            pointerEvents="none"
+            style={[
+              styles.iconHalo,
+              focused
+                ? { backgroundColor: activeTint }
+                : styles.iconHaloTransparent,
+              {
+                opacity: haloOpacity,
+                transform: [{ scale: haloScale }],
+              },
+            ]}
+          />
           <Animated.View
-            style={[styles.iconLayer, { opacity: focusProgress }]}
+            style={[
+              styles.iconGlyphWrap,
+              {
+                transform: [
+                  { translateY: iconLift },
+                  { scale: combinedScale },
+                  { rotate: rotateOutput },
+                ],
+              },
+            ]}
           >
-            <NativeTabGlyph
-              tabName={tabName}
-              size={iconSize}
-              color={activeTint}
-              filled
-              FallbackIcon={FallbackIcon}
-            />
+            <Animated.View
+              style={[styles.iconLayer, { opacity: outlineOpacity }]}
+            >
+              <NativeTabGlyph
+                tabName={tabName}
+                size={iconSize}
+                color={inactiveTintHex}
+                filled={false}
+                FallbackIcon={FallbackIcon}
+              />
+            </Animated.View>
+            <Animated.View
+              style={[styles.iconLayer, { opacity: focusProgress }]}
+            >
+              <NativeTabGlyph
+                tabName={tabName}
+                size={iconSize}
+                color={activeTint}
+                filled
+                FallbackIcon={FallbackIcon}
+              />
+            </Animated.View>
           </Animated.View>
           {badgeCount > 0 ? (
             <Animated.View
@@ -718,7 +1019,7 @@ const FloatingTabItem: React.FC<{
                 {
                   backgroundColor: badgeColor,
                   borderColor: badgeBorderColor,
-                  transform: [{ scale: badgeScale }],
+                  transform: [{ translateY: iconLift }, { scale: badgeScale }],
                 },
               ]}
             >
@@ -728,18 +1029,20 @@ const FloatingTabItem: React.FC<{
             </Animated.View>
           ) : null}
         </View>
-        <Text
-          numberOfLines={1}
-          allowFontScaling={false}
-          style={[
-            styles.tabLabel,
-            isHighlighted ? styles.tabLabelActive : styles.tabLabelInactive,
-            { color: labelColor },
-          ]}
-        >
-          {label}
-        </Text>
-      </Animated.View>
+        <Animated.View style={{ transform: [{ scale: labelScale }] }}>
+          <Text
+            numberOfLines={1}
+            allowFontScaling={false}
+            style={[
+              styles.tabLabel,
+              isHighlighted ? styles.tabLabelActive : styles.tabLabelInactive,
+              { color: labelColor },
+            ]}
+          >
+            {label}
+          </Text>
+        </Animated.View>
+      </View>
     </Pressable>
   );
 };
@@ -1305,6 +1608,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  iconHalo: {
+    position: 'absolute',
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+  },
+  iconHaloTransparent: {
+    backgroundColor: 'transparent',
+  },
+  iconGlyphWrap: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
   iconLayer: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
@@ -1336,6 +1654,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 2,
   },
   badgeText: {
     fontFamily: TAB_LABEL_FONT_FAMILY,
