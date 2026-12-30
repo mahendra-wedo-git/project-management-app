@@ -17,6 +17,7 @@ import { InviteCoWorkersScreen } from '../screens/auth/InviteCoWorkersScreen';
 import { JoinWorkspacesScreen } from '../screens/auth/JoinWorkspacesScreen';
 
 // Projects & Issues
+import { ProjectsScreen } from '../screens/main/ProjectsScreen';
 import { ProjectDetailScreen } from '../screens/projects/ProjectDetailScreen';
 import { CreateProjectScreen } from '../screens/projects/CreateProjectScreen';
 import { CreateIssueScreen } from '../screens/projects/CreateIssueScreen';
@@ -93,6 +94,7 @@ export const RootNavigator: React.FC = () => {
       <Stack.Screen name="JoinWorkspaces" component={JoinWorkspacesScreen} />
       <Stack.Screen name="HomeTabs" component={HomeTabs} />
 
+      <Stack.Screen name="Projects" component={ProjectsScreen} />
       <Stack.Screen name="ProjectDetail" component={ProjectDetailScreen} />
       <Stack.Screen name="CreateProject" component={CreateProjectScreen} />
       <Stack.Screen name="CreateIssue" component={CreateIssueScreen} />

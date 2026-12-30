@@ -13,6 +13,7 @@ export type RootStackParamList = {
   HomeTabs: undefined;
 
   // Main Stack Screens
+  Projects: undefined;
   ProjectDetail: { projectId: string; initialTab?: number };
   CreateProject: undefined;
   CreateIssue: {
@@ -81,7 +82,6 @@ export type RootStackParamList = {
 
 export type HomeTabParamList = {
   Home: undefined;
-  Projects: undefined;
   Issues: undefined;
   Chat: undefined;
   Inbox: undefined;
