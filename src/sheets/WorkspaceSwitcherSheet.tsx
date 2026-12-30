@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Check, Plus, Settings, UserPlus } from 'lucide-react-native';
+import { Check, Plus, UserPlus } from 'lucide-react-native';
 import type { RootStackParamList } from '../navigation/types';
 import { AnimatedScalePressable } from '../components/AnimatedListPrimitives';
 import { MemberAvatar } from '../components/Avatar';
@@ -23,13 +23,6 @@ interface WorkspaceSwitcherSheetProps {
   onClose: () => void;
   onCreateWorkspace: () => void;
 }
-
-const SETTINGS_ALLOWED_ROLES: number[] = [
-  WORKSPACE_ROLE_LEVELS.ADMIN,
-  WORKSPACE_ROLE_LEVELS.MANAGER,
-  WORKSPACE_ROLE_LEVELS.TEAM_LEAD,
-  WORKSPACE_ROLE_LEVELS.EMPLOYEE,
-];
 
 const INVITE_ALLOWED_ROLES: number[] = [
   WORKSPACE_ROLE_LEVELS.ADMIN,
@@ -74,11 +67,6 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
     dispatch(switchActiveWorkspace(ws));
   };
 
-  const handleOpenSettings = () => {
-    onClose();
-    navigation.navigate('WorkspaceGeneral');
-  };
-
   const handleOpenInviteMembers = () => {
     onClose();
     navigation.navigate('InviteMembers');
@@ -116,11 +104,6 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
             ws.total_members !== undefined &&
             ws.total_members !== null;
 
-          const canOpenSettings =
-            SETTINGS_ALLOWED_ROLES.includes(rawRoleValue) ||
-            (rawRoleValue === 0 &&
-              isSelected &&
-              (currentRole === Role.admin || currentRole === Role.member));
           const canInviteMembers =
             INVITE_ALLOWED_ROLES.includes(rawRoleValue) ||
             (rawRoleValue === 0 && isSelected && currentRole === Role.admin);
@@ -207,49 +190,26 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
                 ) : null}
               </AnimatedScalePressable>
 
-              {isSelected && (canOpenSettings || canInviteMembers) ? (
+              {isSelected && canInviteMembers ? (
                 <View style={styles.actionsRow}>
-                  {canOpenSettings ? (
-                    <AnimatedScalePressable
-                      scaleTo={0.96}
-                      onPress={handleOpenSettings}
-                      style={[
-                        styles.actionChip,
-                        {
-                          backgroundColor: theme.primaryBackgroundDefaultColor,
-                          borderColor: theme.borderSubtle01Color,
-                        },
-                      ]}>
-                      <Settings size={14} color={theme.secondaryTextColor} />
-                      <CustomText
-                        variant="XSmall"
-                        weight="Medium"
-                        color={theme.primaryTextColor}>
-                        Settings
-                      </CustomText>
-                    </AnimatedScalePressable>
-                  ) : null}
-
-                  {canInviteMembers ? (
-                    <AnimatedScalePressable
-                      scaleTo={0.96}
-                      onPress={handleOpenInviteMembers}
-                      style={[
-                        styles.actionChip,
-                        {
-                          backgroundColor: theme.primaryBackgroundDefaultColor,
-                          borderColor: theme.borderSubtle01Color,
-                        },
-                      ]}>
-                      <UserPlus size={14} color={theme.secondaryTextColor} />
-                      <CustomText
-                        variant="XSmall"
-                        weight="Medium"
-                        color={theme.primaryTextColor}>
-                        Invite members
-                      </CustomText>
-                    </AnimatedScalePressable>
-                  ) : null}
+                  <AnimatedScalePressable
+                    scaleTo={0.96}
+                    onPress={handleOpenInviteMembers}
+                    style={[
+                      styles.actionChip,
+                      {
+                        backgroundColor: theme.primaryBackgroundDefaultColor,
+                        borderColor: theme.borderSubtle01Color,
+                      },
+                    ]}>
+                    <UserPlus size={14} color={theme.secondaryTextColor} />
+                    <CustomText
+                      variant="XSmall"
+                      weight="Medium"
+                      color={theme.primaryTextColor}>
+                      Invite members
+                    </CustomText>
+                  </AnimatedScalePressable>
                 </View>
               ) : null}
             </View>
