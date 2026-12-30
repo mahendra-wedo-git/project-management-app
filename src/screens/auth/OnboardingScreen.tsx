@@ -1,300 +1,342 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Dimensions,
-  Image,
-  ScrollView,
+  StatusBar,
   StyleSheet,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  Easing,
+  Extrapolation,
+  SharedValue,
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Calendar, MoreHorizontal, Star } from 'lucide-react-native';
-// import EnvConfig from 'react-native-config';
-import { ImageAssets, SvgAssets } from '../../assets';
-import { CustomButton } from '../../components/CustomButton';
+import { ChevronsLeftRight } from 'lucide-react-native';
 import { CustomText } from '../../components/CustomText';
 import { clearAllAppState } from '../../store/bootstrap';
 import { useAppDispatch, useTheme } from '../../store/hooks';
-import { BorderRadius, BorderWidth, Shadows } from '../../theme/tokens';
 import type { RootStackParamList } from '../../navigation/types';
+import { OnboardingBackdrop } from './onboarding/OnboardingBackdrop';
+import {
+  OnboardingDock,
+  OnboardingDots,
+} from './onboarding/OnboardingControls';
+import { OnboardingHeroStage } from './onboarding/OnboardingHeroStage';
+import {
+  MAX_INDEX,
+  ONBOARDING_SLIDES,
+  OnboardingSlideConfig,
+  SPRING_CONFIG,
+  getOnboardingSurfacePalette,
+} from './onboarding/onboardingData';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const SlideCopyBlock: React.FC<{
+  slide: OnboardingSlideConfig;
+  index: number;
+  isDark: boolean;
+  progress: SharedValue<number>;
+}> = ({ slide, index, isDark, progress }) => {
+  const palette = getOnboardingSurfacePalette(isDark);
 
-const SLIDES = [
-  {
-    title: 'Plan with Issues',
-    description:
-      'The issue is the building block of the Timely. Most concepts in Timely are either associated with issues and their properties.',
-  },
-  {
-    title: 'Move with cycles',
-    description:
-      'Cycles help you and your team to progress faster, similar to the sprints commonly used in agile development.',
-  },
-  {
-    title: 'Break into modules',
-    description:
-      'Modules break your big think into Projects or Features, to help you organize better.',
-  },
-];
+  const headlineStyle = useAnimatedStyle(() => {
+    const delta = progress.value - index;
+    const opacity = interpolate(
+      Math.abs(delta),
+      [0, 0.42, 0.75],
+      [1, 0.3, 0],
+      Extrapolation.CLAMP,
+    );
+    const ty = interpolate(delta, [-1, 0, 1], [32, 0, -32], Extrapolation.CLAMP);
+    const tx = interpolate(delta, [-1, 0, 1], [18, 0, -18], Extrapolation.CLAMP);
+    return {
+      opacity,
+      transform: [{ translateY: ty }, { translateX: tx }],
+    };
+  });
+
+  const descStyle = useAnimatedStyle(() => {
+    const delta = progress.value - index;
+    const opacity = interpolate(
+      Math.abs(delta),
+      [0, 0.38, 0.7],
+      [1, 0.2, 0],
+      Extrapolation.CLAMP,
+    );
+    const ty = interpolate(delta, [-1, 0, 1], [44, 0, -28], Extrapolation.CLAMP);
+    return {
+      opacity,
+      transform: [{ translateY: ty }],
+    };
+  });
+
+  return (
+    <View style={styles.copyAbsolute} pointerEvents="none">
+      {/* Editorial Headline */}
+      <Animated.View style={[styles.headlineWrap, headlineStyle]}>
+        <CustomText
+          fontSize={36}
+          lineHeight={42}
+          weight="ExtraBold"
+          letterSpacing={-0.8}
+          textAlign="center"
+          overrideColor
+          color={palette.textPrimary}>
+          {slide.titleLine1}
+        </CustomText>
+        <CustomText
+          fontSize={36}
+          lineHeight={42}
+          weight="ExtraBold"
+          letterSpacing={-0.8}
+          textAlign="center"
+          overrideColor
+          color={slide.accent.primary}>
+          {slide.titleAccent}
+        </CustomText>
+      </Animated.View>
+
+      {/* Concise Subtitle */}
+      <Animated.View style={descStyle}>
+        <CustomText
+          fontSize={15}
+          lineHeight={22}
+          weight="Regular"
+          textAlign="center"
+          overrideColor
+          color={palette.textSecondary}
+          style={styles.description}>
+          {slide.description}
+        </CustomText>
+      </Animated.View>
+    </View>
+  );
+};
 
 export const OnboardingScreen: React.FC = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList, 'Onboarding'>>();
   const dispatch = useAppDispatch();
   const theme = useTheme();
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const { width, height } = useWindowDimensions();
+  const isDark = theme.isDark;
+  const palette = getOnboardingSurfacePalette(isDark);
+
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  // Unified UI-thread animation clocks
+  const progress = useSharedValue(0);
+  const startProgress = useSharedValue(0);
+  const dragY = useSharedValue(0);
+  const ambient = useSharedValue(0);
+  const entrance = useSharedValue(0);
+  const hintDismissed = useSharedValue(0);
 
   useEffect(() => {
     clearAllAppState(dispatch, { skipRemoteSignOut: true });
   }, [dispatch]);
 
-  // const handleGetStarted = () => {
-  //   const enableOAuth = Number(EnvConfig.ENABLE_O_AUTH ?? 0) === 1;
-  //   navigation.navigate(enableOAuth ? 'SignInSelfHosted' : 'SignUp');
-  // };
+  useEffect(() => {
+    navigation.setOptions({ statusBarStyle: isDark ? 'light' : 'dark' });
+    StatusBar.setBarStyle(isDark ? 'light-content' : 'dark-content', true);
+  }, [isDark, navigation]);
 
-  const renderPreviewCard = (idx: number) => {
-    if (idx === 0) {
-      return (
-        <View
-          style={[
-            styles.card,
-            Shadows.onboardingSm,
-            {
-              backgroundColor: theme.onboardingBackground200,
-              borderColor: theme.onboardingBorder200,
-            },
-          ]}>
-          <CustomText variant="Small" color={theme.tertiaryTextColor}>
-            FIR 3
-          </CustomText>
-          <CustomText
-            variant="Large"
-            weight="Medium"
-            color={theme.primaryTextColor}
-            numberOfLines={1}
-            style={styles.cardTitle}>
-            Add Responsive Design Landing Page
-          </CustomText>
-          <View style={styles.chipRow}>
-            <View style={[styles.chipBox, { borderColor: theme.borderStrong01Color }]}>
-              <SvgAssets.graphIcon width={12} height={12} color="#F97316" />
-            </View>
-            <View style={styles.avatarRow}>
-              <Image source={ImageAssets.avatar2} style={[styles.miniAvatar, { borderColor: theme.borderStrong01Color }]} />
-              <Image
-                source={ImageAssets.avatar1}
-                style={[styles.miniAvatar, styles.overlapAvatar, { borderColor: theme.borderStrong01Color }]}
-              />
-              <View style={[styles.miniAvatar, styles.overlapAvatar, styles.plusBadge, { backgroundColor: theme.secondaryBackgroundDefaultColor, borderColor: theme.borderStrong01Color }]}>
-                <CustomText variant="XSmall" weight="Medium" color={theme.tertiaryTextColor}>
-                  +2
-                </CustomText>
-              </View>
-            </View>
-            <View style={[styles.chipBox, { borderColor: theme.borderStrong01Color }]}>
-              <View style={styles.purpleDot} />
-              <CustomText variant="XSmall" color={theme.tertiaryTextColor}>
-                3 Labels
-              </CustomText>
-            </View>
-            <View style={[styles.chipBox, { borderColor: theme.borderStrong01Color }]}>
-              <Calendar size={13} color={theme.textErrorColor} />
-              <CustomText variant="XSmall" color={theme.tertiaryTextColor} style={styles.ml4}>
-                21 Jun
-              </CustomText>
-            </View>
-          </View>
-        </View>
-      );
-    }
-
-    if (idx === 1) {
-      return (
-        <View
-          style={[
-            styles.card,
-            Shadows.onboardingSm,
-            {
-              backgroundColor: theme.onboardingBackground200,
-              borderColor: theme.onboardingBorder200,
-            },
-          ]}>
-          <View style={styles.rowStart}>
-            <View style={[styles.greenIconBox, { backgroundColor: theme.successBackgroundColor }]}>
-              <SvgAssets.cyclesIcon width={20} height={20} color={theme.textSuccessColor} />
-            </View>
-            <View>
-              <CustomText
-                variant="Small"
-                weight="Bold"
-                color={theme.primaryTextColor}>
-                Release 0.9
-              </CustomText>
-              <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-                Current
-              </CustomText>
-            </View>
-          </View>
-          <View style={[styles.rowBetween, styles.mt12]}>
-            <View style={[styles.datePill, { backgroundColor: theme.secondaryBackgroundDefaultColor }]}>
-              <CustomText variant="XSmall" weight="Medium" color={theme.tertiaryTextColor}>
-                24 Jul → 12 Aug
-              </CustomText>
-            </View>
-            <View style={styles.avatarRow}>
-              <Image source={ImageAssets.avatar2} style={[styles.miniAvatarSm, { borderColor: theme.borderStrong01Color }]} />
-              <Image
-                source={ImageAssets.avatar1}
-                style={[styles.miniAvatarSm, styles.overlapAvatar, { borderColor: theme.borderStrong01Color }]}
-              />
-              <View
-                style={[
-                  styles.miniAvatarSm,
-                  styles.overlapAvatar,
-                  styles.plusBadge,
-                  { backgroundColor: theme.secondaryBackgroundDefaultColor, borderColor: theme.borderStrong01Color },
-                ]}>
-                <CustomText fontSize={10} weight="Medium" color={theme.tertiaryTextColor}>
-                  +2
-                </CustomText>
-              </View>
-            </View>
-          </View>
-          <View style={[styles.rowBetween, styles.mt12]}>
-            <CustomText variant="Small" weight="Medium" color={theme.tertiaryTextColor}>
-              5 days left
-            </CustomText>
-            <View style={styles.rowStart}>
-              <Star size={16} color={theme.tertiaryTextColor} />
-              <MoreHorizontal size={16} color={theme.tertiaryTextColor} style={styles.ml12} />
-            </View>
-          </View>
-        </View>
-      );
-    }
-
-    return (
-      <View
-        style={[
-          styles.card,
-          Shadows.onboardingSm,
-          {
-            backgroundColor: theme.onboardingBackground200,
-            borderColor: theme.onboardingBorder200,
-          },
-        ]}>
-        <View style={styles.rowStart}>
-          <View style={[styles.greenIconBox, { backgroundColor: theme.successBackgroundColor }]}>
-            <SvgAssets.cyclesIcon width={20} height={20} color={theme.textSuccessColor} />
-          </View>
-          <View>
-            <CustomText
-              variant="Medium"
-              weight="Semibold"
-              color={theme.primaryTextColor}>
-              Module Title
-            </CustomText>
-            <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-              In Progress
-            </CustomText>
-          </View>
-        </View>
-        <View style={[styles.rowBetween, styles.mt12]}>
-          <CustomText variant="XSmall" weight="Medium" color={theme.secondaryTextColor}>
-            30% complete
-          </CustomText>
-          <CustomText variant="XSmall" weight="Medium" color={theme.secondaryTextColor}>
-            6 days left
-          </CustomText>
-        </View>
-        <View style={[styles.progressTrack, { backgroundColor: theme.borderSubtle01Color }]}>
-          <View style={[styles.progressFill, { backgroundColor: theme.textSuccessColor }]} />
-        </View>
-        <View style={styles.rowBetween}>
-          <CustomText variant="XSmall" color={theme.tertiaryTextColor}>
-            Start Jun 21 · End Jul 16
-          </CustomText>
-          <View style={styles.rowStart}>
-            <Star size={16} color={theme.tertiaryTextColor} />
-            <MoreHorizontal size={16} color={theme.tertiaryTextColor} style={styles.ml12} />
-          </View>
-        </View>
-      </View>
+  useEffect(() => {
+    entrance.value = withDelay(
+      80,
+      withSpring(1, { damping: 20, stiffness: 160, mass: 0.9 }),
     );
-  };
+    ambient.value = withRepeat(
+      withTiming(1, {
+        duration: 3200,
+        easing: Easing.inOut(Easing.sin),
+      }),
+      -1,
+      true,
+    );
+  }, [ambient, entrance]);
+
+  const animateToSlide = useCallback(
+    (nextIndex: number) => {
+      const clamped = Math.max(0, Math.min(MAX_INDEX, nextIndex));
+      setActiveIndex(clamped);
+      if (clamped > 0) {
+        hintDismissed.value = withTiming(1, { duration: 240 });
+      }
+      progress.value = withSpring(clamped, SPRING_CONFIG);
+    },
+    [hintDismissed, progress],
+  );
+
+  const handleSignIn = useCallback(() => {
+    navigation.navigate('SignInSelfHosted');
+  }, [navigation]);
+
+  const panGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-10, 10])
+        .failOffsetY([-35, 35])
+        .onBegin(() => {
+          'worklet';
+          startProgress.value = progress.value;
+        })
+        .onUpdate(e => {
+          'worklet';
+          const raw = startProgress.value - e.translationX / (width * 0.82);
+          // Rubber-band resistance at both ends
+          let next = raw;
+          if (raw < 0) {
+            next = raw * 0.28;
+          } else if (raw > MAX_INDEX) {
+            next = MAX_INDEX + (raw - MAX_INDEX) * 0.28;
+          }
+          progress.value = next;
+          dragY.value = Math.max(-70, Math.min(70, e.translationY * 0.45));
+          if (Math.abs(e.translationX) > 22) {
+            hintDismissed.value = 1;
+          }
+        })
+        .onEnd(e => {
+          'worklet';
+          const current = progress.value;
+          const vx = e.velocityX;
+          let target = Math.round(current);
+
+          if (vx < -380 && current > Math.floor(current)) {
+            target = Math.min(MAX_INDEX, Math.floor(current) + 1);
+          } else if (vx > 380 && current < Math.ceil(current)) {
+            target = Math.max(0, Math.ceil(current) - 1);
+          } else {
+            target = Math.max(0, Math.min(MAX_INDEX, Math.round(current)));
+          }
+
+          progress.value = withSpring(target, SPRING_CONFIG);
+          dragY.value = withSpring(0, { damping: 18, stiffness: 200 });
+          runOnJS(setActiveIndex)(target);
+        })
+        .onFinalize(() => {
+          'worklet';
+          dragY.value = withSpring(0, { damping: 18, stiffness: 200 });
+        }),
+    [dragY, hintDismissed, progress, startProgress, width],
+  );
+
+  const stageEntranceStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(entrance.value, [0, 0.7, 1], [0, 0.9, 1]),
+    transform: [
+      { scale: interpolate(entrance.value, [0, 1], [0.9, 1]) },
+      { translateY: interpolate(entrance.value, [0, 1], [24, 0]) },
+    ],
+  }));
+
+  const copyEntranceStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(entrance.value, [0, 0.4, 1], [0, 0.5, 1]),
+    transform: [{ translateY: interpolate(entrance.value, [0, 1], [28, 0]) }],
+  }));
+
+  const swipeHintStyle = useAnimatedStyle(() => {
+    const nudge = interpolate(ambient.value, [0, 1], [-4, 4]);
+    const slideFade = interpolate(
+      progress.value,
+      [0, 0.28],
+      [1, 0],
+      Extrapolation.CLAMP,
+    );
+    const opacity =
+      interpolate(hintDismissed.value, [0, 1], [0.78, 0], Extrapolation.CLAMP) *
+      slideFade;
+    return {
+      opacity,
+      transform: [{ translateX: nudge }],
+    };
+  });
 
   return (
-    <SafeAreaView
-      style={[
-        styles.root,
-        {
-          backgroundColor: theme.isDark
-            ? theme.canvasBackgroundColor
-            : theme.onboardingBackground100,
-        },
-      ]}>
-      <View style={styles.topSpacer} />
-      <ScrollView
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={e => {
-          const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
-          setCurrentIndex(idx);
-        }}
-        style={styles.pager}>
-        {SLIDES.map((slide, idx) => (
-          <View key={slide.title} style={[styles.slide, { width: SCREEN_WIDTH }]}>
-            {renderPreviewCard(idx)}
-            <CustomText
-              variant="H4"
-              weight="Semibold"
-              color={theme.primaryTextColor}
-              textAlign="center"
-              style={styles.slideTitle}>
-              {slide.title}
-            </CustomText>
-            <CustomText
-              variant="Medium"
-              color={theme.tertiaryTextColor}
-              textAlign="center"
-              style={styles.slideDesc}>
-              {slide.description}
-            </CustomText>
-          </View>
-        ))}
-      </ScrollView>
+    <View style={[styles.root, { backgroundColor: palette.bg }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
-      <View style={styles.dots}>
-        {SLIDES.map((_, idx) => (
-          <View
-            key={idx}
-            style={[
-              styles.dot,
-              {
-                backgroundColor:
-                  currentIndex === idx
-                    ? theme.primaryColour
-                    : theme.placeholderTextColor,
-              },
-            ]}
+      {/* Continuous Morphing Ambient Backdrop */}
+      <OnboardingBackdrop
+        width={width}
+        height={height}
+        isDark={isDark}
+        progress={progress}
+        ambient={ambient}
+        dragY={dragY}
+      />
+
+      <SafeAreaView style={styles.safeArea}>
+        {/* Entire Interactive Stage driven by single pan gesture */}
+        <GestureDetector gesture={panGesture}>
+          <Animated.View style={styles.interactiveArea}>
+            {/* 3D Layered Morphing Visual Stage */}
+            <Animated.View style={[styles.heroWrap, stageEntranceStyle]}>
+              <OnboardingHeroStage
+                width={width}
+                isDark={isDark}
+                progress={progress}
+                ambient={ambient}
+                dragY={dragY}
+              />
+            </Animated.View>
+
+            {/* Staggered Kinetic Typography Stage */}
+            <Animated.View style={[styles.copyStage, copyEntranceStyle]}>
+              {ONBOARDING_SLIDES.map((slide, idx) => (
+                <SlideCopyBlock
+                  key={slide.id}
+                  slide={slide}
+                  index={idx}
+                  isDark={isDark}
+                  progress={progress}
+                />
+              ))}
+            </Animated.View>
+
+            {/* Subtle Swipe Gesture Cue (overlay so zero dead gap when dismissed) */}
+            <Animated.View style={[styles.swipeHint, swipeHintStyle]} pointerEvents="none">
+              <ChevronsLeftRight size={13} color={palette.textMuted} />
+              <CustomText
+                fontSize={11.5}
+                weight="Medium"
+                overrideColor
+                color={palette.textMuted}
+                style={styles.swipeHintText}>
+                Swipe to explore
+              </CustomText>
+            </Animated.View>
+          </Animated.View>
+        </GestureDetector>
+
+        {/* Bottom Morphing Progress Indicator & CTA Dock */}
+        <View style={styles.bottomArea}>
+          <OnboardingDots
+            isDark={isDark}
+            progress={progress}
+            onSelect={animateToSlide}
           />
-        ))}
-      </View>
-
-      <View style={styles.footer}>
-        {/* <CustomButton text="Get Started" onPress={handleGetStarted} /> */}
-        <View style={styles.altRow}>
-          <CustomButton
-            text="Sign In"
-            onPress={() => navigation.navigate('SignInSelfHosted')}
+          <OnboardingDock
+            isDark={isDark}
+            progress={progress}
+            activeIndex={activeIndex}
+            onPrev={() => animateToSlide(activeIndex - 1)}
+            onNext={() => animateToSlide(activeIndex + 1)}
+            onSignIn={handleSignIn}
           />
         </View>
-      </View>
-    </SafeAreaView>
+      </SafeAreaView>
+    </View>
   );
 };
 
@@ -302,143 +344,51 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
-  topSpacer: {
-    flex: 0.25,
-  },
-  pager: {
+  safeArea: {
     flex: 1,
   },
-  slide: {
-    paddingHorizontal: 20,
+  interactiveArea: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingTop: 12,
+  },
+  heroWrap: {
+    flex: 1,
+    minHeight: 300,
+    maxHeight: 390,
+    justifyContent: 'center',
+  },
+  swipeHint: {
+    flexDirection: 'row',
     alignItems: 'center',
-  },
-  card: {
-    width: '100%',
-    maxWidth: 460,
-    borderRadius: BorderRadius.lg,
-    borderWidth: BorderWidth.hairline,
-    padding: 16,
-  },
-  cardTitle: {
+    justifyContent: 'center',
+    height: 20,
     marginTop: 8,
-    marginBottom: 14,
+    marginBottom: 4,
   },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  swipeHintText: {
+    marginLeft: 5,
+  },
+  copyStage: {
+    height: 124,
+    position: 'relative',
+    marginHorizontal: 24,
+    marginTop: 16,
+  },
+  copyAbsolute: {
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'flex-start',
   },
-  chipBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(212, 212, 212, 1)',
-    borderRadius: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-  },
-  avatarRow: {
-    flexDirection: 'row',
+  headlineWrap: {
     alignItems: 'center',
   },
-  miniAvatar: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: '#D4D4D4',
+  description: {
+    marginTop: 10,
+    maxWidth: 320,
   },
-  miniAvatarSm: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#D4D4D4',
-  },
-  overlapAvatar: {
-    marginLeft: -8,
-  },
-  plusBadge: {
-    backgroundColor: '#F5F5F5',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  purpleDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: 'rgba(151, 71, 255, 1)',
-    marginRight: 6,
-  },
-  rowStart: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  rowBetween: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  mt12: {
-    marginTop: 12,
-  },
-  ml4: {
-    marginLeft: 4,
-  },
-  ml12: {
-    marginLeft: 12,
-  },
-  greenIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 6,
-    backgroundColor: 'rgba(240, 253, 244, 1)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  datePill: {
-    backgroundColor: '#F5F5F5',
-    borderRadius: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-  },
-  progressTrack: {
-    height: 4,
-    backgroundColor: '#E5E5E5',
-    borderRadius: 2,
-    marginVertical: 10,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    width: '33%',
-    height: 4,
-  },
-  slideTitle: {
-    marginTop: 28,
-  },
-  slideDesc: {
-    marginTop: 14,
-    maxWidth: 300,
-  },
-  dots: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-    gap: 10,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  footer: {
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-  },
-  altRow: {
-    marginTop: 4,
+  bottomArea: {
+    paddingTop: 12,
+    paddingBottom: 8,
   },
 });
