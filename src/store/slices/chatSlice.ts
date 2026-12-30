@@ -1046,12 +1046,15 @@ export const addMembersToGroup = createAsyncThunk<
 >('chat/addMembers', async ({ slug, groupId, members }, { rejectWithValue }) => {
   try {
     if (members.length === 0) return null;
-    chatSocketService.send({
+    const sent = chatSocketService.send({
       type: 'group',
       intent: 'add_member',
       group_id: groupId,
       members,
     });
+    if (!sent) {
+      return rejectWithValue('Not connected to live chat. Please try again.');
+    }
     await sleep(450);
     const res = await apiRequest({
       url: APIs.chatGroupDetails(slug, groupId),
@@ -1070,13 +1073,16 @@ export const removeMemberFromGroup = createAsyncThunk<
   { slug: string; groupId: string; userId: string; currentUserId: string }
 >(
   'chat/removeMember',
-  async ({ groupId, userId, currentUserId }) => {
-    chatSocketService.send({
+  async ({ groupId, userId, currentUserId }, { rejectWithValue }) => {
+    const sent = chatSocketService.send({
       type: 'group',
       intent: 'remove_member',
       group_id: groupId,
       member: userId,
     });
+    if (!sent) {
+      return rejectWithValue('Not connected to live chat. Please try again.');
+    }
     return {
       groupId,
       userId,
@@ -1163,9 +1169,14 @@ export const processChatSocketEvent = createAsyncThunk<
     }
 
     if (intent === 'remove_member') {
-      const groupId = String(event.group_id ?? '');
+      const groupId = String(event.group_id ?? event.result?.id ?? '');
       const removedUser = String(event.member ?? '');
       if (removedUser && removedUser === currentUserId && groupId) {
+        chatSocketService.send({
+          type: 'group',
+          intent: 'discard_group',
+          group_id: groupId,
+        });
         dispatch(removeGroupById(groupId));
         return;
       }
@@ -1179,7 +1190,9 @@ export const processChatSocketEvent = createAsyncThunk<
       intent === 'remove_member'
     ) {
       await dispatch(fetchChatGroups({ slug }));
-      const groupId = String(event.group_id ?? '');
+      const groupId = String(
+        event.group_id ?? event.group ?? event.result?.id ?? '',
+      );
       if (groupId && groupId === activeGroupId) {
         dispatch(fetchGroupLogs({ slug, groupId }));
       }
@@ -1213,6 +1226,12 @@ const chatSlice = createSlice({
   reducers: {
     setSocketConnected(state, action: PayloadAction<boolean>) {
       state.isSocketConnected = action.payload;
+      if (action.payload) {
+        state.lastSocketError = null;
+      }
+    },
+    clearSocketError(state) {
+      state.lastSocketError = null;
     },
     setActiveGroupId(state, action: PayloadAction<string | null>) {
       state.activeGroupId = action.payload;
@@ -1294,7 +1313,7 @@ const chatSlice = createSlice({
         .map(a => (a.id ? a.id : a.asset ?? ''))
         .filter(Boolean);
 
-      chatSocketService.send({
+      const sent = chatSocketService.send({
         type: 'message',
         content: html,
         group_id: groupId,
@@ -1303,6 +1322,9 @@ const chatSlice = createSlice({
         attachments: attachmentIds,
         browser_data: { platform: Platform.OS },
       });
+      if (!sent) {
+        state.lastSocketError = 'Unable to send message while reconnecting.';
+      }
     },
     editMessageOptimistic(
       state,
@@ -1325,8 +1347,19 @@ const chatSlice = createSlice({
             ? { ...m, content: html, isEdited: true, updatedAt: nextUpdatedIso }
             : m,
       );
+      if (state.lastMessages[groupId]?.lastMessage?.id === message.id) {
+        state.lastMessages[groupId] = {
+          ...state.lastMessages[groupId],
+          lastMessage: {
+            ...state.lastMessages[groupId].lastMessage!,
+            content: html,
+            isEdited: true,
+            updatedAt: nextUpdatedIso,
+          },
+        };
+      }
       state.editingMessage = null;
-      chatSocketService.send({
+      const sent = chatSocketService.send({
         type: 'message',
         intent: 'update',
         content: html,
@@ -1337,6 +1370,9 @@ const chatSlice = createSlice({
         group_id: groupId,
         attachments: message.attachments.map(a => a.id || a.asset || '').filter(Boolean),
       });
+      if (!sent) {
+        state.lastSocketError = 'Unable to edit message while reconnecting.';
+      }
     },
     deleteMessageOptimistic(
       state,
@@ -1350,16 +1386,29 @@ const chatSlice = createSlice({
       state.messagesByGroup[groupId] = (state.messagesByGroup[groupId] ?? []).map(
         m => (m.id === message.id ? { ...m, isDeleted: true, content: '' } : m),
       );
-      chatSocketService.send({
+      if (state.lastMessages[groupId]?.lastMessage?.id === message.id) {
+        state.lastMessages[groupId] = {
+          ...state.lastMessages[groupId],
+          lastMessage: {
+            ...state.lastMessages[groupId].lastMessage!,
+            isDeleted: true,
+            content: '',
+          },
+        };
+      }
+      const sent = chatSocketService.send({
         type: 'message',
         intent: 'delete',
         message_id: message.id,
         group_id: groupId,
         sender: currentUserId,
       });
+      if (!sent) {
+        state.lastSocketError = 'Unable to delete message while reconnecting.';
+      }
     },
     forwardChatMessage(
-      _state,
+      state,
       action: PayloadAction<{
         message: ChatMessage;
         targetGroupIds: string[];
@@ -1369,7 +1418,7 @@ const chatSlice = createSlice({
       const { message, targetGroupIds, note = '' } = action.payload;
       if (!targetGroupIds.length || !message.id) return;
       const html = note.trim() ? wrapHtml(note) : '';
-      chatSocketService.send({
+      const sent = chatSocketService.send({
         type: 'message',
         intent: 'create',
         content: html,
@@ -1377,9 +1426,12 @@ const chatSlice = createSlice({
         forward_members: targetGroupIds,
         forwarded_from: message.id,
       });
+      if (!sent) {
+        state.lastSocketError = 'Unable to forward message while reconnecting.';
+      }
     },
     toggleReactionOptimistic(
-      _state,
+      state,
       action: PayloadAction<{
         groupId: string;
         message: ChatMessage;
@@ -1395,13 +1447,36 @@ const chatSlice = createSlice({
           r.user === currentUserId &&
           formatReactionEmoji(r.emoji) === targetDisplay,
       );
-      chatSocketService.send({
+      // Optimistically match backend single-reaction-per-user semantics
+      const list = state.messagesByGroup[groupId];
+      if (list) {
+        const idx = list.findIndex(m => m.id === message.id);
+        if (idx >= 0) {
+          const filtered = list[idx].reactions.filter(
+            r => r.user !== currentUserId,
+          );
+          if (!alreadyReacted) {
+            filtered.push({
+              id: `temp-r-${currentUserId}`,
+              emoji: codepoint,
+              user: currentUserId,
+              message: message.id,
+              group: groupId,
+            });
+          }
+          list[idx] = { ...list[idx], reactions: filtered };
+        }
+      }
+      const sent = chatSocketService.send({
         type: 'reaction',
         intent: alreadyReacted ? 'delete' : 'create',
         message_id: message.id,
         emoji: codepoint,
         group_id: groupId,
       });
+      if (!sent) {
+        state.lastSocketError = 'Unable to update reaction while reconnecting.';
+      }
     },
     handleChatSocketEvent(
       state,
@@ -1429,24 +1504,25 @@ const chatSlice = createSlice({
       }
 
       if (type === 'reaction') {
-        const intent = String(event.intent ?? 'create');
-        const groupId = String(event.group ?? event.group_id ?? '');
-        const msgId = String(event.message ?? event.message_id ?? '');
+        const intent = String(event.intent ?? 'create').toLowerCase();
+        const groupId = extractId(event.group ?? event.group_id);
+        const msgId = extractId(event.message ?? event.message_id);
         const list = state.messagesByGroup[groupId];
         if (!list) return;
         const idx = list.findIndex(m => m.id === msgId);
         if (idx === -1) return;
-        const userId = String(event.user ?? '');
+        const userId = extractId(event.user ?? event.sender);
         const emoji = String(event.emoji ?? '');
-        const reactionId = String(event.id ?? '');
+        const reactionId = String(event.id ?? event.reaction_id ?? '');
         let reactions = [...list[idx].reactions];
-        if (intent === 'delete') {
+        if (intent === 'delete' || intent === 'remove') {
+          // Backend enforces one reaction per user per message (matches timely-fronted message.store.ts):
+          // delete may omit emoji or id, so match by reactionId OR userId.
           reactions = reactions.filter(
             r =>
               !(
                 (reactionId && r.id === reactionId) ||
-                (r.user === userId &&
-                  formatReactionEmoji(r.emoji) === formatReactionEmoji(emoji))
+                (userId && r.user === userId)
               ),
           );
         } else {
@@ -1457,12 +1533,7 @@ const chatSlice = createSlice({
             message: msgId,
             group: groupId,
           };
-          const existingIdx = reactions.findIndex(
-            r =>
-              (newR.id && r.id === newR.id) ||
-              (r.user === newR.user &&
-                formatReactionEmoji(r.emoji) === formatReactionEmoji(newR.emoji)),
-          );
+          const existingIdx = reactions.findIndex(r => r.user === newR.user);
           if (existingIdx >= 0) reactions[existingIdx] = newR;
           else reactions.push(newR);
         }
@@ -1479,6 +1550,16 @@ const chatSlice = createSlice({
             state.messagesByGroup[groupId] = state.messagesByGroup[groupId].map(
               m => (m.id === msgId ? { ...m, isDeleted: true, content: '' } : m),
             );
+          }
+          if (state.lastMessages[groupId]?.lastMessage?.id === msgId) {
+            state.lastMessages[groupId] = {
+              ...state.lastMessages[groupId],
+              lastMessage: {
+                ...state.lastMessages[groupId].lastMessage!,
+                isDeleted: true,
+                content: '',
+              },
+            };
           }
           return;
         }
@@ -1577,18 +1658,36 @@ const chatSlice = createSlice({
               parsed.isEdited = true;
             }
             existingList[idIdx] = parsed;
-            state.messagesByGroup[targetGroup] = [...existingList];
+            state.messagesByGroup[targetGroup] = sortMessagesChronological(existingList);
           } else {
-            state.messagesByGroup[targetGroup] = [...existingList, parsed];
+            state.messagesByGroup[targetGroup] = sortMessagesChronological([
+              ...existingList,
+              parsed,
+            ]);
           }
         }
 
-        state.lastMessages[targetGroup] = {
-          groupId: targetGroup,
-          isLastActive: true,
-          lastMessage: parsed,
-          unreadCount: 0,
-        };
+        const currentLast = state.lastMessages[targetGroup]?.lastMessage;
+        const currentLastMs = currentLast?.createdAt
+          ? Date.parse(currentLast.createdAt)
+          : 0;
+        const parsedMs = parsed.createdAt ? Date.parse(parsed.createdAt) : 0;
+        const shouldUpdateLast =
+          !currentLast ||
+          currentLast.id === parsed.id ||
+          (currentLast.isOptimistic &&
+            parsed.clientMessageId &&
+            currentLast.clientMessageId === parsed.clientMessageId) ||
+          (intent !== 'update' && parsedMs >= currentLastMs);
+
+        if (shouldUpdateLast) {
+          state.lastMessages[targetGroup] = {
+            groupId: targetGroup,
+            isLastActive: true,
+            lastMessage: parsed,
+            unreadCount: 0,
+          };
+        }
 
         if (parsed.sender && state.typingUsersByGroup[targetGroup]) {
           state.typingUsersByGroup[targetGroup] = state.typingUsersByGroup[
@@ -1627,8 +1726,13 @@ const chatSlice = createSlice({
           }
           return;
         }
+        // Backend puts group payload in event.result (matches timely-fronted chat-socket/root.tsx)
         const rawGroup =
-          event.group && typeof event.group === 'object' ? event.group : event;
+          event.result && typeof event.result === 'object'
+            ? event.result
+            : event.group && typeof event.group === 'object'
+            ? event.group
+            : null;
         if (rawGroup?.id) {
           if (Array.isArray(rawGroup.members)) {
             rawGroup.members.forEach((m: any) =>
@@ -1641,7 +1745,17 @@ const chatSlice = createSlice({
             );
           }
           const parsedGroup = parseChatGroup(rawGroup);
-          state.groupMap[parsedGroup.id] = parsedGroup;
+          const prev = state.groupMap[parsedGroup.id];
+          state.groupMap[parsedGroup.id] = prev
+            ? {
+                ...prev,
+                ...parsedGroup,
+                readStatus:
+                  parsedGroup.readStatus && parsedGroup.readStatus.length > 0
+                    ? parsedGroup.readStatus
+                    : prev.readStatus ?? [],
+              }
+            : parsedGroup;
         }
       }
     },
@@ -1681,12 +1795,15 @@ const chatSlice = createSlice({
           map[g.id] = g;
         });
         state.groupMap = map;
+        const nextLastMessages: Record<string, LastMessageItem> = {};
+        const nextUnreadCounts: Record<string, number> = {};
         action.payload.lastMessages.forEach(item => {
-          state.lastMessages[item.groupId] = item;
-          if (item.groupId !== state.activeGroupId && item.unreadCount > 0) {
-            state.unreadCounts[item.groupId] = item.unreadCount;
-          }
+          nextLastMessages[item.groupId] = item;
+          nextUnreadCounts[item.groupId] =
+            item.groupId === state.activeGroupId ? 0 : Math.max(0, item.unreadCount);
         });
+        state.lastMessages = nextLastMessages;
+        state.unreadCounts = nextUnreadCounts;
         state.receivedRequests = action.payload.receivedRequests;
         state.sentRequests = action.payload.sentRequests;
         state.membersById = action.payload.membersById;
@@ -1711,7 +1828,29 @@ const chatSlice = createSlice({
             Array.from(byId.values()),
           );
         } else {
-          state.messagesByGroup[groupId] = messages;
+          // Preserve any in-flight optimistic messages or newer WS messages received during fetch
+          const existing = state.messagesByGroup[groupId] ?? [];
+          const fetchedIds = new Set(messages.map(m => m.id));
+          const fetchedClientIds = new Set(
+            messages.map(m => m.clientMessageId).filter(Boolean),
+          );
+          const newestFetchedMs = messages.reduce((max, m) => {
+            const t = m.createdAt ? Date.parse(m.createdAt) : 0;
+            return Number.isNaN(t) ? max : Math.max(max, t);
+          }, 0);
+          const preserved = existing.filter(m => {
+            if (fetchedIds.has(m.id)) return false;
+            if (m.clientMessageId && fetchedClientIds.has(m.clientMessageId)) {
+              return false;
+            }
+            if (m.isOptimistic) return true;
+            const t = m.createdAt ? Date.parse(m.createdAt) : 0;
+            return newestFetchedMs > 0 && t > newestFetchedMs;
+          });
+          state.messagesByGroup[groupId] =
+            preserved.length > 0
+              ? sortMessagesChronological([...messages, ...preserved])
+              : messages;
         }
         state.nextCursorByGroup[groupId] = nextCursor;
         state.hasMoreByGroup[groupId] = hasMore;
@@ -1806,6 +1945,7 @@ const chatSlice = createSlice({
 
 export const {
   setSocketConnected,
+  clearSocketError,
   setActiveGroupId,
   setReplyingTo,
   setEditingMessage,

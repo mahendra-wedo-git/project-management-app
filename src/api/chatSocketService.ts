@@ -97,9 +97,13 @@ class ChatSocketService {
       this.socket = ws;
 
       ws.onopen = () => {
-        if (this.manuallyClosed) {
-          ws.close();
-          this.isConnecting = false;
+        if (this.socket !== ws || this.manuallyClosed) {
+          try {
+            ws.close();
+          } catch {}
+          if (this.socket === ws) {
+            this.isConnecting = false;
+          }
           return;
         }
         this.isConnecting = false;
@@ -108,6 +112,7 @@ class ChatSocketService {
       };
 
       ws.onmessage = event => {
+        if (this.socket !== ws) return;
         if (typeof event.data !== 'string' || !event.data) return;
         try {
           const parsed = JSON.parse(event.data);
@@ -118,11 +123,13 @@ class ChatSocketService {
       };
 
       ws.onerror = () => {
-        this.handleDrop();
+        if (this.socket !== ws) return;
+        this.handleDrop(ws);
       };
 
       ws.onclose = () => {
-        this.handleDrop();
+        if (this.socket !== ws) return;
+        this.handleDrop(ws);
       };
     } catch {
       this.isConnecting = false;
@@ -131,11 +138,21 @@ class ChatSocketService {
     }
   }
 
-  private handleDrop(): void {
+  private detachHandlers(ws: WebSocket | null): void {
+    if (!ws) return;
+    ws.onopen = null;
+    ws.onmessage = null;
+    ws.onerror = null;
+    ws.onclose = null;
+  }
+
+  private handleDrop(ws?: WebSocket): void {
+    if (ws && this.socket && this.socket !== ws) return;
     if (this.pingTimer) {
       clearInterval(this.pingTimer);
       this.pingTimer = null;
     }
+    this.detachHandlers(this.socket);
     this.socket = null;
     this.isConnecting = false;
     this.emitConnection(false);
@@ -190,10 +207,12 @@ class ChatSocketService {
       clearInterval(this.pingTimer);
       this.pingTimer = null;
     }
-    try {
-      this.socket?.close();
-    } catch {}
+    const prevSocket = this.socket;
     this.socket = null;
+    this.detachHandlers(prevSocket);
+    try {
+      prevSocket?.close();
+    } catch {}
     this.isConnecting = false;
     this.emitConnection(false);
   }

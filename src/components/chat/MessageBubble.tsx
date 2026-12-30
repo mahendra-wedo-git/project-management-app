@@ -280,7 +280,9 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
     return (
       <TouchableOpacity
         activeOpacity={0.78}
+        delayLongPress={240}
         onPress={() => !isForwardedQuote && quote.id && onScrollToMessage(quote.id)}
+        onLongPress={() => !message.isDeleted && onLongPress(message)}
         style={[
           styles.quoteCard,
           {
@@ -327,7 +329,7 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
 
   const renderMetaContent = (onDarkMedia = false) => {
     const color =
-      emojiOnly
+      emojiOnly || message.isDeleted
         ? theme.placeholderTextColor
         : isMe || onDarkMedia
         ? 'rgba(255,255,255,0.82)'
@@ -345,7 +347,7 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
         <CustomText fontSize={10.5} lineHeight={13} overrideColor color={color}>
           {formatTime(message.createdAt)}
         </CustomText>
-        {isMe ? (
+        {isMe && !message.isDeleted ? (
           effectiveState === 'sending' ? (
             <Clock size={11} color={color} />
           ) : effectiveState === 'read' ? (
@@ -631,7 +633,7 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
                                 key={att.id || attIdx}
                                 activeOpacity={0.78}
                                 onPress={() =>
-                                  openExternalUrl(resolvedUrl || mediaRef)
+                                  openExternalUrl(resolvedUrl || mediaRef, workspaceSlug)
                                 }
                                 style={[
                                   styles.fileCard,
@@ -712,6 +714,7 @@ const MessageBubbleInner: React.FC<MessageBubbleProps> = ({
                 <View
                   style={[
                     styles.reactionsRow,
+                    emojiOnly ? styles.reactionsEmojiOnlyOffset : undefined,
                     isMe ? styles.reactionsEnd : styles.reactionsStart,
                   ]}>
                   {reactionEntries.map(([emoji, count]) => {
@@ -776,7 +779,8 @@ export const MessageBubble = React.memo(MessageBubbleInner, (prev, next) => {
     prev.readState === next.readState &&
     prev.highlighted === next.highlighted &&
     prev.shouldAnimateEntrance === next.shouldAnimateEntrance &&
-    prev.currentUserId === next.currentUserId
+    prev.currentUserId === next.currentUserId &&
+    prev.memberMap === next.memberMap
   );
 });
 
@@ -984,6 +988,9 @@ const styles = StyleSheet.create({
     gap: 5,
     marginTop: -6,
     paddingHorizontal: 8,
+  },
+  reactionsEmojiOnlyOffset: {
+    marginTop: 2,
   },
   reactionsStart: {
     justifyContent: 'flex-start',

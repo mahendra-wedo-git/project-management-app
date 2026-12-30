@@ -20,12 +20,16 @@ import { RootNavigator } from './src/navigation/RootNavigator';
 import { clearAllAppState } from './src/store/bootstrap';
 import { useAppDispatch, useTheme } from './src/store/hooks';
 import {
+  clearSocketError,
+  fetchChatMessages,
+  initializeChatWorkspace,
   parseChatMessage,
   processChatSocketEvent,
   setSocketConnected,
 } from './src/store/slices/chatSlice';
 import { setSystemIsDark } from './src/store/slices/themeSlice';
-import { setOnlineStatus } from './src/store/slices/uiSlice';
+import { setOnlineStatus, showToast } from './src/store/slices/uiSlice';
+import { ToastType } from './src/types/enums';
 import { store } from './src/store/store';
 import {
   buildChatMemberMap,
@@ -139,8 +143,27 @@ const AppShell: React.FC = () => {
       }
     });
 
+    let wasOffline = false;
     const unsubNet = NetInfo.addEventListener(state => {
-      dispatch(setOnlineStatus(Boolean(state.isConnected)));
+      const online = Boolean(state.isConnected);
+      dispatch(setOnlineStatus(online));
+      if (online && wasOffline) {
+        const currentState = store.getState();
+        const slug = currentState.workspace.selectedWorkspace?.slug;
+        if (currentState.auth.isAuthenticated && slug) {
+          chatSocketService.connect(slug);
+          dispatch(initializeChatWorkspace({ slug }));
+          if (currentState.chat.activeGroupId) {
+            dispatch(
+              fetchChatMessages({
+                slug,
+                groupId: currentState.chat.activeGroupId,
+              }),
+            );
+          }
+        }
+      }
+      wasOffline = !online;
     });
 
     const subAppearance = Appearance.addChangeListener(({ colorScheme }) => {
@@ -158,22 +181,56 @@ const AppShell: React.FC = () => {
       ensureValidSession()
         .then(valid => {
           if (!valid) return;
-          const slug = store.getState().workspace.selectedWorkspace?.slug;
+          const latest = store.getState();
+          const slug = latest.workspace.selectedWorkspace?.slug;
           if (slug && !chatSocketService.isConnected) {
             chatSocketService.connect(slug);
+            if (latest.chat.activeGroupId) {
+              dispatch(
+                fetchChatMessages({
+                  slug,
+                  groupId: latest.chat.activeGroupId,
+                }),
+              );
+            }
           }
         })
         .catch(() => {});
     });
 
+    let hadDroppedConnection = false;
     const unsubConn = chatSocketService.onConnectionChange(connected => {
       dispatch(setSocketConnected(connected));
+      if (!connected) {
+        hadDroppedConnection = true;
+      } else if (hadDroppedConnection) {
+        hadDroppedConnection = false;
+        const latest = store.getState();
+        const slug = latest.workspace.selectedWorkspace?.slug;
+        if (latest.auth.isAuthenticated && slug && latest.chat.activeGroupId) {
+          dispatch(
+            fetchChatMessages({
+              slug,
+              groupId: latest.chat.activeGroupId,
+            }),
+          );
+        }
+      }
     });
 
     const unsubEvents = chatSocketService.onEvent(event => {
       const userId = store.getState().profile.userProfile?.id || '';
       notifyIncomingChatMessage(event, userId);
       dispatch(processChatSocketEvent({ event, currentUserId: userId }));
+      if (event?.type === 'error' && event?.message) {
+        dispatch(
+          showToast({
+            message: String(event.message),
+            type: ToastType.failure,
+          }),
+        );
+        dispatch(clearSocketError());
+      }
     });
 
     setOnTokenRefreshedHandler(() => {

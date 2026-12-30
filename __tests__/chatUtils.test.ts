@@ -1,9 +1,14 @@
 import chatReducer, {
+  deleteMessageOptimistic,
   fetchChatGroupDetails,
+  fetchChatMessages,
   handleChatSocketEvent,
+  initializeChatWorkspace,
   parseChatGroup,
   parseChatMessage,
   removeGroupById,
+  sendMessageOptimistic,
+  toggleReactionOptimistic,
 } from '../src/store/slices/chatSlice';
 import {
   buildChatMemberMap,
@@ -12,12 +17,14 @@ import {
   formatMessageDateHeader,
   getChatGroupDisplay,
   getGroupMessageReadReceipt,
+  getMessagePreviewText,
   isDirectMessageGroup,
   isEmojiOnlyText,
   isImageAttachment,
   resolveChatMediaUrl,
   shouldShowDateHeader,
 } from '../src/utils/chatUtils';
+import { stripHtml } from '../src/utils/htmlUtils';
 import type { ChatGroup, UserProfile, WorkspaceMember } from '../src/types/models';
 
 describe('chatUtils', () => {
@@ -349,5 +356,275 @@ describe('chatUtils', () => {
     });
     expect(state.groupMap['g-team'].readStatus).toHaveLength(3);
     expect(state.membersById['u-alice'].display_name).toBe('Alice');
+  });
+
+  it('decodes HTML entities in stripHtml and getMessagePreviewText (BUG-05)', () => {
+    const html = '<p>&lt;b&gt;bold&lt;/b&gt; &amp; &quot;quotes&quot; &#39;test&#39; &#x27;hex&#x27;</p>';
+    expect(stripHtml(html)).toBe('<b>bold</b> & "quotes" \'test\' \'hex\'');
+    expect(getMessagePreviewText(html, [], false)).toBe(
+      '<b>bold</b> & "quotes" \'test\' \'hex\'',
+    );
+  });
+
+  it('reads group payload from event.result without clobbering existing readStatus (BUG-03)', () => {
+    let state = chatReducer(undefined, { type: '@@INIT' });
+    state = chatReducer(
+      state,
+      handleChatSocketEvent({
+        event: {
+          type: 'group',
+          intent: 'latest_info',
+          result: {
+            id: 'g-res',
+            group_name: 'Updated Team',
+            members: ['u1', 'u2'],
+            read_status: [
+              {
+                user: 'u2',
+                last_read_message: 'm-1',
+                updated_at: '2026-12-30T10:00:00.000Z',
+              },
+            ],
+          },
+        },
+        currentUserId: 'u1',
+      }),
+    );
+    expect(state.groupMap['g-res']?.groupName).toBe('Updated Team');
+    expect(state.groupMap['g-res']?.readStatus).toHaveLength(1);
+
+    // Partial update without read_status should preserve existing readStatus
+    state = chatReducer(
+      state,
+      handleChatSocketEvent({
+        event: {
+          type: 'group',
+          intent: 'add_member',
+          result: {
+            id: 'g-res',
+            group_name: 'Updated Team',
+            members: ['u1', 'u2', 'u3'],
+          },
+        },
+        currentUserId: 'u1',
+      }),
+    );
+    expect(state.groupMap['g-res']?.members).toEqual(['u1', 'u2', 'u3']);
+    expect(state.groupMap['g-res']?.readStatus).toHaveLength(1);
+  });
+
+  it('enforces single reaction per user per message matching backend (BUG-04)', () => {
+    let state = chatReducer(undefined, { type: '@@INIT' });
+    state = chatReducer(
+      state,
+      handleChatSocketEvent({
+        event: {
+          type: 'message',
+          id: 'm1',
+          group: 'g1',
+          sender: 'u2',
+          content: '<p>Hi</p>',
+          created_at: '2026-12-30T10:00:00.000Z',
+        },
+        currentUserId: 'u1',
+      }),
+    );
+    state = chatReducer(
+      state,
+      toggleReactionOptimistic({
+        groupId: 'g1',
+        message: state.messagesByGroup.g1[0],
+        rawEmoji: '❤️',
+        currentUserId: 'u1',
+      }),
+    );
+    expect(state.messagesByGroup.g1[0].reactions).toHaveLength(1);
+
+    // Switching reaction replaces previous reaction from same user
+    state = chatReducer(
+      state,
+      toggleReactionOptimistic({
+        groupId: 'g1',
+        message: state.messagesByGroup.g1[0],
+        rawEmoji: '👍',
+        currentUserId: 'u1',
+      }),
+    );
+    expect(state.messagesByGroup.g1[0].reactions).toHaveLength(1);
+    expect(state.messagesByGroup.g1[0].reactions[0].emoji).toBe('128077');
+
+    // Server echo also replaces cleanly
+    state = chatReducer(
+      state,
+      handleChatSocketEvent({
+        event: {
+          type: 'reaction',
+          intent: 'create',
+          id: 'r-srv',
+          group: 'g1',
+          message: 'm1',
+          user: 'u1',
+          emoji: '128293',
+        },
+        currentUserId: 'u1',
+      }),
+    );
+    expect(state.messagesByGroup.g1[0].reactions).toHaveLength(1);
+    expect(state.messagesByGroup.g1[0].reactions[0].emoji).toBe('128293');
+
+    // Delete event without emoji or id still removes the user's reaction (matches timely-fronted)
+    state = chatReducer(
+      state,
+      handleChatSocketEvent({
+        event: {
+          type: 'reaction',
+          intent: 'delete',
+          group_id: 'g1',
+          message_id: 'm1',
+          user: 'u1',
+        },
+        currentUserId: 'u1',
+      }),
+    );
+    expect(state.messagesByGroup.g1[0].reactions).toHaveLength(0);
+  });
+
+  it('keeps lastMessages accurate on older edit and last delete (BUG-09)', () => {
+    let state = chatReducer(undefined, { type: '@@INIT' });
+    state = chatReducer(
+      state,
+      handleChatSocketEvent({
+        event: {
+          type: 'message',
+          id: 'm-old',
+          group: 'g1',
+          sender: 'u1',
+          content: '<p>Old</p>',
+          created_at: '2026-12-30T10:00:00.000Z',
+        },
+        currentUserId: 'u1',
+      }),
+    );
+    state = chatReducer(
+      state,
+      handleChatSocketEvent({
+        event: {
+          type: 'message',
+          id: 'm-new',
+          group: 'g1',
+          sender: 'u1',
+          content: '<p>New</p>',
+          created_at: '2026-12-30T11:00:00.000Z',
+        },
+        currentUserId: 'u1',
+      }),
+    );
+    expect(state.lastMessages.g1.lastMessage?.id).toBe('m-new');
+
+    // Editing older message must NOT overwrite lastMessage
+    state = chatReducer(
+      state,
+      handleChatSocketEvent({
+        event: {
+          type: 'message',
+          intent: 'update',
+          id: 'm-old',
+          group: 'g1',
+          sender: 'u1',
+          content: '<p>Old edited</p>',
+          created_at: '2026-12-30T10:00:00.000Z',
+        },
+        currentUserId: 'u1',
+      }),
+    );
+    expect(state.lastMessages.g1.lastMessage?.id).toBe('m-new');
+
+    // Deleting current last message updates lastMessage preview
+    state = chatReducer(
+      state,
+      deleteMessageOptimistic({
+        groupId: 'g1',
+        message: state.messagesByGroup.g1[1],
+        currentUserId: 'u1',
+      }),
+    );
+    expect(state.lastMessages.g1.lastMessage?.isDeleted).toBe(true);
+    expect(state.lastMessages.g1.lastMessage?.content).toBe('');
+  });
+
+  it('resets unreadCounts to 0 on initializeChatWorkspace and preserves optimistic msgs on fetch (BUG-10, BUG-11)', () => {
+    let state = chatReducer(undefined, { type: '@@INIT' });
+    state = chatReducer(state, {
+      type: initializeChatWorkspace.fulfilled.type,
+      payload: {
+        slug: 'ws1',
+        groups: [],
+        lastMessages: [{ groupId: 'g1', isLastActive: false, lastMessage: null, unreadCount: 3 }],
+        receivedRequests: [],
+        sentRequests: [],
+        membersById: {},
+      },
+    });
+    expect(state.unreadCounts.g1).toBe(3);
+
+    // Refresh where g1 was read on web (unreadCount: 0)
+    state = chatReducer(state, {
+      type: initializeChatWorkspace.fulfilled.type,
+      payload: {
+        slug: 'ws1',
+        groups: [],
+        lastMessages: [{ groupId: 'g1', isLastActive: false, lastMessage: null, unreadCount: 0 }],
+        receivedRequests: [],
+        sentRequests: [],
+        membersById: {},
+      },
+    });
+    expect(state.unreadCounts.g1).toBe(0);
+
+    // Preserve optimistic message during non-pagination fetchChatMessages
+    state = chatReducer(
+      state,
+      handleChatSocketEvent({
+        event: {
+          type: 'message',
+          id: 'm-srv',
+          group: 'g1',
+          sender: 'u2',
+          content: '<p>Server msg</p>',
+          created_at: '2026-12-30T10:00:00.000Z',
+        },
+        currentUserId: 'u1',
+      }),
+    );
+    state = chatReducer(
+      state,
+      sendMessageOptimistic({
+        groupId: 'g1',
+        text: 'Optimistic',
+        currentUserId: 'u1',
+      }),
+    );
+    const optId = state.messagesByGroup.g1.find(m => m.isOptimistic)?.id;
+    expect(optId).toBeTruthy();
+    state = chatReducer(state, {
+      type: fetchChatMessages.fulfilled.type,
+      payload: {
+        groupId: 'g1',
+        messages: [
+          parseChatMessage({
+            id: 'm-srv',
+            group: 'g1',
+            sender: 'u2',
+            content: '<p>Server msg</p>',
+            created_at: '2026-12-30T10:00:00.000Z',
+          }),
+        ],
+        nextCursor: null,
+        hasMore: false,
+        appendOlder: false,
+      },
+      meta: { arg: { slug: 'ws1', groupId: 'g1' } },
+    });
+    expect(state.messagesByGroup.g1.map(m => m.id)).toEqual(['m-srv', optId]);
   });
 });

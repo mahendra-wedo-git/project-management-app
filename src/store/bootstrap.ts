@@ -101,6 +101,7 @@ export function switchActiveWorkspace(ws: WorkspaceModel) {
     dispatch(switchProfileActivityWorkspace(ws.slug));
     dispatch(clearCyclesState());
     dispatch(clearModulesState());
+    dispatch(clearChatState());
 
     dispatch(updateProfile({ last_workspace_id: ws.id }));
     apiRequest({

@@ -299,8 +299,8 @@ function getTabBarPalette(theme: ReturnType<typeof useTheme>): TabBarPalette {
   const inactiveHex = isLightContrast ? '#262626' : '#3A3A3A';
   return {
     barBackground: isLightContrast
-      ? 'rgba(250, 250, 250, 0.96)'
-      : 'rgba(244, 244, 245, 0.90)',
+      ? 'rgba(250, 250, 250, 0.98)'
+      : 'rgba(248, 248, 250, 0.97)',
     barBorder: isLightContrast ? 'rgba(0, 0, 0, 0.22)' : 'rgba(0, 0, 0, 0.08)',
     barBorderWidth: isLightContrast ? 1 : 0.75,
     sheenTop: { color: '#FFFFFF', opacity: 0.45 },

@@ -177,11 +177,29 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const flatListRef = useRef<FlatList<TimelineItem>>(null);
   const inputRef = useRef<any>(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sheetActionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wasEditingRef = useRef(false);
   const knownMessageIdsRef = useRef<Set<string>>(new Set());
   const animatedMessageIdsRef = useRef<Set<string>>(new Set());
   const didSeedInitialIdsRef = useRef(false);
   const lastRequestedCursorRef = useRef<string | null>(null);
   const scrollFabAnim = useSharedValue(0);
+
+  /**
+   * iOS UIKit refuses to present a second <Modal> or Alert while the action
+   * sheet's <Modal> is still running its 210ms dismiss animation. Wait for
+   * dismissal to finish before invoking any follow-up modal/alert.
+   */
+  const runAfterActionSheetDismiss = useCallback((fn: () => void) => {
+    setSelectedMessage(null);
+    if (sheetActionTimerRef.current) {
+      clearTimeout(sheetActionTimerRef.current);
+    }
+    sheetActionTimerRef.current = setTimeout(() => {
+      sheetActionTimerRef.current = null;
+      fn();
+    }, 280);
+  }, []);
 
   useEffect(() => {
     didSeedInitialIdsRef.current = false;
@@ -215,10 +233,14 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
   useEffect(() => {
     if (editingMessage) {
+      wasEditingRef.current = true;
       setInputText(stripHtml(editingMessage.content));
       setTimeout(() => {
         inputRef.current?.focus();
       }, 60);
+    } else if (wasEditingRef.current) {
+      wasEditingRef.current = false;
+      setInputText('');
     }
   }, [editingMessage]);
 
@@ -233,6 +255,9 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     return () => {
       if (highlightTimerRef.current) {
         clearTimeout(highlightTimerRef.current);
+      }
+      if (sheetActionTimerRef.current) {
+        clearTimeout(sheetActionTimerRef.current);
       }
     };
   }, []);
@@ -352,17 +377,39 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     try {
       const files = await pick({ allowMultiSelection: false });
       const file = files?.[0];
-      if (file?.uri) {
-        await uploadLocalFile(
-          file.uri,
-          file.name || `document-${Date.now()}`,
-          file.type || 'application/octet-stream',
+      if (!file?.uri) return;
+      const MAX_FILE_BYTES = 5 * 1024 * 1024;
+      if (typeof file.size === 'number' && file.size > MAX_FILE_BYTES) {
+        dispatch(
+          showToast({
+            message: 'File size limit exceeded (max 5 MB).',
+            type: ToastType.failure,
+          }),
+        );
+        return;
+      }
+      await uploadLocalFile(
+        file.uri,
+        file.name || `document-${Date.now()}`,
+        file.type || 'application/octet-stream',
+      );
+    } catch (err: any) {
+      const code = String(err?.code ?? '');
+      const msg = String(err?.message ?? '');
+      const isCancel =
+        code === 'OPERATION_CANCELED' ||
+        code === 'DOCUMENT_PICKER_CANCELED' ||
+        /cancel/i.test(msg);
+      if (!isCancel) {
+        dispatch(
+          showToast({
+            message: 'Could not open document picker.',
+            type: ToastType.failure,
+          }),
         );
       }
-    } catch {
-      // Cancelled
     }
-  }, [uploadLocalFile]);
+  }, [dispatch, uploadLocalFile]);
 
   const handleSend = useCallback(() => {
     const trimmed = inputText.trim();
@@ -386,7 +433,8 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         text: trimmed,
         currentUserId,
         attachments: pendingAttachments,
-        replyToId: replyingTo?.id ?? null,
+        replyToId:
+          replyingTo && !replyingTo.isOptimistic ? replyingTo.id : null,
       }),
     );
     setInputText('');
@@ -400,7 +448,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     groupId,
     inputText,
     pendingAttachments,
-    replyingTo?.id,
+    replyingTo,
   ]);
 
   const handleQuickStarter = useCallback(
@@ -430,30 +478,37 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       return;
     }
     lastRequestedCursorRef.current = nextCursor;
-    dispatch(fetchChatMessages({ slug, groupId, cursor: nextCursor }));
+    dispatch(fetchChatMessages({ slug, groupId, cursor: nextCursor })).then(
+      res => {
+        if (fetchChatMessages.rejected.match(res)) {
+          lastRequestedCursorRef.current = null;
+        }
+      },
+    );
   }, [dispatch, groupId, hasMore, isLoading, messages.length, nextCursor, slug]);
 
   const handleDeleteMsg = useCallback(
     (msg: ChatMessage) => {
-      setSelectedMessage(null);
-      Alert.alert('Delete Message', 'Delete this message for everyone?', [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () =>
-            dispatch(
-              deleteMessageOptimistic({ groupId, message: msg, currentUserId }),
-            ),
-        },
-      ]);
+      runAfterActionSheetDismiss(() => {
+        Alert.alert('Delete Message', 'Delete this message for everyone?', [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: () =>
+              dispatch(
+                deleteMessageOptimistic({ groupId, message: msg, currentUserId }),
+              ),
+          },
+        ]);
+      });
     },
-    [currentUserId, dispatch, groupId],
+    [currentUserId, dispatch, groupId, runAfterActionSheetDismiss],
   );
 
   const triggerReply = useCallback(
     (msg: ChatMessage) => {
-      if (msg.isDeleted) return;
+      if (msg.isDeleted || msg.isOptimistic) return;
       dispatch(setReplyingTo(msg));
       setTimeout(() => {
         inputRef.current?.focus();
@@ -589,12 +644,15 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                     borderColor: theme.borderSubtle01Color,
                   },
                 ]}>
-                <LogIcon size={12.5} color={theme.placeholderTextColor} />
+                <LogIcon
+                  size={12.5}
+                  color={theme.placeholderTextColor}
+                  style={styles.logItemIcon}
+                />
                 <CustomText
                   fontSize={11.5}
                   lineHeight={15}
                   color={theme.secondaryTextColor}
-                  textAlign="center"
                   style={styles.logItemText}>
                   {logText}
                 </CustomText>
@@ -1145,8 +1203,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                 scaleTo={0.85}
                 onPress={() => {
                   const target = selectedMessage;
-                  setSelectedMessage(null);
-                  setEmojiPickerTarget(target);
+                  runAfterActionSheetDismiss(() => setEmojiPickerTarget(target));
                 }}
                 style={[
                   styles.quickEmojiBtn,
@@ -1185,8 +1242,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                 scaleTo={0.98}
                 onPress={() => {
                   const target = selectedMessage;
-                  setSelectedMessage(null);
-                  setForwardingMessage(target);
+                  runAfterActionSheetDismiss(() => setForwardingMessage(target));
                 }}
                 style={[
                   styles.actionRow,
@@ -1222,7 +1278,9 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                   }}
                   style={[
                     styles.actionRow,
-                    { borderBottomColor: theme.borderSubtle00Color },
+                    selectedMessage.sender !== currentUserId
+                      ? styles.noBottomBorder
+                      : { borderBottomColor: theme.borderSubtle00Color },
                   ]}>
                   <View
                     style={[
@@ -1244,11 +1302,12 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                       scaleTo={0.98}
                       onPress={() => {
                         const target = selectedMessage;
-                        setSelectedMessage(null);
-                        if (slug) {
-                          dispatch(fetchChatGroupDetails({ slug, groupId }));
-                        }
-                        setMessageInfoTarget(target);
+                        runAfterActionSheetDismiss(() => {
+                          if (slug) {
+                            dispatch(fetchChatGroupDetails({ slug, groupId }));
+                          }
+                          setMessageInfoTarget(target);
+                        });
                       }}
                       style={[
                         styles.actionRow,
@@ -1292,7 +1351,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                   <AnimatedScalePressable
                     scaleTo={0.98}
                     onPress={() => handleDeleteMsg(selectedMessage)}
-                    style={styles.actionRow}>
+                    style={[styles.actionRow, styles.noBottomBorder]}>
                     <View
                       style={[
                         styles.actionIconWrap,
@@ -1453,6 +1512,9 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     maxWidth: '90%',
   },
+  logItemIcon: {
+    marginTop: 1,
+  },
   logItemText: {
     flexShrink: 1,
   },
@@ -1573,6 +1635,9 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 11,
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  noBottomBorder: {
+    borderBottomWidth: 0,
   },
   actionIconWrap: {
     width: 34,

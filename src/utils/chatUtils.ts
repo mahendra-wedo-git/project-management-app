@@ -2,6 +2,7 @@ import * as RN from 'react-native';
 import { Linking, Share } from 'react-native';
 import { getBaseApi, resolveAssetUrl } from '../api/endpoints';
 import { authHeaders } from '../api/httpClient';
+import { stripHtml } from './htmlUtils';
 import type {
   ChatGroup,
   ChatGroupLog,
@@ -423,14 +424,7 @@ export function getMessagePreviewText(
   isDeleted?: boolean,
 ): string {
   if (isDeleted) return 'This message was deleted';
-  const stripped = (content || '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const stripped = stripHtml(content).replace(/\s+/g, ' ').trim();
   if (stripped) return stripped;
   const inlineImages = extractInlineImageSrcs(content);
   if (inlineImages.length > 0) {
@@ -540,8 +534,11 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
-export function openExternalUrl(url?: string | null): void {
-  const resolved = resolveChatMediaUrl(url);
+export function openExternalUrl(
+  url?: string | null,
+  workspaceSlug?: string | null,
+): void {
+  const resolved = resolveChatMediaUrl(url, workspaceSlug);
   if (!resolved) return;
   Linking.openURL(resolved).catch(() => {});
 }

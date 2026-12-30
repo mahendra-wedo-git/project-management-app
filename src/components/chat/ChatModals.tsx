@@ -21,6 +21,7 @@ import {
   Send,
   X,
 } from 'lucide-react-native';
+import { chatSocketService } from '../../api/chatSocketService';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import {
   addMembersToGroup,
@@ -122,7 +123,7 @@ export const ImagePreviewModal: React.FC<{
           {resolved ? (
             <AnimatedScalePressable
               scaleTo={0.9}
-              onPress={() => openExternalUrl(resolved)}
+              onPress={() => openExternalUrl(resolved, workspaceSlug)}
               style={styles.previewActionBtn}>
               <ExternalLink size={18} color="#FFFFFF" />
             </AnimatedScalePressable>
@@ -271,6 +272,15 @@ export const ForwardMessageModal: React.FC<{
 
   const handleForward = () => {
     if (!message || selectedIds.length === 0) return;
+    if (!chatSocketService.isConnected) {
+      dispatch(
+        showToast({
+          message: 'Not connected to live chat. Please try again.',
+          type: ToastType.failure,
+        }),
+      );
+      return;
+    }
     dispatch(
       forwardChatMessage({
         message,

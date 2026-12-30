@@ -1,7 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Animated,
-  Easing,
   RefreshControl,
   ScrollView,
   SectionList,
@@ -10,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   BellOff,
   Check,
@@ -37,7 +35,6 @@ import {
   togglePinChatGroup,
 } from '../../store/slices/chatSlice';
 import { showToast } from '../../store/slices/uiSlice';
-import { Shadows } from '../../theme/tokens';
 import { StateEnum, ToastType } from '../../types/enums';
 import type { ChatGroup, ChatMessage } from '../../types/models';
 import {
@@ -109,13 +106,30 @@ const ChatListRow = React.memo<ChatRowProps>(
     const hasUnread = unread > 0;
     const isTyping = Boolean(typingText);
 
-    const messagePreview = lastMessage
-      ? getMessagePreviewText(
-          lastMessage.content,
-          lastMessage.attachments,
-          lastMessage.isDeleted,
-        ) || 'Sent an attachment'
-      : 'No messages yet';
+    const messagePreview = useMemo(() => {
+      if (!lastMessage) return 'No messages yet';
+      if (lastMessage.isDeleted) return 'This message was deleted';
+      const ownPreview = getMessagePreviewText(
+        lastMessage.content,
+        lastMessage.attachments,
+        lastMessage.isDeleted,
+      );
+      if (ownPreview) return ownPreview;
+      if (lastMessage.isForwarded) {
+        const fwdPreview = lastMessage.forwardedFrom
+          ? getMessagePreviewText(
+              lastMessage.forwardedFrom.content,
+              lastMessage.forwardedFrom.attachments,
+              lastMessage.forwardedFrom.isDeleted,
+            )
+          : '';
+        return fwdPreview ? `Forwarded: ${fwdPreview}` : 'Forwarded message';
+      }
+      if ((lastMessage.attachments?.length ?? 0) > 0) {
+        return 'Sent an attachment';
+      }
+      return 'No messages yet';
+    }, [lastMessage]);
 
     const timestamp = lastMessage?.createdAt
       ? formatChatListTimestamp(lastMessage.createdAt)
@@ -273,7 +287,6 @@ const ChatListRow = React.memo<ChatRowProps>(
 
 export const ChatListScreen: React.FC = () => {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
   const navigation = useNavigation<Nav>();
 
@@ -301,47 +314,6 @@ export const ChatListScreen: React.FC = () => {
   const [memberFilter, setMemberFilter] = useState('');
   const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
   const [groupCreateError, setGroupCreateError] = useState<string | null>(null);
-  const [isScrolling, setIsScrolling] = useState(false);
-
-  const fabAnim = useRef(new Animated.Value(1)).current;
-  const scrollIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const handleScrollActivity = useCallback(() => {
-    setIsScrolling(prev => (prev ? prev : true));
-    if (scrollIdleTimerRef.current) {
-      clearTimeout(scrollIdleTimerRef.current);
-    }
-    scrollIdleTimerRef.current = setTimeout(() => {
-      setIsScrolling(false);
-      scrollIdleTimerRef.current = null;
-    }, 320);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (scrollIdleTimerRef.current) {
-        clearTimeout(scrollIdleTimerRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    const anim = isScrolling
-      ? Animated.timing(fabAnim, {
-          toValue: 0,
-          duration: 160,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        })
-      : Animated.spring(fabAnim, {
-          toValue: 1,
-          tension: 180,
-          friction: 14,
-          useNativeDriver: true,
-        });
-    anim.start();
-    return () => anim.stop();
-  }, [isScrolling, fabAnim]);
 
   const {
     control,
@@ -374,23 +346,21 @@ export const ChatListScreen: React.FC = () => {
   );
 
   const getGroupDisplay = useCallback(
-    (g: ChatGroup) => {
-      const display = getChatGroupDisplay(g, currentUserId, memberMap);
-      return {
-        ...display,
-        title: display.title.charAt(0).toUpperCase() + display.title.slice(1),
-      };
-    },
+    (g: ChatGroup) => getChatGroupDisplay(g, currentUserId, memberMap),
     [currentUserId, memberMap],
   );
 
   const allGroupsSorted = useMemo(() => {
     return Object.values(groupMap).sort((a, b) => {
-      const aTime =
+      const aStr =
         lastMessages[a.id]?.lastMessage?.createdAt || a.updatedAt || a.createdAt || '';
-      const bTime =
+      const bStr =
         lastMessages[b.id]?.lastMessage?.createdAt || b.updatedAt || b.createdAt || '';
-      return bTime.localeCompare(aTime);
+      const aMs = aStr ? Date.parse(aStr) : 0;
+      const bMs = bStr ? Date.parse(bStr) : 0;
+      const safeA = Number.isNaN(aMs) ? 0 : aMs;
+      const safeB = Number.isNaN(bMs) ? 0 : bMs;
+      return safeB - safeA;
     });
   }, [groupMap, lastMessages]);
 
@@ -494,7 +464,7 @@ export const ChatListScreen: React.FC = () => {
       return;
     }
     const res = await dispatch(
-      createChatGroup({ slug, members: [memberId], isPrivate: false }),
+      createChatGroup({ slug, members: [memberId], isPrivate: true }),
     );
     if (createChatGroup.fulfilled.match(res)) {
       setNewDmModal(false);
@@ -786,10 +756,6 @@ export const ChatListScreen: React.FC = () => {
             windowSize={7}
             removeClippedSubviews
             showsVerticalScrollIndicator={false}
-            scrollEventThrottle={16}
-            onScroll={handleScrollActivity}
-            onScrollBeginDrag={handleScrollActivity}
-            onMomentumScrollBegin={handleScrollActivity}
             refreshControl={
               <RefreshControl
                 refreshing={groupsState === StateEnum.loading}
@@ -860,45 +826,7 @@ export const ChatListScreen: React.FC = () => {
         </>
       )}
 
-      {/* Floating Compose Button positioned above floating tab bar (hides on scroll) */}
-      <Animated.View
-        pointerEvents={isScrolling ? 'none' : 'box-none'}
-        style={[
-          styles.fabWrap,
-          {
-            bottom: Math.max(insets.bottom, 12) + 74,
-            opacity: fabAnim,
-            transform: [
-              {
-                scale: fabAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0.6, 1],
-                }),
-              },
-              {
-                translateY: fabAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [14, 0],
-                }),
-              },
-            ],
-          },
-        ]}>
-        <AnimatedScalePressable
-          scaleTo={0.9}
-          onPress={() => {
-            setMemberFilter('');
-            setNewDmModal(true);
-          }}
-          accessibilityLabel="Start new message"
-          style={[
-            styles.fab,
-            Shadows.md,
-            { backgroundColor: theme.primaryColour },
-          ]}>
-          <MessageSquarePlus size={19} color="#FFFFFF" />
-        </AnimatedScalePressable>
-      </Animated.View>
+      {/* Action sheet / modal flow (header has New DM & Create Group buttons, avoiding FAB overlap over timestamps) */}
 
       {/* Long-press Group Action Sheet */}
       <ChatSheetModal
@@ -962,7 +890,7 @@ export const ChatListScreen: React.FC = () => {
                 setActionGroup(null);
                 navigation.navigate('ChatInfo', { groupId: gid });
               }}
-              style={styles.sheetActionRow}>
+              style={[styles.sheetActionRow, styles.noBottomBorder]}>
               <View
                 style={[
                   styles.sheetActionIcon,
@@ -1055,6 +983,8 @@ export const ChatListScreen: React.FC = () => {
         visible={newGroupModal}
         onClose={() => {
           setNewGroupModal(false);
+          reset({ name: '' });
+          setSelectedGroupMembers([]);
           setGroupCreateError(null);
         }}
         title="Create Group Chat"
@@ -1389,17 +1319,6 @@ const styles = StyleSheet.create({
     marginTop: 10,
     minWidth: 180,
   },
-  fabWrap: {
-    position: 'absolute',
-    right: 18,
-  },
-  fab: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   sheetActionsList: {
     gap: 2,
   },
@@ -1409,6 +1328,9 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 13,
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  noBottomBorder: {
+    borderBottomWidth: 0,
   },
   sheetActionIcon: {
     width: 36,

@@ -161,6 +161,13 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
     if (renameChatGroup.fulfilled.match(res)) {
       setRenameModal(false);
       dispatch(showToast({ message: 'Group renamed', type: ToastType.success }));
+    } else {
+      dispatch(
+        showToast({
+          message: (res.payload as string) || 'Failed to rename group',
+          type: ToastType.failure,
+        }),
+      );
     }
   };
 
@@ -205,7 +212,7 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
           text: 'Leave',
           style: 'destructive',
           onPress: async () => {
-            await dispatch(
+            const res = await dispatch(
               removeMemberFromGroup({
                 slug,
                 groupId: group.id,
@@ -213,7 +220,16 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                 currentUserId,
               }),
             );
-            navigation.navigate('HomeTabs');
+            if (removeMemberFromGroup.fulfilled.match(res)) {
+              navigation.navigate('HomeTabs');
+            } else {
+              dispatch(
+                showToast({
+                  message: (res.payload as string) || 'Could not leave group',
+                  type: ToastType.failure,
+                }),
+              );
+            }
           },
         },
       ],
@@ -228,15 +244,24 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
       {
         text: 'Remove',
         style: 'destructive',
-        onPress: () =>
-          dispatch(
+        onPress: async () => {
+          const res = await dispatch(
             removeMemberFromGroup({
               slug,
               groupId: group.id,
               userId: uid,
               currentUserId,
             }),
-          ),
+          );
+          if (removeMemberFromGroup.rejected.match(res)) {
+            dispatch(
+              showToast({
+                message: (res.payload as string) || 'Could not remove member',
+                type: ToastType.failure,
+              }),
+            );
+          }
+        },
       },
     ]);
   };
@@ -664,7 +689,7 @@ export const ChatInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                         <AnimatedScalePressable
                           key={att.id || idx}
                           scaleTo={0.98}
-                          onPress={() => openExternalUrl(rawUrl)}
+                          onPress={() => openExternalUrl(rawUrl, slug)}
                           style={[
                             styles.row,
                             !isLast && {
