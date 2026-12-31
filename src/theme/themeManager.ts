@@ -87,7 +87,7 @@ export function parseThemeMode(
     case THEME_KEYS.SYSTEM:
       return systemIsDark ? ThemeModeOption.dark : ThemeModeOption.light;
     default:
-      return ThemeModeOption.dark;
+      return ThemeModeOption.light;
   }
 }
 
@@ -106,7 +106,7 @@ export function serializeThemeMode(mode: ThemeModeOption): string {
     case ThemeModeOption.systemPreferences:
       return THEME_KEYS.SYSTEM;
     default:
-      return THEME_KEYS.DARK;
+      return THEME_KEYS.LIGHT;
   }
 }
 

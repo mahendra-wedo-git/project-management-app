@@ -19,8 +19,8 @@ describe('themeManager', () => {
     );
     expect(parseThemeMode(THEME_KEYS.CUSTOM, false)).toBe(ThemeModeOption.custom);
     expect(parseThemeMode(THEME_KEYS.SYSTEM, true)).toBe(ThemeModeOption.dark);
-    expect(parseThemeMode(undefined, false)).toBe(ThemeModeOption.dark);
-    expect(parseThemeMode(null, false)).toBe(ThemeModeOption.dark);
+    expect(parseThemeMode(undefined, false)).toBe(ThemeModeOption.light);
+    expect(parseThemeMode(null, false)).toBe(ThemeModeOption.light);
     expect(serializeThemeMode(ThemeModeOption.lightHighContrast)).toBe(
       THEME_KEYS.LIGHT_CONTRAST,
     );
