@@ -11,6 +11,7 @@ import {
   parseIsoDateParts,
 } from '../src/components/WheelDatePicker';
 import { WheelDurationPicker } from '../src/components/WheelDurationPicker';
+import { WheelPickerColumn } from '../src/components/WheelPickerColumn';
 
 const LIGHT_THEME = {
   isDark: false,
@@ -117,6 +118,10 @@ describe('WheelDatePicker & WheelDurationPicker', () => {
     });
 
     expect(getAllText(tree)).toContain('Dec 20, 2026');
+    const columnLabels = tree.root
+      .findAllByType(WheelPickerColumn)
+      .map(n => n.props.accessibilityLabel);
+    expect(columnLabels).toEqual(['Year', 'Month', 'Day']);
     const confirmBtn = findButtonByText(tree, 'Confirm');
     expect(confirmBtn).toBeDefined();
     await act(async () => confirmBtn!.props.onPress());

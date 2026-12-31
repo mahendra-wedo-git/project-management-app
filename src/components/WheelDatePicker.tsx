@@ -214,16 +214,20 @@ export const WheelDatePicker: React.FC<WheelDatePickerProps> = ({
 
         <View style={styles.columnsRow}>
           <WheelPickerColumn<number>
-            options={dayOptions}
-            selectedValue={draft.day}
-            onValueChange={nextDay =>
+            options={yearOptions}
+            selectedValue={draft.year}
+            onValueChange={nextYear =>
               setDraft(prev =>
-                clampDateParts({ ...prev, day: nextDay }, minParts, maxParts),
+                clampDateParts(
+                  { ...prev, year: nextYear },
+                  minParts,
+                  maxParts,
+                ),
               )
             }
-            width={68}
+            width={88}
             align="center"
-            accessibilityLabel="Day"
+            accessibilityLabel="Year"
           />
           <WheelPickerColumn<number>
             options={monthOptions}
@@ -242,20 +246,16 @@ export const WheelDatePicker: React.FC<WheelDatePickerProps> = ({
             accessibilityLabel="Month"
           />
           <WheelPickerColumn<number>
-            options={yearOptions}
-            selectedValue={draft.year}
-            onValueChange={nextYear =>
+            options={dayOptions}
+            selectedValue={draft.day}
+            onValueChange={nextDay =>
               setDraft(prev =>
-                clampDateParts(
-                  { ...prev, year: nextYear },
-                  minParts,
-                  maxParts,
-                ),
+                clampDateParts({ ...prev, day: nextDay }, minParts, maxParts),
               )
             }
-            width={88}
+            width={68}
             align="center"
-            accessibilityLabel="Year"
+            accessibilityLabel="Day"
           />
         </View>
       </View>

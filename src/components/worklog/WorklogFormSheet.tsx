@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   StyleSheet,
   TextInput,
   TouchableOpacity,
@@ -9,6 +10,7 @@ import {
 import {
   CalendarFold,
   Check,
+  ChevronDown,
   ChevronRight,
   Clock,
   FolderKanban,
@@ -38,7 +40,10 @@ import {
   validateWorklogDescription,
 } from '../../utils/worklogHelper';
 import { AppBottomSheet } from '../AppBottomSheet';
-import { CustomButton } from '../CustomButton';
+import {
+  SheetFooterActions,
+  getSheetCardSurface,
+} from '../BottomSheetPrimitives';
 import { CustomText } from '../CustomText';
 import { StateGroupIcon } from '../StateAndPriorityIcons';
 import { WheelDatePicker } from '../WheelDatePicker';
@@ -86,6 +91,7 @@ export const WorklogFormSheet: React.FC<WorklogFormSheetProps> = ({
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [picker, setPicker] = useState<PickerMode>(null);
+  const [descFocused, setDescFocused] = useState(false);
 
   const [projectQuery, setProjectQuery] = useState('');
   const [issueQuery, setIssueQuery] = useState('');
@@ -568,326 +574,378 @@ export const WorklogFormSheet: React.FC<WorklogFormSheetProps> = ({
     </>
   );
 
+  const hasDuration = parsedHours > 0 || parsedMinutes > 0;
+  const projectDisplayName =
+    selectedProject?.name ||
+    worklog?.project_details?.name ||
+    worklog?.project_name ||
+    '';
+  const subtleIconBg = theme.isDark
+    ? 'rgba(255, 255, 255, 0.08)'
+    : '#F1F5F9';
+
   return (
     <AppBottomSheet
       visible={visible}
       onClose={picker !== null ? () => setPicker(null) : onClose}
       title={isUpdate ? 'Update Worklog' : 'Create Worklog'}
-      snapPoints={['90%']}
-      overlays={pickerOverlays}>
-      {/* Worklog Type & Date Row */}
-        <View style={styles.chipRow}>
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => setPicker('type')}
-            style={[
-              styles.chip,
-              {
-                borderColor: typeError
-                  ? theme.textErrorColor
-                  : theme.borderSubtle01Color,
-                backgroundColor: theme.secondaryBackgroundDefaultColor,
-              },
-            ]}>
+      snapPoints={['86%']}
+      overlays={pickerOverlays}
+      footer={
+        <SheetFooterActions
+          secondaryLabel={isTicketScoped ? 'Cancel' : 'Discard'}
+          onSecondaryPress={onClose}
+          primaryLabel={saving ? 'Saving...' : isUpdate ? 'Update' : 'Save'}
+          primaryLoading={saving}
+          onPrimaryPress={handleSave}
+        />
+      }>
+      {/* Top Row: Worklog Type & Log Date */}
+      <View style={styles.chipRow}>
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => setPicker('type')}
+          style={[
+            styles.topChip,
+            getSheetCardSurface({
+              isDark: theme.isDark,
+              active: Boolean(worklogType) && !typeError,
+              activeBg: selectedTypeMeta
+                ? `${selectedTypeMeta.color}14`
+                : undefined,
+              activeBorder: selectedTypeMeta
+                ? `${selectedTypeMeta.color}40`
+                : undefined,
+            }),
+            typeError && { borderColor: theme.textErrorColor },
+          ]}>
+          <View style={styles.chipInner}>
             <SelectedTypeIcon
-              size={14}
+              size={15}
+              strokeWidth={2}
               color={selectedTypeMeta?.color ?? theme.tertiaryTextColor}
             />
             <CustomText
-              variant="XSmall"
-              weight="Medium"
+              variant="Small"
+              weight={worklogType ? 'Semibold' : 'Medium'}
               color={
                 worklogType
                   ? theme.primaryTextColor
                   : theme.placeholderTextColor
               }
-              numberOfLines={1}>
+              numberOfLines={1}
+              style={styles.topChipText}>
               {selectedTypeMeta?.title ?? 'Select Type'}
             </CustomText>
-          </TouchableOpacity>
+          </View>
+          <ChevronDown size={14} color={theme.placeholderTextColor} />
+        </TouchableOpacity>
 
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => setPicker('date')}
-            style={[
-              styles.chip,
-              {
-                borderColor: dateError
-                  ? theme.textErrorColor
-                  : theme.borderSubtle01Color,
-                backgroundColor: theme.secondaryBackgroundDefaultColor,
-              },
-            ]}>
-            <CalendarFold size={14} color={theme.tertiaryTextColor} />
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => setPicker('date')}
+          style={[
+            styles.topChip,
+            getSheetCardSurface({ isDark: theme.isDark }),
+            dateError && { borderColor: theme.textErrorColor },
+          ]}>
+          <View style={styles.chipInner}>
+            <CalendarFold
+              size={15}
+              strokeWidth={2}
+              color={theme.primaryColour}
+            />
             <CustomText
-              variant="XSmall"
-              weight="Medium"
-              color={theme.primaryTextColor}>
+              variant="Small"
+              weight="Semibold"
+              color={theme.primaryTextColor}
+              numberOfLines={1}
+              style={[styles.topChipText, styles.tabularText]}>
               {formatWorklogDate(date)}
             </CustomText>
-          </TouchableOpacity>
-        </View>
-        {typeError ? (
-          <CustomText
-            variant="XSmall"
-            color={theme.textErrorColor}
-            style={styles.errorText}>
-            {typeError}
-          </CustomText>
-        ) : null}
-        {dateError ? (
-          <CustomText
-            variant="XSmall"
-            color={theme.textErrorColor}
-            style={styles.errorText}>
-            {dateError}
-          </CustomText>
-        ) : null}
-
-        {/* Total Working Time Wheel Trigger */}
+          </View>
+          <ChevronDown size={14} color={theme.placeholderTextColor} />
+        </TouchableOpacity>
+      </View>
+      {typeError ? (
         <CustomText
           variant="XSmall"
-          weight="Semibold"
-          color={theme.secondaryTextColor}
-          style={styles.fieldLabel}>
-          Total working time *
+          color={theme.textErrorColor}
+          style={styles.errorText}>
+          {typeError}
         </CustomText>
-        <TouchableOpacity
-          activeOpacity={0.76}
-          accessibilityRole="button"
-          accessibilityLabel="Select working time"
-          onPress={() => setPicker('duration')}
-          style={[
-            styles.timeTrigger,
-            {
-              borderColor: timeError
-                ? theme.textErrorColor
-                : theme.borderSubtle01Color,
-              backgroundColor: theme.secondaryBackgroundDefaultColor,
-            },
-          ]}>
-          <View style={styles.timeTriggerLeft}>
-            <View
-              style={[
-                styles.timeIconWrap,
-                {
-                  backgroundColor:
-                    parsedHours > 0 || parsedMinutes > 0
-                      ? theme.isDark
-                        ? 'rgba(63, 118, 255, 0.2)'
-                        : 'rgba(63, 118, 255, 0.1)'
-                      : theme.isDark
-                      ? 'rgba(255, 255, 255, 0.06)'
-                      : '#FFFFFF',
-                },
-              ]}>
-              <Clock
-                size={16}
-                color={
-                  parsedHours > 0 || parsedMinutes > 0
-                    ? theme.primaryColour
-                    : theme.placeholderTextColor
-                }
-              />
-            </View>
-            <View style={styles.timeReadoutInline}>
-              <CustomText
-                variant="Medium"
-                weight="Semibold"
-                overrideColor
-                color={
-                  parsedHours > 0 || parsedMinutes > 0
-                    ? theme.primaryTextColor
-                    : theme.placeholderTextColor
-                }
-                style={styles.tabularText}>
-                {`${parsedHours}hr : ${String(parsedMinutes).padStart(2, '0')}min`}
-              </CustomText>
-            </View>
-          </View>
-          <ChevronRight size={17} color={theme.placeholderTextColor} />
-        </TouchableOpacity>
-        {timeError ? (
-          <CustomText
-            variant="XSmall"
-            color={theme.textErrorColor}
-            style={styles.errorText}>
-            {timeError}
-          </CustomText>
-        ) : null}
+      ) : null}
+      {dateError ? (
+        <CustomText
+          variant="XSmall"
+          color={theme.textErrorColor}
+          style={styles.errorText}>
+          {dateError}
+        </CustomText>
+      ) : null}
 
-        {/* Description */}
-        <View style={styles.descHeader}>
+      {/* Total working time * */}
+      <CustomText
+        variant="XSmall"
+        weight="Semibold"
+        color={theme.secondaryTextColor}
+        style={styles.fieldLabel}>
+        Total working time *
+      </CustomText>
+      <TouchableOpacity
+        activeOpacity={0.76}
+        accessibilityRole="button"
+        accessibilityLabel="Select working time"
+        onPress={() => setPicker('duration')}
+        style={[
+          styles.timeTrigger,
+          getSheetCardSurface({
+            isDark: theme.isDark,
+            active: hasDuration && !timeError,
+          }),
+          timeError && { borderColor: theme.textErrorColor },
+        ]}>
+        <View style={styles.timeTriggerLeft}>
+          <View
+            style={[
+              styles.timeIconWrap,
+              {
+                backgroundColor: hasDuration
+                  ? theme.primaryColour
+                  : subtleIconBg,
+              },
+            ]}>
+            <Clock
+              size={16}
+              strokeWidth={2.2}
+              color={hasDuration ? '#FFFFFF' : theme.tertiaryTextColor}
+            />
+          </View>
+          <CustomText
+            variant="Medium"
+            weight="Semibold"
+            overrideColor
+            color={
+              hasDuration
+                ? theme.primaryTextColor
+                : theme.placeholderTextColor
+            }
+            style={styles.tabularText}>
+            {`${parsedHours}hr : ${String(parsedMinutes).padStart(2, '0')}min`}
+          </CustomText>
+        </View>
+        <View style={styles.timeTriggerRight}>
           <CustomText
             variant="XSmall"
             weight="Semibold"
-            color={theme.secondaryTextColor}>
-            Description *
+            color={
+              hasDuration ? theme.primaryColour : theme.placeholderTextColor
+            }>
+            {hasDuration ? 'Edit' : 'Pick'}
           </CustomText>
+          <ChevronRight
+            size={15}
+            color={
+              hasDuration ? theme.primaryColour : theme.placeholderTextColor
+            }
+          />
+        </View>
+      </TouchableOpacity>
+      {timeError ? (
+        <CustomText
+          variant="XSmall"
+          color={theme.textErrorColor}
+          style={styles.errorText}>
+          {timeError}
+        </CustomText>
+      ) : null}
+
+      {/* Description * */}
+      <View style={styles.descHeader}>
+        <CustomText
+          variant="XSmall"
+          weight="Semibold"
+          color={theme.secondaryTextColor}>
+          Description *
+        </CustomText>
+        <View
+          style={[
+            styles.wordBadge,
+            {
+              backgroundColor:
+                wordCount >= 5
+                  ? theme.isDark
+                    ? 'rgba(22, 163, 74, 0.2)'
+                    : 'rgba(22, 163, 74, 0.1)'
+                  : submitted
+                  ? theme.isDark
+                    ? 'rgba(220, 38, 38, 0.2)'
+                    : 'rgba(220, 38, 38, 0.08)'
+                  : subtleIconBg,
+            },
+          ]}>
+          {wordCount >= 5 ? (
+            <Check size={11} strokeWidth={2.8} color="#16A34A" />
+          ) : null}
           <CustomText
             variant="XSmall"
+            fontSize={11}
+            weight="Semibold"
+            overrideColor
             color={
               wordCount >= 5
-                ? theme.tertiaryTextColor
+                ? '#16A34A'
                 : submitted
                 ? theme.textErrorColor
                 : theme.tertiaryTextColor
             }>
-            {`${wordCount}/5 words min`}
+            {wordCount >= 5 ? `${wordCount} words` : `${wordCount}/5 words`}
           </CustomText>
         </View>
-        <View
-          style={[
-            styles.descBox,
-            {
-              borderColor: descError
-                ? theme.textErrorColor
-                : theme.borderSubtle01Color,
-              backgroundColor: theme.primaryBackgroundDefaultColor,
-            },
-          ]}>
-          <TextInput
-            value={description}
-            onChangeText={setDescription}
-            multiline
-            textAlignVertical="top"
-            placeholder="Describe what you worked on, key changes, or progress..."
-            placeholderTextColor={theme.placeholderTextColor}
-            style={[styles.descInput, { color: theme.primaryTextColor }]}
-          />
-        </View>
-        {descError ? (
+      </View>
+      <View
+        style={[
+          styles.descBox,
+          getSheetCardSurface({ isDark: theme.isDark }),
+          descFocused && { borderColor: theme.primaryColour },
+          descError && { borderColor: theme.textErrorColor },
+        ]}>
+        <TextInput
+          value={description}
+          onChangeText={setDescription}
+          onFocus={() => setDescFocused(true)}
+          onBlur={() => setDescFocused(false)}
+          multiline
+          textAlignVertical="top"
+          placeholder="Describe what you worked on, key changes, or progress..."
+          placeholderTextColor={theme.placeholderTextColor}
+          style={[styles.descInput, { color: theme.primaryTextColor }]}
+        />
+      </View>
+      {descError ? (
+        <CustomText
+          variant="XSmall"
+          color={theme.textErrorColor}
+          style={styles.errorText}>
+          {descError}
+        </CustomText>
+      ) : null}
+
+      {/* Properties */}
+      {!isTicketScoped ? (
+        <>
           <CustomText
             variant="XSmall"
-            color={theme.textErrorColor}
-            style={styles.errorText}>
-            {descError}
+            weight="Semibold"
+            color={theme.secondaryTextColor}
+            style={styles.fieldLabel}>
+            Properties
           </CustomText>
-        ) : null}
+          <View style={styles.chipRow}>
+            <View
+              style={[
+                styles.propChip,
+                getSheetCardSurface({
+                  isDark: theme.isDark,
+                  active: Boolean(projectDisplayName),
+                }),
+              ]}>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => setPicker('project')}
+                style={styles.chipInner}>
+                <FolderKanban
+                  size={14}
+                  strokeWidth={2}
+                  color={
+                    projectDisplayName
+                      ? theme.primaryColour
+                      : theme.tertiaryTextColor
+                  }
+                />
+                <CustomText
+                  variant="XSmall"
+                  weight={projectDisplayName ? 'Semibold' : 'Medium'}
+                  color={
+                    projectDisplayName
+                      ? theme.primaryTextColor
+                      : theme.placeholderTextColor
+                  }
+                  numberOfLines={1}
+                  style={styles.chipText}>
+                  {projectDisplayName || 'Project'}
+                </CustomText>
+              </TouchableOpacity>
+              {projectId ? (
+                <TouchableOpacity
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  onPress={() => {
+                    setProjectId('');
+                    setIssueId('');
+                    setSelectedIssueLabel('');
+                    setSelectedIssueColor('');
+                  }}>
+                  <X size={13} color={theme.tertiaryTextColor} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
 
-        {/* Workspace Mode Properties: Project & Ticket */}
-        {!isTicketScoped ? (
-          <>
-            <CustomText
-              variant="XSmall"
-              weight="Semibold"
-              color={theme.secondaryTextColor}
-              style={styles.fieldLabel}>
-              Properties
-            </CustomText>
-            <View style={styles.chipRow}>
+            {projectId ? (
               <View
                 style={[
-                  styles.chip,
-                  {
-                    borderColor: theme.borderSubtle01Color,
-                    backgroundColor: theme.secondaryBackgroundDefaultColor,
-                  },
+                  styles.propChip,
+                  getSheetCardSurface({
+                    isDark: theme.isDark,
+                    active: Boolean(issueId),
+                  }),
                 ]}>
                 <TouchableOpacity
                   activeOpacity={0.75}
-                  onPress={() => setPicker('project')}
+                  onPress={() => setPicker('issue')}
                   style={styles.chipInner}>
-                  <FolderKanban size={14} color={theme.tertiaryTextColor} />
+                  {selectedIssueColor ? (
+                    <View
+                      style={[
+                        styles.issueDot,
+                        { backgroundColor: selectedIssueColor },
+                      ]}
+                    />
+                  ) : (
+                    <Layers
+                      size={14}
+                      strokeWidth={2}
+                      color={theme.tertiaryTextColor}
+                    />
+                  )}
                   <CustomText
                     variant="XSmall"
-                    weight="Medium"
+                    weight={issueId ? 'Semibold' : 'Medium'}
                     color={
-                      selectedProject || worklog?.project_name
+                      issueId
                         ? theme.primaryTextColor
                         : theme.placeholderTextColor
                     }
                     numberOfLines={1}
                     style={styles.chipText}>
-                    {selectedProject?.name ||
-                      worklog?.project_details?.name ||
-                      worklog?.project_name ||
-                      'Project'}
+                    {selectedIssueLabel || 'Add Ticket'}
                   </CustomText>
                 </TouchableOpacity>
-                {projectId ? (
+                {issueId ? (
                   <TouchableOpacity
                     hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                     onPress={() => {
-                      setProjectId('');
                       setIssueId('');
                       setSelectedIssueLabel('');
+                      setSelectedIssueColor('');
                     }}>
                     <X size={13} color={theme.tertiaryTextColor} />
                   </TouchableOpacity>
                 ) : null}
               </View>
-
-              {projectId ? (
-                <View
-                  style={[
-                    styles.chip,
-                    {
-                      borderColor: theme.borderSubtle01Color,
-                      backgroundColor: theme.secondaryBackgroundDefaultColor,
-                    },
-                  ]}>
-                  <TouchableOpacity
-                    activeOpacity={0.75}
-                    onPress={() => setPicker('issue')}
-                    style={styles.chipInner}>
-                    {selectedIssueColor ? (
-                      <View
-                        style={[
-                          styles.issueDot,
-                          { backgroundColor: selectedIssueColor },
-                        ]}
-                      />
-                    ) : (
-                      <Layers size={14} color={theme.tertiaryTextColor} />
-                    )}
-                    <CustomText
-                      variant="XSmall"
-                      weight="Medium"
-                      color={
-                        issueId
-                          ? theme.primaryTextColor
-                          : theme.placeholderTextColor
-                      }
-                      numberOfLines={1}
-                      style={styles.chipText}>
-                      {selectedIssueLabel || 'Add Ticket'}
-                    </CustomText>
-                  </TouchableOpacity>
-                  {issueId ? (
-                    <TouchableOpacity
-                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                      onPress={() => {
-                        setIssueId('');
-                        setSelectedIssueLabel('');
-                        setSelectedIssueColor('');
-                      }}>
-                      <X size={13} color={theme.tertiaryTextColor} />
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-              ) : null}
-            </View>
-          </>
-        ) : null}
-
-        {/* Footer Buttons */}
-        <View style={styles.footerRow}>
-          <CustomButton
-            text={isTicketScoped ? 'Cancel' : 'Discard'}
-            filled={false}
-            borderColor={theme.borderSubtle01Color}
-            textColor={theme.primaryTextColor}
-            onPress={onClose}
-            style={styles.footerBtn}
-          />
-          <CustomButton
-            text={saving ? 'Saving...' : isUpdate ? 'Update' : 'Save'}
-            loading={saving}
-            onPress={handleSave}
-            style={styles.footerBtn}
-          />
-        </View>
+            ) : null}
+          </View>
+        </>
+      ) : null}
     </AppBottomSheet>
   );
 };
@@ -896,28 +954,48 @@ const styles = StyleSheet.create({
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 8,
+    gap: 10,
+    marginBottom: 4,
   },
-  chip: {
+  topChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 42,
+    ...Platform.select({
+      ios: { borderCurve: 'continuous' },
+      default: {},
+    }),
+  },
+  topChipText: {
+    flexShrink: 1,
+  },
+  propChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    height: 38,
     maxWidth: '100%',
+    ...Platform.select({
+      ios: { borderCurve: 'continuous' },
+      default: {},
+    }),
   },
   chipInner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
     flexShrink: 1,
   },
   chipText: {
     flexShrink: 1,
-    maxWidth: 180,
+    maxWidth: 185,
   },
   issueDot: {
     width: 8,
@@ -925,17 +1003,21 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   fieldLabel: {
-    marginTop: 10,
-    marginBottom: 6,
+    marginTop: 14,
+    marginBottom: 7,
+    letterSpacing: 0.15,
   },
   timeTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderWidth: 1,
     borderRadius: 12,
     height: 52,
     paddingHorizontal: 10,
+    ...Platform.select({
+      ios: { borderCurve: 'continuous' },
+      default: {},
+    }),
   },
   timeTriggerLeft: {
     flexDirection: 'row',
@@ -948,72 +1030,54 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
+    ...Platform.select({
+      ios: { borderCurve: 'continuous' },
+      default: {},
+    }),
   },
-  timeReadoutInline: {
+  timeTriggerRight: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 2,
+    paddingRight: 2,
   },
   tabularText: {
     fontVariant: ['tabular-nums'],
     letterSpacing: -0.1,
-  },
-  timeContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 10,
-    height: 46,
-  },
-  timeHalf: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    gap: 6,
-  },
-  timeInput: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: '600',
-    paddingVertical: 0,
-    textAlignVertical: 'center',
-    includeFontPadding: false,
-  },
-  timeDivider: {
-    width: 1,
-    height: 24,
   },
   descHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 14,
-    marginBottom: 6,
+    marginBottom: 7,
+  },
+  wordBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
   },
   descBox: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    minHeight: 118,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    minHeight: 122,
+    ...Platform.select({
+      ios: { borderCurve: 'continuous' },
+      default: {},
+    }),
   },
   descInput: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 14.5,
+    lineHeight: 21,
     minHeight: 98,
     paddingVertical: 0,
   },
   errorText: {
     marginTop: 4,
-  },
-  footerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 18,
-  },
-  footerBtn: {
-    flex: 1,
   },
   searchBox: {
     flexDirection: 'row',
