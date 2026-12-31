@@ -25,10 +25,6 @@ import Svg, { Circle, G, Line, Path, Text as SvgText } from 'react-native-svg';
 import { APIs } from '../../api/endpoints';
 import { apiRequest } from '../../api/httpClient';
 import { ImageAssets } from '../../assets';
-import {
-  AnimatedListItem,
-  AnimatedScalePressable,
-} from '../../components/AnimatedListPrimitives';
 import { MemberAvatar } from '../../components/Avatar';
 import { AppBottomSheet } from '../../components/AppBottomSheet';
 import { CustomText } from '../../components/CustomText';
@@ -42,7 +38,7 @@ import { RecentActivitySection } from '../../components/RecentActivitySection';
 import { GlobalSearchSheet } from '../../sheets/GlobalSearchSheet';
 import { WorkspaceSwitcherSheet } from '../../sheets/WorkspaceSwitcherSheet';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
-import { ErrorScale, getPaletteColor } from '../../theme/colors';
+import { getPaletteColor } from '../../theme/colors';
 import { BorderRadius, BorderWidth, Shadows } from '../../theme/tokens';
 import {
   fetchDashboard,
@@ -53,7 +49,7 @@ import {
 import { fetchProjects } from '../../store/slices/projectsSlice';
 import { fetchUserActivity } from '../../store/slices/profileSlice';
 import { HttpMethod, StateEnum } from '../../types/enums';
-import { MONTH_LIST, formatMonthDay } from '../../utils/timeManager';
+import { MONTH_LIST } from '../../utils/timeManager';
 import type { HomeTabParamList, RootStackParamList } from '../../navigation/types';
 
 type Nav = CompositeNavigationProp<
@@ -94,31 +90,6 @@ function capitalizeLabel(value?: string | null): string {
     return 'State';
   }
   return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
-function getOverdueDaysLabel(dateStr?: string | null): string {
-  if (!dateStr) {
-    return '0d';
-  }
-  const dateOnlyMatch = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
-  const target = dateOnlyMatch
-    ? new Date(
-      Number(dateOnlyMatch[1]),
-      Number(dateOnlyMatch[2]) - 1,
-      Number(dateOnlyMatch[3]),
-    )
-    : new Date(dateStr);
-  if (Number.isNaN(target.getTime())) {
-    return '0d';
-  }
-  target.setHours(0, 0, 0, 0);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const diffDays = Math.max(
-    0,
-    Math.round((today.getTime() - target.getTime()) / (1000 * 60 * 60 * 24)),
-  );
-  return `${diffDays}d`;
 }
 
 function extractWeeklyClosedCounts(completedIssues: any[]): number[] {
@@ -676,24 +647,6 @@ export const DashboardScreen: React.FC = () => {
     minute: '2-digit',
   });
 
-  const overdueIssues = useMemo(() => {
-    const raw: any[] = dashboardData.overdue_issues ?? [];
-    const seen = new Set<string>();
-    return raw.filter(issue => {
-      if (!issue || typeof issue !== 'object') {
-        return false;
-      }
-      const key = issue.id
-        ? String(issue.id)
-        : `${issue.project_id ?? issue.project ?? ''}-${issue.sequence_id ?? ''}-${issue.name ?? ''}`;
-      if (seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
-  }, [dashboardData.overdue_issues]);
-
   const favoriteProjectsCount = useMemo(
     () => projects.filter(p => Boolean(p.is_favorite)).length,
     [projects],
@@ -724,16 +677,12 @@ export const DashboardScreen: React.FC = () => {
     [issuesClosedByMonth.completed_issues],
   );
 
-  const overdueHeaderBg = theme.isDark
-    ? 'rgba(220, 62, 62, 0.14)'
-    : ErrorScale[20];
   const hasDashboardData =
     dashboardData &&
     (dashboardData.assigned_issues_count !== undefined ||
       dashboardData.pending_issues_count !== undefined ||
       dashboardData.completed_issues_count !== undefined ||
-      Array.isArray(dashboardData.state_distribution) ||
-      Array.isArray(dashboardData.overdue_issues));
+      Array.isArray(dashboardData.state_distribution));
   const hasClosedData = Array.isArray(issuesClosedByMonth?.completed_issues);
 
   const isDashboardLoading =
@@ -1087,116 +1036,6 @@ export const DashboardScreen: React.FC = () => {
             })
           }
         />
-
-        {/* Overdue Tickets */}
-        <View style={styles.section}>
-          <CustomText variant="Medium" weight="Semibold" style={styles.mb10}>
-            Overdue Tickets
-          </CustomText>
-          <View
-            style={[
-              styles.box,
-              Shadows.raised100,
-              {
-                backgroundColor: theme.primaryBackgroundDefaultColor,
-                borderColor: theme.borderSubtle01Color,
-              },
-            ]}>
-            <View
-              style={[
-                styles.overdueHeaderRow,
-                { backgroundColor: overdueHeaderBg },
-              ]}>
-              <CustomText
-                variant="Small"
-                weight="Semibold"
-                style={styles.overdueColDays}>
-                Overdue
-              </CustomText>
-              <CustomText
-                variant="Small"
-                weight="Semibold"
-                style={styles.overdueColIssue}>
-                Ticket
-              </CustomText>
-              <CustomText
-                variant="Small"
-                weight="Semibold"
-                textAlign="right"
-                style={styles.overdueColDate}>
-                Due Date
-              </CustomText>
-            </View>
-
-            {isDashboardLoading ? (
-              Array.from({ length: 4 }).map((_, idx) => (
-                <View key={`overdue-skeleton-${idx}`} style={styles.overdueRow}>
-                  <View style={styles.overdueColDays}>
-                    <ShimmerBox height={14} width={38} borderRadius={4} />
-                  </View>
-                  <View style={styles.overdueColIssue}>
-                    <ShimmerBox height={14} width="84%" borderRadius={4} />
-                  </View>
-                  <View style={[styles.overdueColDate, styles.overdueSkeletonDate]}>
-                    <ShimmerBox height={14} width={48} borderRadius={4} />
-                  </View>
-                </View>
-              ))
-            ) : overdueIssues.length === 0 ? (
-              <View style={styles.emptyCardContent}>
-                <CustomText variant="Small" color={theme.placeholderTextColor}>
-                  No overdue tickets
-                </CustomText>
-              </View>
-            ) : (
-              overdueIssues.slice(0, 5).map((issue, idx) => (
-                <AnimatedListItem
-                  key={`${issue.id}-${idx}`}
-                  index={idx}
-                  staggerMs={35}
-                  maxStaggerIndex={4}
-                  translateY={8}>
-                  <AnimatedScalePressable
-                    scaleTo={0.985}
-                    onPress={() =>
-                      navigation.navigate('IssueDetail', {
-                        projectId:
-                          issue.project_id ??
-                          issue.project ??
-                          issue.project_detail?.id,
-                        issueId: issue.id,
-                        title: `${issue.project__identifier ??
-                          issue.project_detail?.identifier ??
-                          ''
-                          }-${issue.sequence_id ?? ''}`,
-                      })
-                    }
-                    style={styles.overdueRow}>
-                    <CustomText
-                      variant="Small"
-                      weight="Medium"
-                      color={theme.textErrorColor}
-                      style={styles.overdueColDays}>
-                      {getOverdueDaysLabel(issue.target_date)}
-                    </CustomText>
-                    <CustomText
-                      variant="Small"
-                      numberOfLines={1}
-                      style={styles.overdueColIssue}>
-                      {issue.name}
-                    </CustomText>
-                    <CustomText
-                      variant="Small"
-                      textAlign="right"
-                      style={styles.overdueColDate}>
-                      {formatMonthDay(issue.target_date)}
-                    </CustomText>
-                  </AnimatedScalePressable>
-                </AnimatedListItem>
-              ))
-            )}
-          </View>
-        </View>
       </ScrollView>
 
       <WorkspaceSwitcherSheet
@@ -1357,31 +1196,6 @@ const styles = StyleSheet.create({
     borderWidth: BorderWidth.hairline,
     borderRadius: BorderRadius.lg,
     overflow: 'hidden',
-  },
-  overdueHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-  },
-  overdueRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-  },
-  overdueColDays: {
-    width: 64,
-  },
-  overdueColIssue: {
-    flex: 1,
-    marginHorizontal: 8,
-  },
-  overdueColDate: {
-    width: 72,
-  },
-  overdueSkeletonDate: {
-    alignItems: 'flex-end',
   },
   emptyCardContent: {
     paddingHorizontal: 14,

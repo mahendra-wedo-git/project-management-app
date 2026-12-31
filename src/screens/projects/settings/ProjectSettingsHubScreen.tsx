@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Alert,
+  Platform,
   ScrollView,
   StyleSheet,
+  TextInput,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { AppBottomSheet } from '../../../components/AppBottomSheet';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Trash2 } from 'lucide-react-native';
+import { Plus, Search, Trash2, X } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../../navigation/types';
 import { useAppDispatch, useAppSelector, useTheme } from '../../../store/hooks';
@@ -17,10 +20,7 @@ import {
 } from '../../../store/slices/projectsSlice';
 import { showToast } from '../../../store/slices/uiSlice';
 import { CRUD, ToastType } from '../../../types/enums';
-import {
-  WORKSPACE_ROLE_LEVELS,
-  workspaceRoleLabel,
-} from '../../../utils/issueNormalizer';
+import { WORKSPACE_ROLE_LEVELS } from '../../../utils/issueNormalizer';
 import {
   canAccessAnyProjectSettings,
   canEditProjectSettings,
@@ -37,6 +37,7 @@ import { Avatar } from '../../../components/Avatar';
 import { CustomAppBar } from '../../../components/CustomAppBar';
 import { CustomText } from '../../../components/CustomText';
 import { EmptyState } from '../../../components/EmptyState';
+import { RoleBadge } from '../../../components/RoleBadge';
 import { SwipeableTabs } from '../../../components/SwipeableTabs';
 import { ProjectSettingsAutomationsPanel } from './ProjectSettingsAutomationsScreen';
 import { ProjectSettingsControlPanel } from './ProjectSettingsControlScreen';
@@ -81,11 +82,38 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
 
   const [selectedTab, setSelectedTab] = useState<number>(0);
   const [inviteModalVisible, setInviteModalVisible] = useState(false);
+  const [memberSearch, setMemberSearch] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
 
   const memberIds = new Set(projectMembers.map(m => m.member?.id));
   const availableToAdd = workspaceMembers.filter(
     wm => wm.member?.id && !memberIds.has(wm.member.id),
   );
+
+  const filteredProjectMembers = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return projectMembers;
+    return projectMembers.filter(pm => {
+      const fullName = `${pm.member?.first_name || ''} ${pm.member?.last_name || ''}`.toLowerCase();
+      const display = String(pm.member?.display_name || '').toLowerCase();
+      const email = String(pm.member?.email || '').toLowerCase();
+      return fullName.includes(q) || display.includes(q) || email.includes(q);
+    });
+  }, [projectMembers, memberSearch]);
+
+  // Theme tokens synced with Timely global palette
+  const listCanvasBg = theme.isDark
+    ? theme.primaryBackgroundDefaultColor
+    : theme.secondaryBackgroundDefaultColor;
+  const cardBg = theme.isDark
+    ? theme.secondaryBackgroundDefaultColor
+    : theme.primaryBackgroundDefaultColor;
+  const subtleBg = theme.isDark
+    ? theme.tertiaryBackgroundDefaultColor
+    : theme.secondaryBackgroundDefaultColor;
+  const deleteBg = theme.isDark
+    ? 'rgba(220, 62, 62, 0.16)'
+    : theme.errorBackgroundColor;
 
   const handleAddMember = async (memberId: string) => {
     if (!slug || !isAdmin) return;
@@ -132,76 +160,188 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
   };
 
   const renderMembersTab = () => (
-    <View style={styles.flex}>
-      <ScrollView contentContainerStyle={styles.membersList}>
-        {projectMembers.map((pm, idx) => {
-          const name =
-            pm.member?.display_name ||
-            `${pm.member?.first_name || ''} ${pm.member?.last_name || ''}`.trim() ||
-            pm.member?.email ||
-            'Member';
-          const memberRoleCode = Number(pm.role ?? 0);
-          const isMe = pm.member?.id === currentUserId;
-          return (
-            <AnimatedListItem
-              key={pm.id}
-              index={idx}
-              staggerMs={32}
-              maxStaggerIndex={9}
-              translateY={10}>
-              <View
-                style={[
-                  styles.memberCard,
-                  {
-                    backgroundColor: theme.secondaryBackgroundDefaultColor,
-                    borderColor: theme.borderSubtle01Color,
-                  },
-                ]}>
-                <Avatar
-                  name={name}
-                  uri={pm.member?.avatar_url || pm.member?.avatar}
-                  size={36}
-                />
-                <View style={styles.memberInfo}>
-                  <CustomText variant="Medium" weight="Medium">
-                    {name}
-                    {isMe ? ' (You)' : ''}
-                  </CustomText>
-                  <CustomText variant="XSmall" color={theme.placeholderTextColor}>
-                    {pm.member?.email || ''}
-                  </CustomText>
-                </View>
+    <View style={[styles.flex, { backgroundColor: listCanvasBg }]}>
+      {/* Search Bar */}
+      <View
+        style={[
+          styles.searchWrap,
+          {
+            backgroundColor: theme.primaryBackgroundDefaultColor,
+            borderBottomColor: theme.borderSubtle01Color,
+          },
+        ]}>
+        <View
+          style={[
+            styles.searchBox,
+            {
+              backgroundColor: searchFocused
+                ? theme.primaryBackgroundDefaultColor
+                : subtleBg,
+              borderColor: searchFocused
+                ? theme.primaryColour
+                : theme.borderSubtle01Color,
+            },
+          ]}>
+          <Search
+            size={15.5}
+            strokeWidth={2}
+            color={searchFocused ? theme.primaryColour : theme.tertiaryTextColor}
+          />
+          <TextInput
+            value={memberSearch}
+            onChangeText={setMemberSearch}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
+            placeholder="Search project members..."
+            placeholderTextColor={theme.placeholderTextColor}
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={[styles.searchInput, { color: theme.primaryTextColor }]}
+          />
+          {memberSearch.length > 0 ? (
+            <TouchableOpacity hitSlop={8} onPress={() => setMemberSearch('')}>
+              <X size={15} color={theme.tertiaryTextColor} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.membersList}
+        keyboardShouldPersistTaps="handled">
+        {filteredProjectMembers.length === 0 ? (
+          <EmptyState
+            title="No matching members"
+            description={
+              memberSearch.trim()
+                ? 'Try adjusting your search query.'
+                : 'No members in this project yet.'
+            }
+          />
+        ) : (
+          filteredProjectMembers.map((pm, idx) => {
+            const name =
+              pm.member?.display_name ||
+              `${pm.member?.first_name || ''} ${pm.member?.last_name || ''}`.trim() ||
+              pm.member?.email ||
+              'Member';
+            const memberRoleCode = Number(pm.role ?? 0);
+            const isMe = pm.member?.id === currentUserId;
+            const canRemove =
+              canRemoveProjectMember(
+                effectiveProjectRole,
+                memberRoleCode,
+                isMe,
+              ) && Boolean(pm.id);
+
+            return (
+              <AnimatedListItem
+                key={pm.id}
+                index={idx}
+                staggerMs={32}
+                maxStaggerIndex={9}
+                translateY={10}>
                 <View
-                  style={[styles.roleBadge, { borderColor: theme.borderSubtle01Color }]}>
-                  <CustomText variant="XSmall">{workspaceRoleLabel(memberRoleCode)}</CustomText>
+                  style={[
+                    styles.memberCard,
+                    theme.isDark ? styles.cardDark : styles.cardLight,
+                    {
+                      backgroundColor: cardBg,
+                      borderColor: theme.borderSubtle01Color,
+                    },
+                  ]}>
+                  <Avatar
+                    name={name}
+                    uri={pm.member?.avatar_url || pm.member?.avatar}
+                    size={42}
+                  />
+                  <View style={styles.memberInfo}>
+                    <View style={styles.nameRow}>
+                      <CustomText
+                        variant="Small"
+                        fontSize={14.5}
+                        weight="Semibold"
+                        numberOfLines={1}
+                        color={theme.primaryTextColor}
+                        style={styles.nameText}>
+                        {name}
+                      </CustomText>
+                      {isMe ? (
+                        <View
+                          style={[
+                            styles.youPill,
+                            {
+                              backgroundColor:
+                                theme.secondaryBackgroundActiveColor,
+                              borderColor: theme.borderPrimaryColor,
+                            },
+                          ]}>
+                          <CustomText
+                            variant="XSmall"
+                            fontSize={10}
+                            weight="Semibold"
+                            overrideColor
+                            color={theme.textPrimaryAccentColor}>
+                            You
+                          </CustomText>
+                        </View>
+                      ) : null}
+                    </View>
+                    {pm.member?.email ? (
+                      <CustomText
+                        variant="XSmall"
+                        fontSize={12}
+                        numberOfLines={1}
+                        color={theme.secondaryTextColor}>
+                        {pm.member.email}
+                      </CustomText>
+                    ) : null}
+                  </View>
+
+                  <View style={styles.memberRight}>
+                    <RoleBadge role={memberRoleCode} />
+                    {canRemove ? (
+                      <AnimatedScalePressable
+                        scaleTo={0.86}
+                        hitSlop={8}
+                        onPress={() =>
+                          pm.id &&
+                          handleRemoveMember(pm.id, name, memberRoleCode, isMe)
+                        }
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${name}`}
+                        style={[
+                          styles.deleteIconBtn,
+                          {
+                            backgroundColor: deleteBg,
+                            borderColor: theme.borderErrorColor,
+                          },
+                        ]}>
+                        <Trash2 size={14.5} color={theme.textErrorColor} />
+                      </AnimatedScalePressable>
+                    ) : null}
+                  </View>
                 </View>
-                {canRemoveProjectMember(
-                  effectiveProjectRole,
-                  memberRoleCode,
-                  isMe,
-                ) && pm.id ? (
-                  <AnimatedScalePressable
-                    scaleTo={0.86}
-                    onPress={() =>
-                      pm.id &&
-                      handleRemoveMember(pm.id, name, memberRoleCode, isMe)
-                    }
-                    style={styles.iconBtn}>
-                    <Trash2 size={16} color={theme.textErrorColor} />
-                  </AnimatedScalePressable>
-                ) : null}
-              </View>
-            </AnimatedListItem>
-          );
-        })}
+              </AnimatedListItem>
+            );
+          })
+        )}
       </ScrollView>
 
       {isAdmin ? (
         <AnimatedScalePressable
           scaleTo={0.9}
           onPress={() => setInviteModalVisible(true)}
-          style={[styles.fab, { backgroundColor: theme.primaryColour }]}>
-          <Plus size={22} color="#FFFFFF" />
+          accessibilityRole="button"
+          accessibilityLabel="Add member to project"
+          style={[
+            styles.fab,
+            {
+              backgroundColor: theme.primaryColour,
+              shadowColor: theme.primaryColour,
+            },
+          ]}>
+          <Plus size={24} strokeWidth={2.3} color="#FFFFFF" />
         </AnimatedScalePressable>
       ) : null}
 
@@ -209,11 +349,14 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
         visible={inviteModalVisible}
         onClose={() => setInviteModalVisible(false)}
         title="Add Workspace Member"
+        subtitle="Select a teammate to add to this project."
         snapPoints={['65%']}>
         {availableToAdd.length === 0 ? (
-          <CustomText variant="Small" color={theme.placeholderTextColor}>
-            All workspace members are already in this project.
-          </CustomText>
+          <View style={styles.emptyAvail}>
+            <CustomText variant="Small" color={theme.tertiaryTextColor}>
+              All workspace members are already in this project.
+            </CustomText>
+          </View>
         ) : (
           availableToAdd.map(wm => {
             const name =
@@ -224,7 +367,7 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
             return (
               <AnimatedScalePressable
                 key={wm.id}
-                scaleTo={0.98}
+                scaleTo={0.985}
                 onPress={() => wm.member?.id && handleAddMember(wm.member.id)}
                 style={[
                   styles.availRow,
@@ -233,17 +376,49 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
                 <Avatar
                   name={name}
                   uri={wm.member?.avatar_url || wm.member?.avatar}
-                  size={30}
+                  size={38}
                 />
-                <CustomText variant="Medium" style={styles.availName}>
-                  {name}
-                </CustomText>
-                <CustomText
-                  variant="Small"
-                  weight="Semibold"
-                  color={theme.primaryColour}>
-                  Add
-                </CustomText>
+                <View style={styles.availInfo}>
+                  <CustomText
+                    variant="Small"
+                    fontSize={14}
+                    weight="Semibold"
+                    numberOfLines={1}
+                    color={theme.primaryTextColor}>
+                    {name}
+                  </CustomText>
+                  {wm.member?.email ? (
+                    <CustomText
+                      variant="XSmall"
+                      fontSize={11.5}
+                      numberOfLines={1}
+                      color={theme.secondaryTextColor}>
+                      {wm.member.email}
+                    </CustomText>
+                  ) : null}
+                </View>
+                <View
+                  style={[
+                    styles.addPill,
+                    {
+                      backgroundColor: theme.secondaryBackgroundActiveColor,
+                      borderColor: theme.borderPrimaryColor,
+                    },
+                  ]}>
+                  <Plus
+                    size={13}
+                    strokeWidth={2.4}
+                    color={theme.textPrimaryAccentColor}
+                  />
+                  <CustomText
+                    variant="XSmall"
+                    fontSize={12}
+                    weight="Semibold"
+                    overrideColor
+                    color={theme.textPrimaryAccentColor}>
+                    Add
+                  </CustomText>
+                </View>
               </AnimatedScalePressable>
             );
           })
@@ -332,47 +507,125 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   flex: { flex: 1 },
-  tabBar: { borderBottomWidth: 1 },
-  tabBarContent: { paddingHorizontal: 12, gap: 18 },
-  tabItem: { paddingVertical: 11, paddingHorizontal: 4 },
-  membersList: { padding: 16, gap: 10, paddingBottom: 90 },
+  searchWrap: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    gap: 8,
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    paddingVertical: 0,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
+  },
+  membersList: {
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 96,
+    gap: 10,
+  },
   memberCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
   },
-  memberInfo: { flex: 1, gap: 2 },
-  roleBadge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 1 },
-  iconBtn: { padding: 4 },
-  fab: {
-    position: 'absolute',
-    right: 20,
-    bottom: 20,
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+  cardLight: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  cardDark: {
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  memberInfo: { flex: 1, gap: 2, minWidth: 0 },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  nameText: { flexShrink: 1 },
+  youPill: {
+    paddingHorizontal: 6.5,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  memberRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    flexShrink: 0,
+  },
+  deleteIconBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 4,
   },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-    gap: 12,
-    maxHeight: '75%',
+  fab: {
+    position: 'absolute',
+    right: 18,
+    bottom: 20,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    elevation: 8,
   },
-  availList: { maxHeight: 300 },
+  emptyAvail: {
+    paddingVertical: 20,
+    alignItems: 'center',
+  },
   availRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 12,
+    gap: 11,
+    paddingVertical: 11,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  availName: { flex: 1 },
+  availInfo: { flex: 1, gap: 2, minWidth: 0 },
+  addPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
 });

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   FlatList,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -12,7 +13,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Check,
-  ChevronDown,
   LogOut,
   Plus,
   Search,
@@ -43,7 +43,6 @@ import type { WorkspaceMember } from '../../types/models';
 import {
   WORKSPACE_ROLE_LEVELS,
   WORKSPACE_ROLE_OPTIONS,
-  workspaceRoleLabel,
 } from '../../utils/issueNormalizer';
 import {
   canEditWorkspaceSettings,
@@ -61,6 +60,7 @@ import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomText } from '../../components/CustomText';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
+import { RoleBadge } from '../../components/RoleBadge';
 import { ShimmerCardList } from '../../components/ShimmerLoader';
 import { SwipeableTabs } from '../../components/SwipeableTabs';
 
@@ -117,6 +117,7 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
 
   const [tab, setTab] = useState<'members' | 'invites'>('members');
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedRoleFilters, setSelectedRoleFilters] = useState<string[]>([]);
   const [showSuspendedOnly, setShowSuspendedOnly] = useState(false);
@@ -475,6 +476,21 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
     return items;
   }, [canViewSuspended]);
 
+  // Theme tokens synced with Timely global palette
+  const headerBg = theme.primaryBackgroundDefaultColor;
+  const listCanvasBg = theme.isDark
+    ? theme.primaryBackgroundDefaultColor
+    : theme.secondaryBackgroundDefaultColor;
+  const cardBg = theme.isDark
+    ? theme.secondaryBackgroundDefaultColor
+    : theme.primaryBackgroundDefaultColor;
+  const subtleBg = theme.isDark
+    ? theme.tertiaryBackgroundDefaultColor
+    : theme.secondaryBackgroundDefaultColor;
+  const deleteBg = theme.isDark
+    ? 'rgba(220, 62, 62, 0.16)'
+    : theme.errorBackgroundColor;
+
   const renderMemberRow = ({
     item: wm,
     index,
@@ -501,7 +517,7 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
     return (
       <AnimatedListItem index={index} staggerMs={32} maxStaggerIndex={9} translateY={10}>
         <AnimatedScalePressable
-          scaleTo={0.98}
+          scaleTo={0.985}
           delayLongPress={300}
           onPress={() =>
             wm.member?.id &&
@@ -511,8 +527,9 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
           accessibilityHint="Long press for member actions"
           style={[
             styles.card,
+            theme.isDark ? styles.cardDark : styles.cardLight,
             {
-              backgroundColor: theme.secondaryBackgroundDefaultColor,
+              backgroundColor: cardBg,
               borderColor: theme.borderSubtle01Color,
               opacity: isSuspended ? 0.72 : 1,
             },
@@ -520,20 +537,44 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
           <Avatar
             name={displayName || email || fullName}
             uri={wm.member?.avatar_url || wm.member?.avatar}
-            size={40}
+            size={44}
           />
 
           <View style={styles.info}>
-            <CustomText
-              variant="Medium"
-              weight="Semibold"
-              numberOfLines={1}
-              style={styles.nameText}>
-              {fullName}
-            </CustomText>
+            <View style={styles.nameRow}>
+              <CustomText
+                variant="Small"
+                fontSize={14.5}
+                weight="Semibold"
+                numberOfLines={1}
+                color={theme.primaryTextColor}
+                style={styles.nameText}>
+                {fullName}
+              </CustomText>
+              {isMe ? (
+                <View
+                  style={[
+                    styles.youPill,
+                    {
+                      backgroundColor: theme.secondaryBackgroundActiveColor,
+                      borderColor: theme.borderPrimaryColor,
+                    },
+                  ]}>
+                  <CustomText
+                    variant="XSmall"
+                    fontSize={10}
+                    weight="Semibold"
+                    overrideColor
+                    color={theme.textPrimaryAccentColor}>
+                    You
+                  </CustomText>
+                </View>
+              ) : null}
+            </View>
             {email ? (
               <CustomText
                 variant="XSmall"
+                fontSize={12}
                 color={theme.secondaryTextColor}
                 numberOfLines={1}>
                 {email}
@@ -542,8 +583,10 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
             {metaParts.length > 0 ? (
               <CustomText
                 variant="XSmall"
-                color={theme.placeholderTextColor}
-                numberOfLines={1}>
+                fontSize={11}
+                color={theme.tertiaryTextColor}
+                numberOfLines={1}
+                style={styles.metaText}>
                 {metaParts.join(' · ')}
               </CustomText>
             ) : null}
@@ -551,36 +594,13 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
 
           <View style={styles.rightCol}>
             {isSuspended ? (
-              <View
-                style={[
-                  styles.roleBadge,
-                  {
-                    backgroundColor: theme.primaryBackgroundDefaultColor,
-                    borderColor: theme.borderSubtle01Color,
-                  },
-                ]}>
-                <CustomText variant="XSmall" color={theme.secondaryTextColor}>
-                  Suspended
-                </CustomText>
-              </View>
+              <RoleBadge suspended />
             ) : (
               <AnimatedScalePressable
                 scaleTo={0.94}
                 disabled={!canEditRole}
-                onPress={() => setRoleTarget(wm)}
-                style={[
-                  styles.roleBadge,
-                  {
-                    backgroundColor: theme.primaryBackgroundDefaultColor,
-                    borderColor: theme.borderSubtle01Color,
-                  },
-                ]}>
-                <CustomText variant="XSmall" color={theme.primaryTextColor}>
-                  {workspaceRoleLabel(roleNum)}
-                </CustomText>
-                {canEditRole ? (
-                  <ChevronDown size={12} color={theme.placeholderTextColor} />
-                ) : null}
+                onPress={() => setRoleTarget(wm)}>
+                <RoleBadge role={roleNum} showChevron={canEditRole} />
               </AnimatedScalePressable>
             )}
           </View>
@@ -590,19 +610,36 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const renderSearchAndFilters = (showRoleFilters: boolean) => (
-    <View style={styles.controlsWrap}>
+    <View
+      style={[
+        styles.controlsWrap,
+        {
+          backgroundColor: headerBg,
+          borderBottomColor: theme.borderSubtle01Color,
+        },
+      ]}>
       <View
         style={[
           styles.searchBox,
           {
-            backgroundColor: theme.secondaryBackgroundDefaultColor,
-            borderColor: theme.borderSubtle01Color,
+            backgroundColor: searchFocused
+              ? theme.primaryBackgroundDefaultColor
+              : subtleBg,
+            borderColor: searchFocused
+              ? theme.primaryColour
+              : theme.borderSubtle01Color,
           },
         ]}>
-        <Search size={16} color={theme.placeholderTextColor} />
+        <Search
+          size={15.5}
+          strokeWidth={2}
+          color={searchFocused ? theme.primaryColour : theme.tertiaryTextColor}
+        />
         <TextInput
           value={searchQuery}
           onChangeText={setSearchQuery}
+          onFocus={() => setSearchFocused(true)}
+          onBlur={() => setSearchFocused(false)}
           placeholder="Search members..."
           placeholderTextColor={theme.placeholderTextColor}
           autoCapitalize="none"
@@ -611,7 +648,7 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
         />
         {searchQuery.length > 0 ? (
           <TouchableOpacity hitSlop={8} onPress={() => setSearchQuery('')}>
-            <X size={16} color={theme.placeholderTextColor} />
+            <X size={15} color={theme.tertiaryTextColor} />
           </TouchableOpacity>
         ) : null}
       </View>
@@ -636,9 +673,7 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
                 style={[
                   styles.filterChip,
                   {
-                    backgroundColor: active
-                      ? theme.primaryColour
-                      : theme.secondaryBackgroundDefaultColor,
+                    backgroundColor: active ? theme.primaryColour : subtleBg,
                     borderColor: active
                       ? theme.primaryColour
                       : theme.borderSubtle01Color,
@@ -646,7 +681,8 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
                 ]}>
                 <CustomText
                   variant="XSmall"
-                  weight="Medium"
+                  fontSize={12}
+                  weight={active ? 'Semibold' : 'Medium'}
                   overrideColor={active}
                   color={active ? '#FFFFFF' : theme.secondaryTextColor}>
                   {chip.label}
@@ -662,20 +698,27 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
   const renderMembersTab = () => {
     if (error && members.length === 0 && !loading) {
       return (
-        <ErrorState
-          message="Something went wrong, please try again."
-          onRetry={() => loadMembers()}
-        />
+        <View style={[styles.flex, { backgroundColor: listCanvasBg }]}>
+          <ErrorState
+            message="Something went wrong, please try again."
+            onRetry={() => loadMembers()}
+          />
+        </View>
       );
     }
     if (loading && members.length === 0) {
-      return <ShimmerCardList count={6} />;
+      return (
+        <View style={[styles.flex, { backgroundColor: listCanvasBg }]}>
+          <ShimmerCardList count={6} />
+        </View>
+      );
     }
     return (
       <FlatList
         data={members}
         keyExtractor={item => item.member?.id || item.id || Math.random().toString()}
         renderItem={renderMemberRow}
+        style={{ backgroundColor: listCanvasBg }}
         contentContainerStyle={styles.listContent}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -702,6 +745,7 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
   const renderInvitesTab = () => (
     <ScrollView
       nestedScrollEnabled
+      style={{ backgroundColor: listCanvasBg }}
       contentContainerStyle={styles.listContent}
       keyboardShouldPersistTaps="handled"
       refreshControl={
@@ -737,15 +781,21 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
               <View
                 style={[
                   styles.card,
+                  theme.isDark ? styles.cardDark : styles.cardLight,
                   {
-                    backgroundColor: theme.secondaryBackgroundDefaultColor,
+                    backgroundColor: cardBg,
                     borderColor: theme.borderSubtle01Color,
-                    opacity: isRejected ? 0.6 : 1,
+                    opacity: isRejected ? 0.65 : 1,
                   },
                 ]}>
-                <Avatar name={inv.email || 'Invite'} size={38} />
+                <Avatar name={inv.email || 'Invite'} size={42} />
                 <View style={styles.info}>
-                  <CustomText variant="Medium" weight="Medium" numberOfLines={1}>
+                  <CustomText
+                    variant="Small"
+                    fontSize={14}
+                    weight="Semibold"
+                    numberOfLines={1}
+                    color={theme.primaryTextColor}>
                     {inv.email}
                   </CustomText>
                   <View style={styles.inviteMetaRow}>
@@ -754,35 +804,31 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
                         styles.statusPill,
                         {
                           backgroundColor: isRejected
-                            ? 'rgba(239, 68, 68, 0.16)'
-                            : 'rgba(234, 179, 8, 0.16)',
+                            ? theme.isDark
+                              ? 'rgba(239, 68, 68, 0.2)'
+                              : 'rgba(239, 68, 68, 0.12)'
+                            : theme.isDark
+                            ? 'rgba(234, 179, 8, 0.2)'
+                            : 'rgba(234, 179, 8, 0.14)',
                         },
                       ]}>
                       <CustomText
-                        variant="overline"
+                        variant="XSmall"
+                        fontSize={10.5}
                         weight="Semibold"
                         overrideColor
-                        color={isRejected ? '#EF4444' : '#EAB308'}>
+                        color={isRejected ? '#EF4444' : theme.isDark ? '#FCD34D' : '#B45309'}>
                         {isRejected ? 'Rejected' : 'Pending'}
                       </CustomText>
                     </View>
                     <AnimatedScalePressable
                       scaleTo={0.94}
                       disabled={!canEditInviteRole}
-                      onPress={() => setInviteRoleTarget(inv)}
-                      style={[
-                        styles.roleBadge,
-                        {
-                          backgroundColor: theme.primaryBackgroundDefaultColor,
-                          borderColor: theme.borderSubtle01Color,
-                        },
-                      ]}>
-                      <CustomText variant="XSmall" color={theme.primaryTextColor}>
-                        {workspaceRoleLabel(inv.role)}
-                      </CustomText>
-                      {canEditInviteRole ? (
-                        <ChevronDown size={12} color={theme.placeholderTextColor} />
-                      ) : null}
+                      onPress={() => setInviteRoleTarget(inv)}>
+                      <RoleBadge
+                        role={inv.role}
+                        showChevron={canEditInviteRole}
+                      />
                     </AnimatedScalePressable>
                   </View>
                 </View>
@@ -791,8 +837,16 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
                     scaleTo={0.88}
                     hitSlop={8}
                     onPress={() => handleCancelInvite(inv.id, inv.email)}
-                    style={styles.iconBtn}>
-                    <Trash2 size={16} color={theme.textErrorColor} />
+                    accessibilityRole="button"
+                    accessibilityLabel="Revoke invitation"
+                    style={[
+                      styles.deleteIconBtn,
+                      {
+                        backgroundColor: deleteBg,
+                        borderColor: theme.borderErrorColor,
+                      },
+                    ]}>
+                    <Trash2 size={15} color={theme.textErrorColor} />
                   </AnimatedScalePressable>
                 ) : null}
               </View>
@@ -862,8 +916,14 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
               onPress={() => navigation.navigate('InviteMembers')}
               accessibilityRole="button"
               accessibilityLabel="Invite member"
-              style={styles.iconBtn}>
-              <Plus size={20} color={theme.primaryColour} />
+              style={[
+                styles.headerActionBtn,
+                {
+                  backgroundColor: theme.secondaryBackgroundActiveColor,
+                  borderColor: theme.borderPrimaryColor,
+                },
+              ]}>
+              <Plus size={18} strokeWidth={2.3} color={theme.primaryColour} />
             </AnimatedScalePressable>
           ) : undefined
         }
@@ -954,7 +1014,7 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
             ? getMemberFullName(actionTarget, actionIsMe)
             : 'Member actions'
         }
-        snapPoints={['42%']}>
+        snapPoints={['44%']}>
         {actionTarget?.member?.id ? (
           <AnimatedScalePressable
             scaleTo={0.98}
@@ -967,8 +1027,10 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
               styles.sheetActionRow,
               { borderBottomColor: theme.borderSubtle01Color },
             ]}>
-            <User size={18} color={theme.secondaryTextColor} />
-            <CustomText variant="Medium" color={theme.primaryTextColor}>
+            <View style={[styles.sheetIconWrap, { backgroundColor: subtleBg }]}>
+              <User size={16} color={theme.secondaryTextColor} />
+            </View>
+            <CustomText variant="Medium" weight="Medium" color={theme.primaryTextColor}>
               View Profile
             </CustomText>
           </AnimatedScalePressable>
@@ -982,8 +1044,14 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
               styles.sheetActionRow,
               { borderBottomColor: theme.borderSubtle01Color },
             ]}>
-            <ShieldCheck size={18} color={theme.primaryColour} />
-            <CustomText variant="Medium" color={theme.primaryTextColor}>
+            <View
+              style={[
+                styles.sheetIconWrap,
+                { backgroundColor: theme.secondaryBackgroundActiveColor },
+              ]}>
+              <ShieldCheck size={16} color={theme.primaryColour} />
+            </View>
+            <CustomText variant="Medium" weight="Medium" color={theme.primaryTextColor}>
               Activate
             </CustomText>
           </AnimatedScalePressable>
@@ -997,8 +1065,10 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
               styles.sheetActionRow,
               { borderBottomColor: theme.borderSubtle01Color },
             ]}>
-            <ShieldBan size={18} color={theme.secondaryTextColor} />
-            <CustomText variant="Medium" color={theme.primaryTextColor}>
+            <View style={[styles.sheetIconWrap, { backgroundColor: subtleBg }]}>
+              <ShieldBan size={16} color={theme.secondaryTextColor} />
+            </View>
+            <CustomText variant="Medium" weight="Medium" color={theme.primaryTextColor}>
               Inactivate
             </CustomText>
           </AnimatedScalePressable>
@@ -1009,8 +1079,10 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
             scaleTo={0.98}
             onPress={() => handleLeaveWorkspace(actionTarget)}
             style={styles.sheetActionRow}>
-            <LogOut size={18} color={theme.textErrorColor} />
-            <CustomText variant="Medium" color={theme.textErrorColor}>
+            <View style={[styles.sheetIconWrap, { backgroundColor: deleteBg }]}>
+              <LogOut size={16} color={theme.textErrorColor} />
+            </View>
+            <CustomText variant="Medium" weight="Medium" color={theme.textErrorColor}>
               Leave
             </CustomText>
           </AnimatedScalePressable>
@@ -1021,8 +1093,10 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
             scaleTo={0.98}
             onPress={() => handleRemoveMember(actionTarget)}
             style={styles.sheetActionRow}>
-            <Trash2 size={18} color={theme.textErrorColor} />
-            <CustomText variant="Medium" color={theme.textErrorColor}>
+            <View style={[styles.sheetIconWrap, { backgroundColor: deleteBg }]}>
+              <Trash2 size={16} color={theme.textErrorColor} />
+            </View>
+            <CustomText variant="Medium" weight="Medium" color={theme.textErrorColor}>
               Remove
             </CustomText>
           </AnimatedScalePressable>
@@ -1035,92 +1109,145 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   flex: { flex: 1 },
-  iconBtn: { padding: 4 },
+  headerActionBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: BorderWidth.hairline,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   controlsWrap: {
     paddingHorizontal: Spacing[4],
     paddingTop: Spacing[2.5],
-    paddingBottom: Spacing[2],
+    paddingBottom: Spacing[2.5],
     gap: Spacing[2.5],
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
     height: 40,
-    borderRadius: BorderRadius.md,
-    borderWidth: BorderWidth.default,
+    borderRadius: 12,
+    borderWidth: 1,
     paddingHorizontal: Spacing[3],
     gap: Spacing[2],
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
   },
   searchInput: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 14,
     paddingVertical: 0,
     textAlignVertical: 'center',
     includeFontPadding: false,
   },
   filterRow: {
-    gap: Spacing[2],
+    gap: 7,
     paddingRight: Spacing[2],
   },
   filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 6.5,
     borderRadius: BorderRadius.full,
-    borderWidth: BorderWidth.default,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   listContent: {
-    paddingHorizontal: Spacing[4],
-    paddingTop: Spacing[2],
+    paddingHorizontal: 14,
+    paddingTop: 12,
     paddingBottom: 32,
     gap: 10,
   },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    padding: 12,
-    borderRadius: BorderRadius.lg,
-    borderWidth: BorderWidth.hairline,
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
   },
-  info: { flex: 1, gap: 2 },
+  cardLight: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  cardDark: {
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  info: { flex: 1, gap: 2, minWidth: 0 },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   nameText: { flexShrink: 1 },
+  youPill: {
+    paddingHorizontal: 6.5,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  metaText: {
+    marginTop: 1,
+  },
   rightCol: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-  },
-  roleBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: BorderRadius.sm,
-    borderWidth: BorderWidth.hairline,
+    flexShrink: 0,
   },
   inviteMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 4,
+    gap: 7,
+    marginTop: 5,
+    flexWrap: 'wrap',
   },
   statusPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: BorderRadius.sm,
+    paddingHorizontal: 8.5,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  deleteIconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sheetRow: {
-    height: 48,
+    height: 50,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderBottomWidth: BorderWidth.hairline,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   sheetActionRow: {
-    height: 48,
+    height: 54,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    borderBottomWidth: BorderWidth.hairline,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  sheetIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
