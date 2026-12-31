@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -12,19 +13,23 @@ import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   AlarmClock,
+  ArrowLeft,
   CalendarDays,
+  ChevronRight,
+  Clock3,
   FolderKanban,
-  Inbox,
+  Layers,
   Link2,
   Pencil,
   Trash2,
+  UserRound,
 } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MemberAvatar } from '../../components/Avatar';
-import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomText } from '../../components/CustomText';
 import { EmptyState } from '../../components/EmptyState';
 import { WorklogFormSheet } from '../../components/worklog/WorklogFormSheet';
+import { WorklogTypeBadge } from '../../components/worklog/WorklogTypeBadge';
 import type { RootStackParamList } from '../../navigation/types';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import { showToast } from '../../store/slices/uiSlice';
@@ -178,7 +183,6 @@ export const WorklogDetailScreen: React.FC = () => {
   const projectName =
     worklog?.project_details?.name || worklog?.project_name || '-';
   const typeMeta = getWorklogTypeMeta(worklog?.worklog_type);
-  const TypeIcon = typeMeta.icon;
   const formattedDate = formatWorklogDate(worklog?.date);
   const descriptionText =
     extractWorklogDescriptionText(worklog?.description) ||
@@ -188,321 +192,528 @@ export const WorklogDetailScreen: React.FC = () => {
   const canOpenIssue = Boolean(
     worklog?.issue && (worklog?.issue_project_id || worklog?.project),
   );
+  const issueLabel =
+    [worklog?.issue_identifier, worklog?.issue_name]
+      .filter(Boolean)
+      .join(' · ') || '-';
 
-  const infoRows: Array<{
-    label: string;
-    value: string;
-    onPress?: () => void;
-  }> = [
-    { label: 'Date', value: formattedDate },
-    { label: 'User', value: userName },
-    {
-      label: 'Worklog Type',
-      value: worklog?.worklog_type ? typeMeta.title : '-',
-    },
-    { label: 'Project', value: projectName },
-    {
-      label: 'Work item',
-      value:
-        [worklog?.issue_identifier, worklog?.issue_name]
-          .filter(Boolean)
-          .join(' · ') || '-',
-      onPress: canOpenIssue
-        ? () => {
-            navigation.navigate('IssueDetail', {
-              projectId: (worklog?.issue_project_id || worklog?.project)!,
-              issueId: worklog!.issue!,
-              title: worklog?.issue_identifier || undefined,
-            });
-          }
-        : undefined,
-    },
-    { label: 'Created on', value: formatWorklogDate(worklog?.created_at) },
-    { label: 'Updated on', value: formatWorklogDate(worklog?.updated_at) },
-  ];
+  // Theme tokens synced with Timely global theme & WorklogListScreen
+  const canvasBg = theme.isDark
+    ? theme.primaryBackgroundDefaultColor
+    : theme.secondaryBackgroundDefaultColor;
+  const headerBg = theme.primaryBackgroundDefaultColor;
+  const cardBg = theme.isDark
+    ? theme.secondaryBackgroundDefaultColor
+    : theme.primaryBackgroundDefaultColor;
+  const cardBorder = theme.borderSubtle01Color;
+  const subtleBg = theme.isDark
+    ? theme.tertiaryBackgroundDefaultColor
+    : theme.secondaryBackgroundDefaultColor;
+  const dividerColor = theme.borderSubtle01Color;
+  const heroIconBg = theme.secondaryBackgroundActiveColor;
+  const deleteBg = theme.isDark
+    ? 'rgba(220, 62, 62, 0.16)'
+    : theme.errorBackgroundColor;
+  const deleteBorder = theme.borderErrorColor;
+
+  const openIssue = () => {
+    if (!canOpenIssue || !worklog?.issue) {
+      return;
+    }
+    navigation.navigate('IssueDetail', {
+      projectId: (worklog.issue_project_id || worklog.project)!,
+      issueId: worklog.issue,
+      title: worklog.issue_identifier || undefined,
+    });
+  };
 
   return (
     <SafeAreaView
       edges={['top', 'bottom']}
-      style={[
-        styles.safe,
-        { backgroundColor: theme.primaryBackgroundDefaultColor },
-      ]}>
-      <CustomAppBar
-        title={
-          worklog?.identifier ? `Worklog #${worklog.identifier}` : 'Worklog Detail'
-        }
-        onLeftPress={() => navigation.goBack()}
-        actions={
-          worklog ? (
-            <View style={styles.headerActions}>
-              <TouchableOpacity
-                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                onPress={handleCopyLink}
-                style={styles.actionBtn}>
-                <Link2 size={18} color={theme.primaryTextColor} />
-              </TouchableOpacity>
-              {canModify ? (
-                <>
-                  <TouchableOpacity
-                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                    onPress={() => setEditVisible(true)}
-                    style={styles.actionBtn}>
-                    <Pencil size={18} color={theme.primaryTextColor} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                    onPress={handleDelete}
-                    style={styles.actionBtn}>
-                    <Trash2 size={18} color={theme.textErrorColor} />
-                  </TouchableOpacity>
-                </>
-              ) : null}
-            </View>
-          ) : null
-        }
-      />
-
-      {!worklog && detailStatus === StateEnum.loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={theme.primaryColour} />
-        </View>
-      ) : !worklog ? (
-        <EmptyState
-          title="Worklog unavailable"
-          description="This worklog may have been deleted or you don't have access to view it."
-        />
-      ) : (
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={theme.primaryColour}
+      style={[styles.safe, { backgroundColor: headerBg }]}>
+      {/* Unified Header Bar (synced with WorklogListScreen) */}
+      <View
+        style={[
+          styles.header,
+          { backgroundColor: headerBg, borderBottomColor: cardBorder },
+        ]}>
+        <View style={styles.headerLeft}>
+          <TouchableOpacity
+            onPress={() => navigation.goBack()}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={styles.backBtn}>
+            <ArrowLeft
+              size={21}
+              strokeWidth={2.1}
+              color={theme.primaryTextColor}
             />
-          }>
-          {/* Breadcrumb Context Row */}
-          <View style={styles.breadcrumbRow}>
-            <View style={styles.crumbItem}>
-              <View style={styles.wsBadge}>
-                <Inbox size={12} color="#FFFFFF" />
-              </View>
-              <CustomText variant="XSmall" weight="Medium" numberOfLines={1}>
-                {workspaceName || slug}
-              </CustomText>
-            </View>
-
-            {projectName !== '-' ? (
-              <>
-                <CustomText variant="XSmall" color={theme.tertiaryTextColor}>
-                  |
-                </CustomText>
-                <View style={styles.crumbItem}>
-                  <FolderKanban size={13} color={theme.primaryColour} />
-                  <CustomText
-                    variant="XSmall"
-                    weight="Medium"
-                    numberOfLines={1}>
-                    {projectName}
-                  </CustomText>
-                </View>
-              </>
-            ) : null}
-
-            <CustomText variant="XSmall" color={theme.tertiaryTextColor}>
-              |
+          </TouchableOpacity>
+          <View style={styles.titleWrap}>
+            <CustomText
+              variant="H4"
+              fontSize={18}
+              weight="Bold"
+              numberOfLines={1}
+              style={styles.headerTitle}>
+              {worklog?.identifier
+                ? `Worklog #${worklog.identifier}`
+                : 'Worklog Detail'}
             </CustomText>
-            <View style={styles.crumbItem}>
-              <MemberAvatar
-                avatar={userAvatar}
-                name={userName}
-                size={20}
-                rounded
-              />
-              <CustomText variant="XSmall" weight="Medium" numberOfLines={1}>
-                {userName}
-              </CustomText>
-            </View>
-          </View>
-
-          {/* Main Highlight Cards */}
-          <View
-            style={[
-              styles.hoursCard,
-              {
-                backgroundColor: theme.secondaryBackgroundDefaultColor,
-                borderColor: theme.borderSubtle01Color,
-              },
-            ]}>
-            <View
-              style={[
-                styles.hoursIconWrap,
-                { backgroundColor: theme.primaryBackgroundSelectedColour },
-              ]}>
-              <AlarmClock size={34} color={theme.primaryColour} />
-            </View>
-            <View>
+            {workspaceName || slug ? (
               <CustomText
                 variant="XSmall"
+                fontSize={11}
                 weight="Medium"
                 color={theme.tertiaryTextColor}
-                style={styles.upperLabel}>
-                Total Log Hours
+                numberOfLines={1}>
+                {workspaceName || slug}
               </CustomText>
-              <View style={styles.hoursValueRow}>
-                <CustomText
-                  variant="H2"
-                  weight="Bold"
-                  overrideColor
-                  color="#3593F7">
-                  {formatWorklogClock(worklog.hours, worklog.minutes)}
-                </CustomText>
-                <CustomText
-                  variant="Small"
-                  color={theme.secondaryTextColor}
-                  style={styles.hrsSuffix}>
-                  hrs
-                </CustomText>
+            ) : null}
+          </View>
+        </View>
+
+        {worklog ? (
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+              onPress={handleCopyLink}
+              accessibilityRole="button"
+              accessibilityLabel="Copy worklog link"
+              style={[
+                styles.headerIconBtn,
+                { backgroundColor: subtleBg, borderColor: cardBorder },
+              ]}>
+              <Link2
+                size={16.5}
+                strokeWidth={2}
+                color={theme.primaryTextColor}
+              />
+            </TouchableOpacity>
+            {canModify ? (
+              <>
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                  onPress={() => setEditVisible(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit worklog"
+                  style={[
+                    styles.headerIconBtn,
+                    { backgroundColor: subtleBg, borderColor: cardBorder },
+                  ]}>
+                  <Pencil
+                    size={16}
+                    strokeWidth={2}
+                    color={theme.primaryTextColor}
+                  />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                  onPress={handleDelete}
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete worklog"
+                  style={[
+                    styles.headerIconBtn,
+                    { backgroundColor: deleteBg, borderColor: deleteBorder },
+                  ]}>
+                  <Trash2
+                    size={16}
+                    strokeWidth={2}
+                    color={theme.textErrorColor}
+                  />
+                </TouchableOpacity>
+              </>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
+
+      <View style={[styles.flex, { backgroundColor: canvasBg }]}>
+        {!worklog && detailStatus === StateEnum.loading ? (
+          <View style={styles.center}>
+            <ActivityIndicator size="large" color={theme.primaryColour} />
+          </View>
+        ) : !worklog ? (
+          <EmptyState
+            title="Worklog unavailable"
+            description="This worklog may have been deleted or you don't have access to view it."
+          />
+        ) : (
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scrollContent}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={theme.primaryColour}
+              />
+            }>
+            {/* Hero Summary Card */}
+            <View
+              style={[
+                styles.card,
+                theme.isDark ? styles.cardDark : styles.cardLight,
+                { backgroundColor: cardBg, borderColor: cardBorder },
+              ]}>
+              <View style={styles.heroTopRow}>
+                <WorklogTypeBadge type={worklog.worklog_type} />
+                <View style={[styles.datePill, { backgroundColor: subtleBg }]}>
+                  <CalendarDays
+                    size={12.5}
+                    strokeWidth={2}
+                    color={theme.tertiaryTextColor}
+                  />
+                  <CustomText
+                    variant="XSmall"
+                    fontSize={11.5}
+                    weight="Semibold"
+                    color={theme.secondaryTextColor}
+                    style={styles.tabular}>
+                    {formattedDate}
+                  </CustomText>
+                </View>
               </View>
-            </View>
-          </View>
 
-          <View style={styles.metricsRow}>
-            <View
-              style={[
-                styles.metricCard,
-                {
-                  backgroundColor: theme.secondaryBackgroundDefaultColor,
-                  borderColor: theme.borderSubtle01Color,
-                },
-              ]}>
-              <TypeIcon size={24} color={typeMeta.color} />
-              <CustomText
-                variant="XSmall"
-                color={theme.tertiaryTextColor}
-                style={styles.mt6}>
-                Worklog Type
-              </CustomText>
-              <CustomText
-                variant="Small"
-                weight="Semibold"
-                numberOfLines={1}
-                style={styles.mt2}>
-                {worklog.worklog_type ? typeMeta.title : '-'}
-              </CustomText>
-            </View>
-
-            <View
-              style={[
-                styles.metricCard,
-                {
-                  backgroundColor: theme.secondaryBackgroundDefaultColor,
-                  borderColor: theme.borderSubtle01Color,
-                },
-              ]}>
-              <CalendarDays size={24} color="#7D7897" />
-              <CustomText
-                variant="XSmall"
-                color={theme.tertiaryTextColor}
-                style={styles.mt6}>
-                Date
-              </CustomText>
-              <CustomText
-                variant="Small"
-                weight="Semibold"
-                numberOfLines={1}
-                style={styles.mt2}>
-                {formattedDate}
-              </CustomText>
-            </View>
-          </View>
-
-          {/* Time Log Information Card */}
-          <View
-            style={[
-              styles.infoCard,
-              {
-                backgroundColor: theme.secondaryBackgroundDefaultColor,
-                borderColor: theme.borderSubtle01Color,
-              },
-            ]}>
-            <CustomText
-              variant="Medium"
-              weight="Semibold"
-              style={styles.infoHeading}>
-              Time Log Information
-            </CustomText>
-
-            {infoRows.map(row => (
-              <View
-                key={row.label}
-                style={[
-                  styles.infoRow,
-                  { borderBottomColor: theme.borderSubtle01Color },
-                ]}>
-                <CustomText
-                  variant="XSmall"
-                  color={theme.tertiaryTextColor}
-                  style={styles.infoLabel}>
-                  {row.label}
-                </CustomText>
-                {row.onPress ? (
-                  <TouchableOpacity
-                    onPress={row.onPress}
-                    style={[styles.infoValue, styles.infoValueBtn]}>
+              <View style={styles.heroMainRow}>
+                <View
+                  style={[styles.heroIconWrap, { backgroundColor: heroIconBg }]}>
+                  <AlarmClock
+                    size={28}
+                    strokeWidth={2}
+                    color={theme.primaryColour}
+                  />
+                </View>
+                <View style={styles.heroMetricBlock}>
+                  <CustomText
+                    variant="XSmall"
+                    fontSize={11}
+                    weight="Semibold"
+                    color={theme.tertiaryTextColor}
+                    style={styles.upperLabel}>
+                    Total Logged Time
+                  </CustomText>
+                  <View style={styles.hoursValueRow}>
+                    <CustomText
+                      variant="H1"
+                      fontSize={32}
+                      weight="Bold"
+                      overrideColor
+                      color={theme.primaryColour}
+                      style={[styles.hoursValue, styles.tabular]}>
+                      {formatWorklogClock(worklog.hours, worklog.minutes)}
+                    </CustomText>
                     <CustomText
                       variant="Small"
-                      weight="Medium"
-                      color={theme.primaryColour}
-                      style={styles.textRight}>
-                      {row.value}
+                      fontSize={14}
+                      weight="Semibold"
+                      color={theme.tertiaryTextColor}
+                      style={styles.hrsSuffix}>
+                      hrs
                     </CustomText>
+                  </View>
+                </View>
+              </View>
+
+              <View
+                style={[styles.heroFooter, { borderTopColor: dividerColor }]}>
+                <View style={styles.authorWrap}>
+                  <MemberAvatar
+                    avatar={userAvatar}
+                    name={userName}
+                    size={24}
+                    rounded
+                  />
+                  <CustomText
+                    variant="Small"
+                    fontSize={13}
+                    weight="Semibold"
+                    numberOfLines={1}
+                    color={theme.primaryTextColor}
+                    style={styles.flexShrink}>
+                    {userName}
+                  </CustomText>
+                </View>
+
+                {projectName !== '-' ? (
+                  <View style={[styles.contextChip, { backgroundColor: subtleBg }]}>
+                    <FolderKanban
+                      size={12}
+                      strokeWidth={2}
+                      color={theme.primaryColour}
+                    />
+                    <CustomText
+                      variant="XSmall"
+                      fontSize={11.5}
+                      weight="Medium"
+                      numberOfLines={1}
+                      color={theme.secondaryTextColor}
+                      style={styles.flexShrink}>
+                      {projectName}
+                    </CustomText>
+                  </View>
+                ) : null}
+              </View>
+            </View>
+
+            {/* Description Card (prioritized right below Hero for fast reading) */}
+            <View
+              style={[
+                styles.card,
+                theme.isDark ? styles.cardDark : styles.cardLight,
+                { backgroundColor: cardBg, borderColor: cardBorder },
+              ]}>
+              <CustomText
+                variant="XSmall"
+                fontSize={11}
+                weight="Bold"
+                color={theme.tertiaryTextColor}
+                style={[styles.upperLabel, styles.sectionTitle]}>
+                Description
+              </CustomText>
+              <CustomText
+                variant="Small"
+                fontSize={14.5}
+                color={
+                  descriptionText
+                    ? theme.primaryTextColor
+                    : theme.placeholderTextColor
+                }
+                style={styles.descText}>
+                {descriptionText ||
+                  'Description is not available for this worklog.'}
+              </CustomText>
+            </View>
+
+            {/* Structured Details Card */}
+            <View
+              style={[
+                styles.card,
+                styles.infoCard,
+                theme.isDark ? styles.cardDark : styles.cardLight,
+                { backgroundColor: cardBg, borderColor: cardBorder },
+              ]}>
+              <CustomText
+                variant="XSmall"
+                fontSize={11}
+                weight="Bold"
+                color={theme.tertiaryTextColor}
+                style={[
+                  styles.upperLabel,
+                  styles.sectionTitle,
+                  styles.infoSectionTitle,
+                ]}>
+                Time Log Information
+              </CustomText>
+
+              {/* Worklog Type */}
+              <View
+                style={[styles.infoRow, { borderBottomColor: dividerColor }]}>
+                <View style={styles.infoLeft}>
+                  <View
+                    style={[
+                      styles.rowIconWrap,
+                      { backgroundColor: `${typeMeta.color}18` },
+                    ]}>
+                    <typeMeta.icon
+                      size={14}
+                      strokeWidth={2}
+                      color={typeMeta.color}
+                    />
+                  </View>
+                  <CustomText
+                    variant="Small"
+                    fontSize={13}
+                    color={theme.secondaryTextColor}>
+                    Worklog Type
+                  </CustomText>
+                </View>
+                <CustomText
+                  variant="Small"
+                  fontSize={13}
+                  weight="Semibold"
+                  color={theme.primaryTextColor}
+                  style={styles.infoValueText}>
+                  {worklog.worklog_type ? typeMeta.title : '-'}
+                </CustomText>
+              </View>
+
+              {/* Project */}
+              <View
+                style={[styles.infoRow, { borderBottomColor: dividerColor }]}>
+                <View style={styles.infoLeft}>
+                  <View
+                    style={[styles.rowIconWrap, { backgroundColor: subtleBg }]}>
+                    <FolderKanban
+                      size={14}
+                      strokeWidth={2}
+                      color={theme.tertiaryTextColor}
+                    />
+                  </View>
+                  <CustomText
+                    variant="Small"
+                    fontSize={13}
+                    color={theme.secondaryTextColor}>
+                    Project
+                  </CustomText>
+                </View>
+                <CustomText
+                  variant="Small"
+                  fontSize={13}
+                  weight="Semibold"
+                  numberOfLines={1}
+                  color={theme.primaryTextColor}
+                  style={styles.infoValueText}>
+                  {projectName}
+                </CustomText>
+              </View>
+
+              {/* Work item (tappable link) */}
+              <View
+                style={[styles.infoRow, { borderBottomColor: dividerColor }]}>
+                <View style={styles.infoLeft}>
+                  <View
+                    style={[styles.rowIconWrap, { backgroundColor: subtleBg }]}>
+                    <Layers
+                      size={14}
+                      strokeWidth={2}
+                      color={theme.tertiaryTextColor}
+                    />
+                  </View>
+                  <CustomText
+                    variant="Small"
+                    fontSize={13}
+                    color={theme.secondaryTextColor}>
+                    Work item
+                  </CustomText>
+                </View>
+                {canOpenIssue ? (
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={openIssue}
+                    style={styles.issueLinkBtn}>
+                    <CustomText
+                      variant="Small"
+                      fontSize={13}
+                      weight="Semibold"
+                      numberOfLines={1}
+                      overrideColor
+                      color={theme.primaryColour}
+                      style={styles.issueLinkText}>
+                      {issueLabel}
+                    </CustomText>
+                    <ChevronRight
+                      size={14}
+                      strokeWidth={2.2}
+                      color={theme.primaryColour}
+                    />
                   </TouchableOpacity>
                 ) : (
                   <CustomText
                     variant="Small"
+                    fontSize={13}
                     weight="Medium"
-                    color={theme.primaryTextColor}
-                    style={styles.infoValue}>
-                    {row.value}
+                    color={theme.tertiaryTextColor}
+                    style={styles.infoValueText}>
+                    {issueLabel}
                   </CustomText>
                 )}
               </View>
-            ))}
 
-            {/* Description */}
-            <View style={styles.descSection}>
-              <CustomText
-                variant="XSmall"
-                color={theme.tertiaryTextColor}
-                style={styles.mb6}>
-                Description
-              </CustomText>
+              {/* Logged By */}
               <View
-                style={[
-                  styles.descBox,
-                  {
-                    backgroundColor: theme.primaryBackgroundDefaultColor,
-                    borderColor: theme.borderSubtle01Color,
-                  },
-                ]}>
+                style={[styles.infoRow, { borderBottomColor: dividerColor }]}>
+                <View style={styles.infoLeft}>
+                  <View
+                    style={[styles.rowIconWrap, { backgroundColor: subtleBg }]}>
+                    <UserRound
+                      size={14}
+                      strokeWidth={2}
+                      color={theme.tertiaryTextColor}
+                    />
+                  </View>
+                  <CustomText
+                    variant="Small"
+                    fontSize={13}
+                    color={theme.secondaryTextColor}>
+                    User
+                  </CustomText>
+                </View>
                 <CustomText
                   variant="Small"
-                  color={
-                    descriptionText
-                      ? theme.primaryTextColor
-                      : theme.placeholderTextColor
-                  }
-                  style={styles.descText}>
-                  {descriptionText ||
-                    'Description is not available for this worklog.'}
+                  fontSize={13}
+                  weight="Semibold"
+                  numberOfLines={1}
+                  color={theme.primaryTextColor}
+                  style={styles.infoValueText}>
+                  {userName}
+                </CustomText>
+              </View>
+
+              {/* Created on */}
+              <View
+                style={[styles.infoRow, { borderBottomColor: dividerColor }]}>
+                <View style={styles.infoLeft}>
+                  <View
+                    style={[styles.rowIconWrap, { backgroundColor: subtleBg }]}>
+                    <Clock3
+                      size={14}
+                      strokeWidth={2}
+                      color={theme.tertiaryTextColor}
+                    />
+                  </View>
+                  <CustomText
+                    variant="Small"
+                    fontSize={13}
+                    color={theme.secondaryTextColor}>
+                    Created on
+                  </CustomText>
+                </View>
+                <CustomText
+                  variant="Small"
+                  fontSize={13}
+                  weight="Medium"
+                  color={theme.primaryTextColor}
+                  style={[styles.infoValueText, styles.tabular]}>
+                  {formatWorklogDate(worklog.created_at)}
+                </CustomText>
+              </View>
+
+              {/* Updated on */}
+              <View style={[styles.infoRow, styles.infoRowLast]}>
+                <View style={styles.infoLeft}>
+                  <View
+                    style={[styles.rowIconWrap, { backgroundColor: subtleBg }]}>
+                    <Clock3
+                      size={14}
+                      strokeWidth={2}
+                      color={theme.tertiaryTextColor}
+                    />
+                  </View>
+                  <CustomText
+                    variant="Small"
+                    fontSize={13}
+                    color={theme.secondaryTextColor}>
+                    Updated on
+                  </CustomText>
+                </View>
+                <CustomText
+                  variant="Small"
+                  fontSize={13}
+                  weight="Medium"
+                  color={theme.primaryTextColor}
+                  style={[styles.infoValueText, styles.tabular]}>
+                  {formatWorklogDate(worklog.updated_at)}
                 </CustomText>
               </View>
             </View>
-          </View>
-        </ScrollView>
-      )}
+          </ScrollView>
+        )}
+      </View>
 
       <WorklogFormSheet
         visible={editVisible}
@@ -522,62 +733,129 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
   },
+  flex: {
+    flex: 1,
+  },
+  flexShrink: {
+    flexShrink: 1,
+  },
   center: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    gap: 10,
+    marginRight: 8,
+  },
+  backBtn: {
+    padding: 4,
+    marginLeft: -4,
+  },
+  titleWrap: {
+    flex: 1,
+  },
+  headerTitle: {
+    letterSpacing: -0.25,
+  },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 7,
   },
-  actionBtn: {
-    padding: 4,
+  headerIconBtn: {
+    width: 35,
+    height: 35,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
   },
   scrollContent: {
-    padding: 16,
+    paddingHorizontal: 14,
+    paddingTop: 14,
     paddingBottom: 32,
-    gap: 14,
+    gap: 12,
   },
-  breadcrumbRow: {
+  card: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 18,
+    padding: 16,
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
+  },
+  cardLight: {
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.045,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  cardDark: {
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  heroTopRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
+    marginBottom: 18,
   },
-  crumbItem: {
+  datePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    maxWidth: 160,
+    gap: 5,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
-  wsBadge: {
-    width: 20,
-    height: 20,
-    borderRadius: 4,
-    backgroundColor: '#22C55E',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  hoursCard: {
+  heroMainRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 18,
+    gap: 14,
+    marginBottom: 16,
   },
-  hoursIconWrap: {
-    width: 62,
-    height: 62,
-    borderRadius: 14,
+  heroIconWrap: {
+    width: 54,
+    height: 54,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
+  },
+  heroMetricBlock: {
+    flex: 1,
   },
   upperLabel: {
     textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    letterSpacing: 0.6,
   },
   hoursValueRow: {
     flexDirection: 'row',
@@ -585,35 +863,49 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 2,
   },
+  hoursValue: {
+    lineHeight: 36,
+    letterSpacing: -0.6,
+  },
   hrsSuffix: {
-    marginBottom: 2,
+    marginBottom: 3,
   },
-  metricsRow: {
+  heroFooter: {
     flexDirection: 'row',
-    gap: 12,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 10,
   },
-  metricCard: {
+  authorWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     flex: 1,
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 14,
+    minWidth: 0,
   },
-  mt2: {
-    marginTop: 2,
+  contextChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    maxWidth: '52%',
   },
-  mt6: {
-    marginTop: 6,
+  sectionTitle: {
+    marginBottom: 10,
   },
-  mb6: {
-    marginBottom: 6,
+  descText: {
+    lineHeight: 22,
   },
   infoCard: {
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
   },
-  infoHeading: {
-    marginBottom: 12,
+  infoSectionTitle: {
+    marginBottom: 6,
   },
   infoRow: {
     flexDirection: 'row',
@@ -623,29 +915,39 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 12,
   },
-  infoLabel: {
+  infoRowLast: {
+    borderBottomWidth: 0,
+    paddingBottom: 2,
+  },
+  infoLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    flexShrink: 0,
+  },
+  rowIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  infoValueText: {
+    flex: 1,
+    textAlign: 'right',
+  },
+  issueLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 2,
     flex: 1,
   },
-  infoValue: {
-    flex: 1.4,
+  issueLinkText: {
+    flexShrink: 1,
     textAlign: 'right',
   },
-  infoValueBtn: {
-    alignItems: 'flex-end',
-  },
-  textRight: {
-    textAlign: 'right',
-  },
-  descSection: {
-    paddingTop: 14,
-  },
-  descBox: {
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-    minHeight: 84,
-  },
-  descText: {
-    lineHeight: 20,
+  tabular: {
+    fontVariant: ['tabular-nums'],
   },
 });

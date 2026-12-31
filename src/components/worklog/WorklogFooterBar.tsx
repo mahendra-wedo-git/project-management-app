@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Check, ChevronDown, Timer } from 'lucide-react-native';
 import { useTheme } from '../../store/hooks';
 import type { WorklogTimeDisplayMode } from '../../types/models';
@@ -47,36 +47,45 @@ export const WorklogFooterBar: React.FC<WorklogFooterBarProps> = ({
       ? 'Auto'
       : computedMode.charAt(0).toUpperCase() + computedMode.slice(1);
 
+  const iconBg = theme.secondaryBackgroundActiveColor;
+  const surfaceBg = theme.isDark
+    ? theme.secondaryBackgroundDefaultColor
+    : theme.primaryBackgroundDefaultColor;
+  const borderColor = theme.borderSubtle01Color;
+  const modeBg = theme.isDark
+    ? theme.tertiaryBackgroundDefaultColor
+    : theme.secondaryBackgroundDefaultColor;
+
   return (
     <>
       <View
         style={[
           styles.container,
           {
-            backgroundColor: theme.primaryBackgroundDefaultColor,
-            borderColor: theme.borderSubtle01Color,
+            backgroundColor: surfaceBg,
+            borderColor,
             paddingBottom: Math.max(bottomInset, 12),
           },
         ]}>
         <View style={styles.left}>
-          <View
-            style={[
-              styles.iconWrap,
-              { backgroundColor: theme.secondaryBackgroundDefaultColor },
-            ]}>
-            <Timer size={16} color={theme.primaryColour} />
+          <View style={[styles.iconWrap, { backgroundColor: iconBg }]}>
+            <Timer size={18} strokeWidth={2.1} color={theme.primaryColour} />
           </View>
           <View>
             <CustomText
               variant="XSmall"
-              fontSize={10}
-              color={theme.tertiaryTextColor}>
+              fontSize={10.5}
+              weight="Medium"
+              color={theme.tertiaryTextColor}
+              style={styles.microLabel}>
               Total Working Time
             </CustomText>
             <CustomText
-              variant="Small"
-              weight="Semibold"
-              color={theme.primaryTextColor}>
+              variant="Medium"
+              fontSize={16.5}
+              weight="Bold"
+              color={theme.primaryTextColor}
+              style={styles.totalText}>
               {formatted}
             </CustomText>
           </View>
@@ -90,17 +99,18 @@ export const WorklogFooterBar: React.FC<WorklogFooterBarProps> = ({
           style={[
             styles.modeBtn,
             {
-              borderColor: theme.borderSubtle01Color,
-              backgroundColor: theme.secondaryBackgroundDefaultColor,
+              borderColor,
+              backgroundColor: modeBg,
             },
           ]}>
           <CustomText
             variant="XSmall"
-            weight="Medium"
+            fontSize={12}
+            weight="Semibold"
             color={theme.primaryTextColor}>
             {buttonLabel}
           </CustomText>
-          <ChevronDown size={14} color={theme.tertiaryTextColor} />
+          <ChevronDown size={14} strokeWidth={2} color={theme.tertiaryTextColor} />
         </TouchableOpacity>
       </View>
 
@@ -152,38 +162,58 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingTop: 12,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    borderTopWidth: 1,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderRightWidth: StyleSheet.hairlineWidth,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -3 },
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.08,
-    shadowRadius: 8,
+    shadowRadius: 12,
     elevation: 10,
     zIndex: 10,
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
   },
   left: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 11,
   },
   iconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+    width: 38,
+    height: 38,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
+  },
+  microLabel: {
+    marginBottom: 1,
+    letterSpacing: 0.1,
+  },
+  totalText: {
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.2,
   },
   modeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    gap: 5,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 999,
+    paddingHorizontal: 13,
+    paddingVertical: 7.5,
   },
   optionRow: {
     flexDirection: 'row',

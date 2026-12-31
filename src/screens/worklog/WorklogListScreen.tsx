@@ -5,6 +5,7 @@ import {
   Animated,
   Easing,
   FlatList,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -145,6 +146,7 @@ export const WorklogListScreen: React.FC = () => {
   const [displaySheetVisible, setDisplaySheetVisible] = useState(false);
   const [actionWorklog, setActionWorklog] = useState<WorklogItem | null>(null);
   const [isScrolling, setIsScrolling] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fabAnim = useRef(new Animated.Value(1)).current;
@@ -560,6 +562,20 @@ export const WorklogListScreen: React.FC = () => {
     !refreshing &&
     worklogs.length === 0;
 
+  const listCanvasBg = theme.isDark
+    ? theme.primaryBackgroundDefaultColor
+    : theme.secondaryBackgroundDefaultColor;
+  const headerSurfaceBg = theme.primaryBackgroundDefaultColor;
+  const headerIconBg = theme.isDark
+    ? theme.tertiaryBackgroundDefaultColor
+    : theme.secondaryBackgroundDefaultColor;
+  const skeletonCardBg = theme.isDark
+    ? theme.secondaryBackgroundDefaultColor
+    : theme.primaryBackgroundDefaultColor;
+  const subtleBorder = theme.borderSubtle01Color;
+  const activeFilterBg = theme.secondaryBackgroundActiveColor;
+  const activeFilterBorder = theme.borderPrimaryColor;
+
   const renderSpreadsheetView = () => (
     <ScrollView
       horizontal
@@ -797,108 +813,135 @@ export const WorklogListScreen: React.FC = () => {
       edges={['top']}
       style={[
         styles.safe,
-        { backgroundColor: theme.primaryBackgroundDefaultColor },
+        { backgroundColor: headerSurfaceBg },
       ]}>
-      {/* Header (synced with ProjectsScreen) */}
+      {/* Unified Header + Search Surface */}
       <View
         style={[
-          styles.header,
-          { borderBottomColor: theme.borderSubtle01Color },
+          styles.topChrome,
+          {
+            backgroundColor: headerSurfaceBg,
+            borderBottomColor: subtleBorder,
+          },
         ]}>
-        <View style={styles.headerLeft}>
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            style={styles.backBtn}>
-            <ArrowLeft size={22} color={theme.primaryTextColor} />
-          </TouchableOpacity>
-          <CustomText variant="H4" weight="Semibold" numberOfLines={1}>
-            Worklogs
-          </CustomText>
-        </View>
-
-        <View style={styles.headerActions}>
-          <TouchableOpacity
-            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-            onPress={() => setDisplaySheetVisible(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Display and sort options"
-            style={styles.headerBtn}>
-            <SlidersHorizontal size={18} color={theme.primaryTextColor} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-            onPress={() => setFilterSheetVisible(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Filter worklogs"
-            style={styles.headerBtn}>
-            <ListFilter
-              size={19}
-              color={
-                filtersApplied ? theme.primaryColour : theme.primaryTextColor
-              }
-            />
-            {activeFilterCount > 0 ? (
-              <View
-                style={[
-                  styles.filterBadge,
-                  { backgroundColor: theme.primaryColour },
-                ]}>
-                <CustomText
-                  fontSize={9}
-                  weight="Bold"
-                  overrideColor
-                  color="#FFFFFF">
-                  {activeFilterCount > 9 ? '9+' : String(activeFilterCount)}
-                </CustomText>
-              </View>
-            ) : null}
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Search Bar */}
-      <View
-        style={[
-          styles.searchBarWrap,
-          { borderBottomColor: theme.borderSubtle01Color },
-        ]}>
-        <View
-          style={[
-            styles.searchBox,
-            {
-              backgroundColor: theme.secondaryBackgroundDefaultColor,
-              borderColor: theme.borderSubtle01Color,
-            },
-          ]}>
-          <Search size={16} color={theme.tertiaryTextColor} />
-          <TextInput
-            value={searchQuery}
-            onChangeText={val => dispatch(setWorklogSearchQuery(val))}
-            placeholder="Search worklogs..."
-            placeholderTextColor={theme.placeholderTextColor}
-            returnKeyType="search"
-            style={[styles.searchInput, { color: theme.primaryTextColor }]}
-          />
-          {searchQuery ? (
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
             <TouchableOpacity
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              onPress={() => dispatch(setWorklogSearchQuery(''))}>
-              <X size={16} color={theme.tertiaryTextColor} />
+              onPress={() => navigation.goBack()}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={styles.backBtn}>
+              <ArrowLeft size={21} strokeWidth={2.1} color={theme.primaryTextColor} />
             </TouchableOpacity>
-          ) : null}
-        </View>
-      </View>
+            <CustomText
+              variant="H4"
+              fontSize={19}
+              weight="Bold"
+              numberOfLines={1}
+              style={styles.headerTitle}>
+              Worklogs
+            </CustomText>
+          </View>
 
-      {/* Applied Filters Summary Chips */}
-      {appliedChips.length > 0 ? (
-        <View
-          style={[
-            styles.appliedRowWrap,
-            { borderBottomColor: theme.borderSubtle01Color },
-          ]}>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+              onPress={() => setDisplaySheetVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Display and sort options"
+              style={[
+                styles.headerIconBtn,
+                {
+                  backgroundColor: headerIconBg,
+                  borderColor: subtleBorder,
+                },
+              ]}>
+              <SlidersHorizontal
+                size={17}
+                strokeWidth={2}
+                color={theme.primaryTextColor}
+              />
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+              onPress={() => setFilterSheetVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Filter worklogs"
+              style={[
+                styles.headerIconBtn,
+                {
+                  backgroundColor: filtersApplied ? activeFilterBg : headerIconBg,
+                  borderColor: filtersApplied ? activeFilterBorder : subtleBorder,
+                },
+              ]}>
+              <ListFilter
+                size={17.5}
+                strokeWidth={2}
+                color={
+                  filtersApplied ? theme.primaryColour : theme.primaryTextColor
+                }
+              />
+              {activeFilterCount > 0 ? (
+                <View
+                  style={[
+                    styles.filterBadge,
+                    { backgroundColor: theme.primaryColour },
+                  ]}>
+                  <CustomText
+                    fontSize={9}
+                    weight="Bold"
+                    overrideColor
+                    color="#FFFFFF">
+                    {activeFilterCount > 9 ? '9+' : String(activeFilterCount)}
+                  </CustomText>
+                </View>
+              ) : null}
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Inset Search Bar */}
+        <View style={styles.searchBarWrap}>
+          <View
+            style={[
+              styles.searchBox,
+              {
+                backgroundColor: searchFocused
+                  ? theme.primaryBackgroundDefaultColor
+                  : headerIconBg,
+                borderColor: searchFocused ? theme.primaryColour : 'transparent',
+              },
+            ]}>
+            <Search
+              size={15.5}
+              strokeWidth={2}
+              color={searchFocused ? theme.primaryColour : theme.tertiaryTextColor}
+            />
+            <TextInput
+              value={searchQuery}
+              onChangeText={val => dispatch(setWorklogSearchQuery(val))}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
+              placeholder="Search worklogs..."
+              placeholderTextColor={theme.placeholderTextColor}
+              returnKeyType="search"
+              style={[styles.searchInput, { color: theme.primaryTextColor }]}
+            />
+            {searchQuery ? (
+              <TouchableOpacity
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                onPress={() => dispatch(setWorklogSearchQuery(''))}>
+                <X size={15} color={theme.tertiaryTextColor} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </View>
+
+        {/* Applied Filters Summary Chips */}
+        {appliedChips.length > 0 ? (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -909,50 +952,54 @@ export const WorklogListScreen: React.FC = () => {
                 style={[
                   styles.appliedChip,
                   {
-                    backgroundColor: theme.secondaryBackgroundDefaultColor,
-                    borderColor: theme.borderSubtle01Color,
+                    backgroundColor: activeFilterBg,
+                    borderColor: activeFilterBorder,
                   },
                 ]}>
                 <CustomText
                   variant="XSmall"
                   fontSize={11}
-                  color={theme.tertiaryTextColor}>
+                  color={theme.secondaryTextColor}>
                   {`${chip.group}:`}
                 </CustomText>
                 <CustomText
                   variant="XSmall"
                   fontSize={11}
-                  weight="Medium"
+                  weight="Semibold"
                   color={theme.primaryTextColor}>
                   {chip.label}
                 </CustomText>
                 <TouchableOpacity
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                   onPress={chip.onRemove}>
-                  <X size={12} color={theme.tertiaryTextColor} />
+                  <X size={12} strokeWidth={2.2} color={theme.primaryColour} />
                 </TouchableOpacity>
               </View>
             ))}
             <TouchableOpacity
+              activeOpacity={0.75}
               onPress={handleResetFilters}
               style={[
                 styles.clearAllBtn,
-                { borderColor: theme.borderSubtle01Color },
+                {
+                  borderColor: subtleBorder,
+                  backgroundColor: headerIconBg,
+                },
               ]}>
               <CustomText
                 variant="XSmall"
                 fontSize={11}
-                weight="Medium"
+                weight="Semibold"
                 color={theme.secondaryTextColor}>
                 Clear All
               </CustomText>
             </TouchableOpacity>
           </ScrollView>
-        </View>
-      ) : null}
+        ) : null}
+      </View>
 
       {/* Content Area */}
-      <View style={styles.flex}>
+      <View style={[styles.flex, { backgroundColor: listCanvasBg }]}>
         {isLoadingInitial ? (
           <View style={styles.skeletonWrap}>
             {[0, 1, 2, 3].map(idx => (
@@ -961,19 +1008,27 @@ export const WorklogListScreen: React.FC = () => {
                 style={[
                   styles.skeletonCard,
                   {
-                    borderColor: theme.borderSubtle01Color,
-                    backgroundColor: theme.primaryBackgroundDefaultColor,
+                    borderColor: subtleBorder,
+                    backgroundColor: skeletonCardBg,
                   },
                 ]}>
-                <View style={styles.skeletonRow}>
-                  <ShimmerBox width={96} height={22} borderRadius={6} />
-                  <ShimmerBox width={58} height={22} borderRadius={6} />
+                <View style={styles.skeletonRowBetween}>
+                  <ShimmerBox width={92} height={22} borderRadius={999} />
+                  <ShimmerBox width={56} height={22} borderRadius={999} />
                 </View>
-                <ShimmerBox width="92%" height={16} borderRadius={4} />
-                <ShimmerBox width="68%" height={14} borderRadius={4} />
-                <View style={styles.skeletonBottom}>
-                  <ShimmerBox width={110} height={18} borderRadius={9} />
-                  <ShimmerBox width={76} height={14} borderRadius={4} />
+                <ShimmerBox width="90%" height={15} borderRadius={5} />
+                <ShimmerBox width="62%" height={14} borderRadius={5} />
+                <View style={styles.skeletonRow}>
+                  <ShimmerBox width={88} height={22} borderRadius={8} />
+                  <ShimmerBox width={118} height={22} borderRadius={8} />
+                </View>
+                <View
+                  style={[
+                    styles.skeletonBottom,
+                    { borderTopColor: subtleBorder },
+                  ]}>
+                  <ShimmerBox width={104} height={20} borderRadius={10} />
+                  <ShimmerBox width={78} height={14} borderRadius={4} />
                 </View>
               </View>
             ))}
@@ -1116,9 +1171,12 @@ export const WorklogListScreen: React.FC = () => {
             }}
             style={[
               styles.fabButton,
-              { backgroundColor: theme.primaryColour },
+              {
+                backgroundColor: theme.primaryColour,
+                shadowColor: theme.primaryColour,
+              },
             ]}>
-            <Plus size={22} color="#FFFFFF" />
+            <Plus size={24} strokeWidth={2.3} color="#FFFFFF" />
           </TouchableOpacity>
         </Animated.View>
       ) : null}
@@ -1183,58 +1241,80 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
+  topChrome: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingBottom: 10,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
+    paddingTop: 10,
+    paddingBottom: 10,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    gap: 8,
+    gap: 10,
     marginRight: 8,
   },
   backBtn: {
     padding: 4,
     marginLeft: -4,
   },
+  headerTitle: {
+    letterSpacing: -0.3,
+  },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
-  headerBtn: {
+  headerIconBtn: {
     position: 'relative',
-    padding: 4,
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
   },
   filterBadge: {
     position: 'absolute',
-    top: -2,
+    top: -4,
     right: -4,
-    minWidth: 14,
-    height: 14,
-    borderRadius: 7,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 3,
+    paddingHorizontal: 3.5,
   },
   searchBarWrap: {
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderWidth: 1,
-    borderRadius: 10,
+    borderWidth: 1.5,
+    borderRadius: 12,
     paddingHorizontal: 12,
     height: 40,
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
   },
   searchInput: {
     flex: 1,
@@ -1243,66 +1323,74 @@ const styles = StyleSheet.create({
     textAlignVertical: 'center',
     includeFontPadding: false,
   },
-  appliedRowWrap: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
   appliedRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingTop: 10,
   },
   appliedChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
   clearAllBtn: {
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
   },
   listContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingTop: 12,
-    paddingBottom: 140,
+    paddingBottom: 152,
   },
   tableListContent: {
-    paddingBottom: 140,
+    paddingBottom: 152,
   },
   fabWrap: {
     position: 'absolute',
-    right: 22,
+    right: 18,
     zIndex: 20,
   },
   fabButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.22,
-    shadowRadius: 8,
-    elevation: 6,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    elevation: 8,
   },
   skeletonWrap: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingTop: 12,
     gap: 10,
   },
   skeletonCard: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 13,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
     gap: 10,
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
+  },
+  skeletonRowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   skeletonRow: {
     flexDirection: 'row',
@@ -1311,7 +1399,9 @@ const styles = StyleSheet.create({
   skeletonBottom: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 4,
+    alignItems: 'center',
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   footerLoader: {
     paddingVertical: 16,
@@ -1320,13 +1410,13 @@ const styles = StyleSheet.create({
   tableHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 40,
+    height: 42,
     borderBottomWidth: 1,
   },
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 48,
+    height: 52,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   tableCell: {

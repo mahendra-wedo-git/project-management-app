@@ -1,11 +1,11 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import {
   CalendarFold,
+  Clock,
   FolderKanban,
   Layers,
-  MoreVertical,
-  Timer,
+  MoreHorizontal,
 } from 'lucide-react-native';
 import { useTheme } from '../../store/hooks';
 import type {
@@ -59,59 +59,84 @@ export const WorklogCard: React.FC<WorklogCardProps> = ({
     .filter(Boolean)
     .join(' · ');
 
+  const showProject = displayProperties.project !== false && Boolean(projectName);
+  const showIssue = displayProperties.issue !== false && hasIssue;
+  const showFooter =
+    displayProperties.user !== false || displayProperties.date !== false;
+
+  const cardSurface = theme.isDark
+    ? theme.secondaryBackgroundDefaultColor
+    : theme.primaryBackgroundDefaultColor;
+  const cardBorder = theme.borderSubtle01Color;
+  const chipBg = theme.isDark
+    ? theme.tertiaryBackgroundDefaultColor
+    : theme.secondaryBackgroundDefaultColor;
+  const dividerColor = theme.borderSubtle01Color;
+  const durationBg = theme.secondaryBackgroundActiveColor;
+  const durationBorder = theme.borderPrimaryColor;
+
   return (
     <AnimatedScalePressable
-      scaleTo={0.98}
+      scaleTo={0.985}
       onPress={onPress}
       style={[
         styles.card,
+        theme.isDark ? styles.cardDark : styles.cardLight,
         {
-          backgroundColor: theme.primaryBackgroundDefaultColor,
-          borderColor: theme.borderSubtle01Color,
+          backgroundColor: cardSurface,
+          borderColor: cardBorder,
         },
       ]}>
-      {/* Top Row: Type Badge / Duration + Actions */}
+      {/* Top Row: Type Pill on left, Duration + Actions aligned cleanly on right */}
       <View style={styles.topRow}>
         <View style={styles.topLeft}>
           {displayProperties.worklog_type !== false ? (
             <WorklogTypeBadge type={worklog.worklog_type} compact />
           ) : null}
+        </View>
+
+        <View style={styles.topRight}>
           {displayProperties.total_hours !== false ? (
             <View
               style={[
                 styles.durationPill,
                 {
-                  backgroundColor: theme.secondaryBackgroundDefaultColor,
-                  borderColor: theme.borderSubtle01Color,
+                  backgroundColor: durationBg,
+                  borderColor: durationBorder,
                 },
               ]}>
-              <Timer size={12} color={theme.primaryColour} />
+              <Clock size={11.5} strokeWidth={2.2} color={theme.primaryColour} />
               <CustomText
                 variant="XSmall"
-                weight="Semibold"
-                color={theme.primaryTextColor}>
+                fontSize={11.5}
+                weight="Bold"
+                overrideColor
+                color={theme.primaryColour}
+                style={styles.tabular}>
                 {durationLabel}
               </CustomText>
             </View>
           ) : null}
+
+          <AnimatedScalePressable
+            scaleTo={0.86}
+            hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+            onPress={e => {
+              e.stopPropagation?.();
+              onMorePress();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Worklog actions"
+            style={[styles.moreBtn, { backgroundColor: chipBg }]}>
+            <MoreHorizontal size={15} color={theme.tertiaryTextColor} />
+          </AnimatedScalePressable>
         </View>
-        <AnimatedScalePressable
-          scaleTo={0.86}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          onPress={e => {
-            e.stopPropagation?.();
-            onMorePress();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Worklog actions"
-          style={styles.moreBtn}>
-          <MoreVertical size={17} color={theme.tertiaryTextColor} />
-        </AnimatedScalePressable>
       </View>
 
       {/* Description / Title */}
       <CustomText
         variant="Small"
+        fontSize={14}
         weight="Medium"
         numberOfLines={2}
         color={theme.primaryTextColor}
@@ -119,19 +144,20 @@ export const WorklogCard: React.FC<WorklogCardProps> = ({
         {titleText}
       </CustomText>
 
-      {/* Project / Issue meta */}
-      {(displayProperties.project !== false && projectName) ||
-      (displayProperties.issue !== false && hasIssue) ? (
+      {/* Project / Issue Context Chips */}
+      {showProject || showIssue ? (
         <View style={styles.metaRow}>
-          {displayProperties.project !== false && projectName ? (
-            <View
-              style={[
-                styles.metaChip,
-                { backgroundColor: theme.secondaryBackgroundDefaultColor },
-              ]}>
-              <FolderKanban size={12} color={theme.tertiaryTextColor} />
+          {showProject ? (
+            <View style={[styles.metaChip, { backgroundColor: chipBg }]}>
+              <FolderKanban
+                size={11.5}
+                strokeWidth={1.9}
+                color={theme.tertiaryTextColor}
+              />
               <CustomText
                 variant="XSmall"
+                fontSize={11.5}
+                weight="Medium"
                 numberOfLines={1}
                 color={theme.secondaryTextColor}
                 style={styles.chipText}>
@@ -139,15 +165,17 @@ export const WorklogCard: React.FC<WorklogCardProps> = ({
               </CustomText>
             </View>
           ) : null}
-          {displayProperties.issue !== false && hasIssue ? (
-            <View
-              style={[
-                styles.metaChip,
-                { backgroundColor: theme.secondaryBackgroundDefaultColor },
-              ]}>
-              <Layers size={12} color={theme.tertiaryTextColor} />
+          {showIssue ? (
+            <View style={[styles.metaChip, { backgroundColor: chipBg }]}>
+              <Layers
+                size={11.5}
+                strokeWidth={1.9}
+                color={theme.tertiaryTextColor}
+              />
               <CustomText
                 variant="XSmall"
+                fontSize={11.5}
+                weight="Medium"
                 numberOfLines={1}
                 color={theme.secondaryTextColor}
                 style={styles.chipText}>
@@ -159,23 +187,19 @@ export const WorklogCard: React.FC<WorklogCardProps> = ({
       ) : null}
 
       {/* Bottom Row: User + Log Date */}
-      {displayProperties.user !== false ||
-      displayProperties.date !== false ? (
-        <View
-          style={[
-            styles.bottomRow,
-            { borderTopColor: theme.borderSubtle01Color },
-          ]}>
+      {showFooter ? (
+        <View style={[styles.bottomRow, { borderTopColor: dividerColor }]}>
           {displayProperties.user !== false ? (
             <View style={styles.userWrap}>
               <MemberAvatar
                 avatar={userAvatar}
                 name={userName}
-                size={20}
+                size={22}
                 rounded
               />
               <CustomText
                 variant="XSmall"
+                fontSize={12}
                 weight="Medium"
                 numberOfLines={1}
                 color={theme.secondaryTextColor}
@@ -189,34 +213,20 @@ export const WorklogCard: React.FC<WorklogCardProps> = ({
 
           {displayProperties.date !== false ? (
             <View style={styles.dateWrap}>
-              <CalendarFold size={12} color={theme.tertiaryTextColor} />
-              <CustomText variant="XSmall" color={theme.tertiaryTextColor}>
+              <CalendarFold
+                size={12}
+                strokeWidth={1.9}
+                color={theme.tertiaryTextColor}
+              />
+              <CustomText
+                variant="XSmall"
+                fontSize={11.5}
+                weight="Medium"
+                color={theme.secondaryTextColor}
+                style={styles.tabular}>
                 {formatWorklogDate(worklog.date)}
               </CustomText>
             </View>
-          ) : null}
-        </View>
-      ) : null}
-
-      {/* Optional Created / Updated dates */}
-      {(displayProperties.created_at && worklog.created_at) ||
-      (displayProperties.updated_at && worklog.updated_at) ? (
-        <View style={styles.auditRow}>
-          {displayProperties.created_at && worklog.created_at ? (
-            <CustomText
-              variant="XSmall"
-              fontSize={10}
-              color={theme.tertiaryTextColor}>
-              {`Created ${formatWorklogDate(worklog.created_at)}`}
-            </CustomText>
-          ) : null}
-          {displayProperties.updated_at && worklog.updated_at ? (
-            <CustomText
-              variant="XSmall"
-              fontSize={10}
-              color={theme.tertiaryTextColor}>
-              {`Updated ${formatWorklogDate(worklog.updated_at)}`}
-            </CustomText>
           ) : null}
         </View>
       ) : null}
@@ -226,54 +236,83 @@ export const WorklogCard: React.FC<WorklogCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 13,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingTop: 13,
+    paddingBottom: 12,
     marginBottom: 10,
+    ...Platform.select({
+      ios: {
+        borderCurve: 'continuous',
+      },
+      default: {},
+    }),
+  },
+  cardLight: {
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.045,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  cardDark: {
+    shadowOpacity: 0,
+    elevation: 0,
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 10,
     gap: 8,
   },
   topLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
     flex: 1,
+    minWidth: 0,
+  },
+  topRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
   },
   durationPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 999,
+    paddingHorizontal: 8.5,
+    paddingVertical: 3.5,
   },
   moreBtn: {
-    padding: 2,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
     lineHeight: 20,
-    marginBottom: 8,
+    letterSpacing: -0.1,
+    marginBottom: 10,
   },
   metaRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
-    marginBottom: 10,
+    marginBottom: 11,
   },
   metaChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    gap: 4.5,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     maxWidth: '100%',
   },
   chipText: {
@@ -283,14 +322,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 9,
+    paddingTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
     gap: 8,
   },
   userWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
     flex: 1,
     minWidth: 0,
   },
@@ -300,13 +339,9 @@ const styles = StyleSheet.create({
   dateWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 4.5,
   },
-  auditRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 6,
-    gap: 8,
+  tabular: {
+    fontVariant: ['tabular-nums'],
   },
 });

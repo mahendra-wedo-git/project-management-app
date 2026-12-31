@@ -4,8 +4,8 @@ import {
   ArrowDownWideNarrow,
   ArrowUpNarrowWide,
   Check,
-  LayoutList,
-  Table2,
+  // LayoutList,
+  // Table2,
 } from 'lucide-react-native';
 import { useTheme } from '../../store/hooks';
 import { BorderRadius } from '../../theme/tokens';
@@ -41,10 +41,10 @@ export const WorklogDisplaySheet: React.FC<WorklogDisplaySheetProps> = ({
   onClose,
   displayProperties,
   orderBy,
-  activeLayout,
+  // activeLayout,
   onToggleProperty,
   onChangeOrderBy,
-  onChangeLayout,
+  // onChangeLayout,
 }) => {
   const theme = useTheme();
 
@@ -53,9 +53,9 @@ export const WorklogDisplaySheet: React.FC<WorklogDisplaySheetProps> = ({
       visible={visible}
       onClose={onClose}
       title="Display & Sort"
-      subtitle="Customize layout, columns, and sorting."
-      snapPoints={['82%']}>
-      {/* Layout Toggle */}
+      subtitle="Customize columns and sorting."
+      snapPoints={['76%']}>
+      {/* Layout Toggle (temporarily hidden)
       <SheetSectionLabel>Layout</SheetSectionLabel>
       <View style={styles.layoutRow}>
         {(
@@ -100,9 +100,10 @@ export const WorklogDisplaySheet: React.FC<WorklogDisplaySheetProps> = ({
           );
         })}
       </View>
+      */}
 
       {/* Display Properties */}
-      <SheetSectionLabel style={styles.sectionGap}>
+      <SheetSectionLabel>
         Display Properties
       </SheetSectionLabel>
       <View style={styles.chipsWrap}>
