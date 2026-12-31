@@ -36,7 +36,13 @@ import {
 } from '../../../store/slices/pagesSlice';
 import { fetchLabels } from '../../../store/slices/projectsSlice';
 import { showToast } from '../../../store/slices/uiSlice';
-import { HttpMethod, Role, StateEnum, ToastType } from '../../../types/enums';
+import { HttpMethod, StateEnum, ToastType } from '../../../types/enums';
+import {
+  canCreateProjectEntity,
+  canEditProjectPageContent,
+  canManageProjectPage,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import type { PageBlockItem } from '../../../types/models';
 import { stripHtml } from '../../../utils/htmlUtils';
 import { pageBlockSchema } from '../../../validation/schemas';
@@ -76,8 +82,11 @@ export const PageDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const { selectedFilter, pagesByFilter, blocks, blocksStatus } = useAppSelector(s => s.pages);
   const projectLabels = useAppSelector(s => s.projects.labels);
   const currentProject = useAppSelector(s => s.projects.currentProject);
+  const currentUserId = useAppSelector(s => s.profile.userProfile?.id || '');
   const role = useAppSelector(s => s.projects.role);
-  const canEdit = role >= Role.member;
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const effectiveProjectRole = resolveRoleLevel(rawRole, role);
+  const canEdit = canCreateProjectEntity(effectiveProjectRole, 'page');
 
   const page = useMemo(() => {
     const activeList = pagesByFilter[selectedFilter] || [];
@@ -119,9 +128,20 @@ export const PageDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   }, [page?.name, page?.color]);
 
   const isLocked = Boolean(page?.is_locked);
+  const canManagePage = canManageProjectPage(
+    page?.owned_by,
+    currentUserId,
+    effectiveProjectRole,
+  );
+  const canModifyContent = canEditProjectPageContent(
+    isLocked,
+    page?.owned_by,
+    currentUserId,
+    effectiveProjectRole,
+  );
 
   const handleSaveMeta = async (nextColor?: string) => {
-    if (!slug || !canEdit) return;
+    if (!slug || !canModifyContent) return;
     await dispatch(
       updatePage({
         slug,
@@ -136,7 +156,7 @@ export const PageDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   };
 
   const handleToggleLock = async () => {
-    if (!slug || !canEdit) return;
+    if (!slug || !canManagePage) return;
     const res = await dispatch(
       updatePage({
         slug,
@@ -156,7 +176,7 @@ export const PageDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   };
 
   const handleToggleLabel = async (labelId: string) => {
-    if (!slug || !canEdit) return;
+    if (!slug || !canModifyContent) return;
     const existing: string[] = page?.labels || [];
     const next = existing.includes(labelId)
       ? existing.filter((id: string) => id !== labelId)
@@ -172,7 +192,7 @@ export const PageDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   };
 
   const openBlockEditor = (block?: PageBlockItem) => {
-    if (!canEdit || isLocked) return;
+    if (!canModifyContent) return;
     if (block) {
       setEditingBlock(block);
       reset({
@@ -212,6 +232,7 @@ export const PageDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   };
 
   const handleDeleteBlock = (block: PageBlockItem) => {
+    if (!canModifyContent) return;
     Alert.alert('Delete Block', `Delete "${block.name}"?`, [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -242,6 +263,7 @@ export const PageDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   };
 
   const handleDeletePage = () => {
+    if (!canManagePage) return;
     Alert.alert('Delete Page', 'Are you sure you want to delete this page?', [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -290,7 +312,7 @@ export const PageDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                 />
               </TouchableOpacity>
             ) : null}
-            {canEdit ? (
+            {canManagePage ? (
               <TouchableOpacity onPress={handleToggleLock} style={styles.iconBtn}>
                 {isLocked ? (
                   <Lock size={19} color={theme.primaryColour} />
@@ -299,7 +321,7 @@ export const PageDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                 )}
               </TouchableOpacity>
             ) : null}
-            {canEdit ? (
+            {canManagePage ? (
               <TouchableOpacity onPress={handleDeletePage} style={styles.iconBtn}>
                 <Trash2 size={19} color={theme.textErrorColor} />
               </TouchableOpacity>
@@ -308,7 +330,7 @@ export const PageDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         }
       />
 
-      {canEdit ? (
+      {canModifyContent ? (
         <View
           style={[
             styles.toolbar,
@@ -366,7 +388,7 @@ export const PageDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           value={pageTitle}
           onChangeText={setPageTitle}
           onEndEditing={() => handleSaveMeta()}
-          editable={canEdit && !isLocked}
+          editable={canModifyContent}
           placeholder="Page title"
           placeholderTextColor={theme.placeholderTextColor}
           style={[styles.titleInput, { color: theme.primaryTextColor }]}
@@ -389,7 +411,7 @@ export const PageDetailScreen: React.FC<Props> = ({ navigation, route }) => {
             <EmptyState
               title="No page blocks yet"
               description="Break down this page into structured blocks."
-              actionLabel={canEdit && !isLocked ? 'Add Block' : undefined}
+              actionLabel={canModifyContent ? 'Add Block' : undefined}
               onActionPress={() => openBlockEditor()}
             />
           }
@@ -422,7 +444,7 @@ export const PageDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                   </CustomText>
                 </View>
 
-                {canEdit && !isLocked ? (
+                {canModifyContent ? (
                   <View style={styles.blockActions}>
                     {!item.issue ? (
                       <TouchableOpacity

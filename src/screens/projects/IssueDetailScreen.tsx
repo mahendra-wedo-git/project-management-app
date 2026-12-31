@@ -75,6 +75,7 @@ import { changeIssueModules, fetchModules } from '../../store/slices/modulesSlic
 import {
   fetchEstimates,
   fetchLabels,
+  fetchProjectMemberMe,
   fetchProjectMembers,
   fetchStates,
   fetchTicketTypes,
@@ -84,6 +85,13 @@ import { HttpMethod, StateEnum, ToastType } from '../../types/enums';
 import type { CycleItem, EstimatePoint, IssueItem } from '../../types/models';
 import { stripHtml, wrapHtml } from '../../utils/htmlUtils';
 import { getMemberDisplayLabel } from '../../utils/issueNormalizer';
+import {
+  canCreateProjectEntity,
+  canDeleteIssue,
+  canEditIssue,
+  canEditIssueDueDate,
+  resolveRoleLevel,
+} from '../../utils/permissions';
 import { formatShortDate } from '../../utils/timeManager';
 import { addLinkSchema } from '../../validation/schemas';
 import type { RootStackParamList } from '../../navigation/types';
@@ -109,7 +117,7 @@ type SheetType =
 export const IssueDetailScreen: React.FC = () => {
   const navigation = useNavigation<Nav>();
   const route = useRoute<Route>();
-  const { projectId, issueId, title: initialTitle } = route.params;
+  const { projectId, issueId, title: initialTitle, isArchive } = route.params;
 
   const dispatch = useAppDispatch();
   const theme = useTheme();
@@ -126,8 +134,12 @@ export const IssueDetailScreen: React.FC = () => {
   const searchIssuesResults = useAppSelector(s => s.issues.searchIssuesResults);
   const projects = useAppSelector(s => s.projects.projects);
   const currentProject = useAppSelector(s => s.projects.currentProject);
+  const projectRole = useAppSelector(s => s.projects.role);
+  const projectRawRole = useAppSelector(s => s.projects.rawRole);
+  const roleByProjectId = useAppSelector(s => s.projects.roleByProjectId);
   const statesMap = useAppSelector(s => s.projects.statesMap);
   const projectMembers = useAppSelector(s => s.projects.projectMembers);
+  const workspaceMembers = useAppSelector(s => s.workspace.workspaceMembers);
   const labels = useAppSelector(s => s.projects.labels);
   const estimates = useAppSelector(s => s.projects.estimates);
   const ticketTypes = useAppSelector(s => s.projects.ticketTypes);
@@ -149,12 +161,71 @@ export const IssueDetailScreen: React.FC = () => {
     defaultValues: { url: '', title: '' },
   });
 
-  const activeProject = useMemo(
-    () =>
-      projects.find(p => p.id === projectId) ??
-      (currentProject?.id === projectId ? currentProject : null),
-    [projects, projectId, currentProject],
+  const activeProject = useMemo(() => {
+    const matched = projects.find(p => p.id === projectId);
+    if (matched) return matched;
+    if (currentProject?.id === projectId) return currentProject;
+    if (issue?.id === issueId && issue?.project_detail?.id === projectId) {
+      return issue.project_detail as any;
+    }
+    return null;
+  }, [projects, projectId, currentProject, issue?.id, issue?.project_detail, issueId]);
+
+  const effectiveProjectRole = resolveRoleLevel(
+    roleByProjectId[projectId] || projectRawRole,
+    projectRole,
   );
+  const currentWorkspaceMember = useMemo(
+    () => workspaceMembers.find(m => m.member?.id === userId),
+    [workspaceMembers, userId],
+  );
+  const creatorWorkspaceMember = useMemo(
+    () => workspaceMembers.find(m => m.member?.id === issue?.created_by),
+    [workspaceMembers, issue?.created_by],
+  );
+  const issueStateGroup = useMemo(() => {
+    const st = issue?.state ? statesMap[issue.state] : undefined;
+    return st?.group ?? issue?.state_detail?.group ?? null;
+  }, [issue?.state, issue?.state_detail?.group, statesMap]);
+  const isLoaded = Boolean(issue && issue.id === issueId);
+  const canModifyIssue =
+    isLoaded &&
+    canEditIssue({
+      projectRole: effectiveProjectRole,
+      isArchive,
+      stateGroup: issueStateGroup,
+      departmentName: (currentWorkspaceMember as any)?.department_name ??
+        (currentWorkspaceMember as any)?.department?.name ??
+        (typeof (currentWorkspaceMember as any)?.department === 'string'
+          ? (currentWorkspaceMember as any).department
+          : null),
+    });
+  const canRemoveIssue =
+    isLoaded &&
+    canDeleteIssue({
+      projectRole: effectiveProjectRole,
+      isArchive,
+      createdBy: issue?.created_by,
+      currentUserId: userId,
+      stateGroup: issueStateGroup,
+      departmentName: (currentWorkspaceMember as any)?.department_name ??
+        (currentWorkspaceMember as any)?.department?.name ??
+        (typeof (currentWorkspaceMember as any)?.department === 'string'
+          ? (currentWorkspaceMember as any).department
+          : null),
+    });
+  const canChangeDueDate =
+    canModifyIssue &&
+    canEditIssueDueDate({
+      editorRole:
+        Number(currentWorkspaceMember?.role ?? 0) || effectiveProjectRole,
+      creatorRole: Number(creatorWorkspaceMember?.role ?? 0) || null,
+      isArchive,
+    });
+  const canAssignSprint =
+    canModifyIssue && canCreateProjectEntity(effectiveProjectRole, 'cycle');
+  const canAssignModules =
+    canModifyIssue && canCreateProjectEntity(effectiveProjectRole, 'module');
 
   // Hydrate issue details + project metadata on mount or issue change
   useEffect(() => {
@@ -163,6 +234,7 @@ export const IssueDetailScreen: React.FC = () => {
     dispatch(fetchIssueActivityAndComments({ slug, projectId, issueId }));
     dispatch(fetchSubIssues({ slug, projectId, issueId }));
     dispatch(fetchStates({ slug, projectId }));
+    dispatch(fetchProjectMemberMe({ slug, projectId }));
     dispatch(fetchProjectMembers({ slug, projectId, currentUserId: userId }));
     dispatch(fetchLabels({ slug, projectId }));
     dispatch(fetchTicketTypes({ slug, projectId }));
@@ -225,7 +297,7 @@ export const IssueDetailScreen: React.FC = () => {
   }, [slug, projectId, issueId, userId, dispatch]);
 
   const patchIssue = async (data: Record<string, any>) => {
-    if (!slug) return;
+    if (!slug || !canModifyIssue) return;
     try {
       await dispatch(updateIssue({ slug, projectId, issueId, data })).unwrap();
       dispatch(fetchIssues({ slug, projectId }));
@@ -244,7 +316,7 @@ export const IssueDetailScreen: React.FC = () => {
   };
 
   const handleUploadAttachment = async () => {
-    if (!slug) return;
+    if (!slug || !canModifyIssue) return;
     try {
       const [file] = await pick({ allowMultiSelection: false });
       if (!file?.uri) return;
@@ -268,6 +340,7 @@ export const IssueDetailScreen: React.FC = () => {
   };
 
   const handleDelete = () => {
+    if (!canRemoveIssue) return;
     Alert.alert('Delete Ticket', 'Are you sure you want to delete this ticket?', [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -458,8 +531,12 @@ export const IssueDetailScreen: React.FC = () => {
   const startDateOnly = issue?.start_date ? issue.start_date.slice(0, 10) : '';
   const targetDateOnly = issue?.target_date ? issue.target_date.slice(0, 10) : '';
 
-  const showCycleRow = activeProject?.cycle_view !== false;
-  const showModuleRow = activeProject?.module_view !== false;
+  const showCycleRow =
+    activeProject?.cycle_view !== false &&
+    (canAssignSprint || Boolean(issue?.cycle_id));
+  const showModuleRow =
+    activeProject?.module_view !== false &&
+    (canAssignModules || (issue?.module_ids?.length ?? 0) > 0);
   const showEstimateRow =
     Boolean(activeProject?.estimate) && estimatePoints.length > 0;
 
@@ -477,9 +554,11 @@ export const IssueDetailScreen: React.FC = () => {
         title={appBarTitle}
         onLeftPress={() => navigation.goBack()}
         actions={
-          <TouchableOpacity onPress={handleDelete} style={styles.deleteBtn}>
-            <Trash2 size={20} color={theme.textErrorColor} />
-          </TouchableOpacity>
+          canRemoveIssue ? (
+            <TouchableOpacity onPress={handleDelete} style={styles.deleteBtn}>
+              <Trash2 size={20} color={theme.textErrorColor} />
+            </TouchableOpacity>
+          ) : undefined
         }
       />
 
@@ -507,8 +586,10 @@ export const IssueDetailScreen: React.FC = () => {
               }
               ticketType={currentTicketType}
               ticketTypeLoading={ticketTypesStatus === StateEnum.loading}
-              ticketTypeSelectable={activeTicketTypes.length > 0}
-              onTicketTypePress={() => setSheet('ticketType')}
+              ticketTypeSelectable={
+                canModifyIssue && activeTicketTypes.length > 0
+              }
+              onTicketTypePress={() => canModifyIssue && setSheet('ticketType')}
             />
 
             {/* Synced Parent Tag pill */}
@@ -529,7 +610,11 @@ export const IssueDetailScreen: React.FC = () => {
                         })
                     : () => setSheet('parent')
                 }
-                onRemove={() => patchIssue({ parent_id: null })}
+                onRemove={
+                  canModifyIssue
+                    ? () => patchIssue({ parent_id: null })
+                    : undefined
+                }
               />
             ) : null}
 
@@ -545,8 +630,13 @@ export const IssueDetailScreen: React.FC = () => {
               <TextInput
                 value={editTitle}
                 onChangeText={setEditTitle}
+                editable={canModifyIssue}
                 onEndEditing={() => {
-                  if (editTitle.trim() && editTitle.trim() !== issue?.name) {
+                  if (
+                    canModifyIssue &&
+                    editTitle.trim() &&
+                    editTitle.trim() !== issue?.name
+                  ) {
                     patchIssue({ name: editTitle.trim() });
                   }
                 }}
@@ -569,10 +659,11 @@ export const IssueDetailScreen: React.FC = () => {
               <TextInput
                 value={editDesc}
                 onChangeText={setEditDesc}
+                editable={canModifyIssue}
                 onEndEditing={() => {
                   const trimmed = editDesc.trim();
                   const prevDesc = stripHtml(issue?.description_html).trim();
-                  if (trimmed !== prevDesc) {
+                  if (canModifyIssue && trimmed !== prevDesc) {
                     patchIssue({ description_html: wrapHtml(editDesc) });
                   }
                 }}
@@ -601,16 +692,16 @@ export const IssueDetailScreen: React.FC = () => {
                 showEstimate={showEstimateRow}
                 selectedEstimate={currentEstimatePoint}
                 parentLabel={parentIdentifier}
-                onPressState={() => setSheet('state')}
-                onPressPriority={() => setSheet('priority')}
-                onPressAssignees={() => setSheet('assignees')}
-                onPressLabels={() => setSheet('labels')}
-                onPressStartDate={() => setSheet('startDate')}
-                onPressDueDate={() => setSheet('dueDate')}
-                onPressSprint={() => setSheet('sprint')}
-                onPressModules={() => setSheet('modules')}
-                onPressEstimate={() => setSheet('estimate')}
-                onPressParent={() => setSheet('parent')}
+                onPressState={() => canModifyIssue && setSheet('state')}
+                onPressPriority={() => canModifyIssue && setSheet('priority')}
+                onPressAssignees={() => canModifyIssue && setSheet('assignees')}
+                onPressLabels={() => canModifyIssue && setSheet('labels')}
+                onPressStartDate={() => canModifyIssue && setSheet('startDate')}
+                onPressDueDate={() => canChangeDueDate && setSheet('dueDate')}
+                onPressSprint={() => canAssignSprint && setSheet('sprint')}
+                onPressModules={() => canAssignModules && setSheet('modules')}
+                onPressEstimate={() => canModifyIssue && setSheet('estimate')}
+                onPressParent={() => canModifyIssue && setSheet('parent')}
               />
             </View>
 
@@ -628,15 +719,17 @@ export const IssueDetailScreen: React.FC = () => {
                   {`Sub-issues (${subIssues.length})`}
                 </CustomText>
               </View>
-              <TouchableOpacity
-                onPress={() =>
-                  navigation.navigate('CreateIssue', {
-                    projectId,
-                    parentId: issueId,
-                  })
-                }>
-                <Plus size={18} color={theme.primaryColour} />
-              </TouchableOpacity>
+              {canModifyIssue ? (
+                <TouchableOpacity
+                  onPress={() =>
+                    navigation.navigate('CreateIssue', {
+                      projectId,
+                      parentId: issueId,
+                    })
+                  }>
+                  <Plus size={18} color={theme.primaryColour} />
+                </TouchableOpacity>
+              ) : null}
             </View>
             {subIssues.map(sub => (
               <TouchableOpacity

@@ -6,11 +6,16 @@ import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CustomAppBar } from '../../../components/CustomAppBar';
 import { CustomButton } from '../../../components/CustomButton';
+import { EmptyState } from '../../../components/EmptyState';
 import { FormInput } from '../../../components/FormInput';
 import { useAppDispatch, useAppSelector, useTheme } from '../../../store/hooks';
 import { checkCycleDates, mutateCycle } from '../../../store/slices/cyclesSlice';
 import { showToast } from '../../../store/slices/uiSlice';
 import { CRUD, ToastType } from '../../../types/enums';
+import {
+  canCreateProjectEntity,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import { createCycleSchema } from '../../../validation/schemas';
 import type { RootStackParamList } from '../../../navigation/types';
 
@@ -30,6 +35,12 @@ export const CreateCycleScreen: React.FC = () => {
   const dispatch = useAppDispatch();
   const theme = useTheme();
   const slug = useAppSelector(s => s.workspace.selectedWorkspace.slug);
+  const role = useAppSelector(s => s.projects.role);
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const canManageCycle = canCreateProjectEntity(
+    resolveRoleLevel(rawRole, role),
+    'cycle',
+  );
   const existing = useAppSelector(s =>
     s.cycles.allCycles.concat(s.cycles.favoriteCycles).find(c => c.id === cycleId),
   );
@@ -46,7 +57,7 @@ export const CreateCycleScreen: React.FC = () => {
   });
 
   const onSubmit = async (values: FormValues) => {
-    if (!slug) return;
+    if (!slug || !canManageCycle) return;
     setSubmitting(true);
     try {
       const start = values.startDate?.trim() || null;
@@ -107,6 +118,26 @@ export const CreateCycleScreen: React.FC = () => {
       setSubmitting(false);
     }
   };
+
+  if (!canManageCycle) {
+    return (
+      <SafeAreaView
+        style={[
+          styles.root,
+          { backgroundColor: theme.primaryBackgroundDefaultColor },
+        ]}>
+        <CustomAppBar
+          title={cycleId ? 'Edit Cycle' : 'Create Cycle'}
+          leftIcon="close"
+          onLeftPress={() => navigation.goBack()}
+        />
+        <EmptyState
+          title="No permission"
+          description="You do not have permission to create or edit cycles in this project."
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView

@@ -21,6 +21,10 @@ import {
   WORKSPACE_ROLE_LEVELS,
   workspaceRoleLabel,
 } from '../utils/issueNormalizer';
+import {
+  canCreateWorkspace,
+  resolveRoleLevel,
+} from '../utils/permissions';
 
 interface WorkspaceSwitcherSheetProps {
   visible: boolean;
@@ -50,6 +54,11 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
   const selectedWorkspace = useAppSelector(s => s.workspace.selectedWorkspace);
   const currentRole = useAppSelector(s => s.workspace.role);
   const currentRawRole = useAppSelector(s => s.workspace.rawRole);
+  const effectiveWorkspaceRole = resolveRoleLevel(currentRawRole, currentRole);
+  const showCreateWorkspace = canCreateWorkspace(
+    effectiveWorkspaceRole,
+    workspaces.length,
+  );
 
   // Mirror timely-fronted: always show the active workspace first
   const orderedWorkspaces = useMemo(() => {
@@ -84,29 +93,32 @@ export const WorkspaceSwitcherSheet: React.FC<WorkspaceSwitcherSheetProps> = ({
       subtitle="Switch between your workspaces."
       snapPoints={['58%', '84%']}
       footer={
-        <AnimatedScalePressable
-          scaleTo={0.98}
-          onPress={() => {
-            onClose();
-            onCreateWorkspace();
-          }}
-          style={[
-            styles.createBtn,
-            {
-              backgroundColor: theme.isDark
-                ? 'rgba(63, 118, 255, 0.16)'
-                : '#ECF1FF',
-            },
-          ]}>
-          <Plus size={18} strokeWidth={2.2} color={theme.primaryColour} />
-          <CustomText
-            variant="Medium"
-            weight="Semibold"
-            overrideColor
-            color={theme.primaryColour}>
-            Create Workspace
-          </CustomText>
-        </AnimatedScalePressable>
+        showCreateWorkspace ? (
+          <AnimatedScalePressable
+            scaleTo={0.98}
+            onPress={() => {
+              if (!showCreateWorkspace) return;
+              onClose();
+              onCreateWorkspace();
+            }}
+            style={[
+              styles.createBtn,
+              {
+                backgroundColor: theme.isDark
+                  ? 'rgba(63, 118, 255, 0.16)'
+                  : '#ECF1FF',
+              },
+            ]}>
+            <Plus size={18} strokeWidth={2.2} color={theme.primaryColour} />
+            <CustomText
+              variant="Medium"
+              weight="Semibold"
+              overrideColor
+              color={theme.primaryColour}>
+              Create Workspace
+            </CustomText>
+          </AnimatedScalePressable>
+        ) : undefined
       }>
       <SheetSectionLabel>Your Workspaces</SheetSectionLabel>
       <View style={styles.list}>

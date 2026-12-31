@@ -10,6 +10,7 @@ import { SvgAssets } from '../../assets';
 import { AppBottomSheet } from '../../components/AppBottomSheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
+import { EmptyState } from '../../components/EmptyState';
 import { FormInput } from '../../components/FormInput';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import { updateProfile } from '../../store/slices/profileSlice';
@@ -19,6 +20,7 @@ import {
   createWorkspace,
 } from '../../store/slices/workspaceSlice';
 import { StateEnum, ToastType } from '../../types/enums';
+import { canCreateWorkspace, resolveRoleLevel } from '../../utils/permissions';
 import { trackEvent } from '../../utils/telemetry';
 import { setupWorkspaceSchema } from '../../validation/schemas';
 import type { RootStackParamList } from '../../navigation/types';
@@ -47,6 +49,13 @@ export const SetupWorkspaceScreen: React.FC<{ fromHomeScreen?: boolean }> = ({
   const dispatch = useAppDispatch();
   const theme = useTheme();
   const webUrl = useAppSelector(s => s.config.data.webUrl);
+  const workspacesCount = useAppSelector(s => s.workspace.workspaces.length);
+  const workspaceRole = useAppSelector(s => s.workspace.role);
+  const workspaceRawRole = useAppSelector(s => s.workspace.rawRole);
+  const allowedToCreateWorkspace = canCreateWorkspace(
+    resolveRoleLevel(workspaceRawRole, workspaceRole),
+    workspacesCount,
+  );
   const checkSlugState = useAppSelector(s => s.workspace.checkSlugState);
   const actionState = useAppSelector(s => s.workspace.actionState);
   const [sizeSheetOpen, setSizeSheetOpen] = useState(false);
@@ -66,6 +75,7 @@ export const SetupWorkspaceScreen: React.FC<{ fromHomeScreen?: boolean }> = ({
   const orgSize = watch('organizationSize');
 
   const onSubmit = async (values: FormValues) => {
+    if (!allowedToCreateWorkspace) return;
     const slugRes = await dispatch(checkWorkspaceSlug(values.slug.trim()));
     if (checkWorkspaceSlug.fulfilled.match(slugRes) && !slugRes.payload) {
       dispatch(
@@ -117,6 +127,29 @@ export const SetupWorkspaceScreen: React.FC<{ fromHomeScreen?: boolean }> = ({
       );
     }
   };
+
+  if (!allowedToCreateWorkspace) {
+    return (
+      <SafeAreaView
+        style={[
+          styles.root,
+          { backgroundColor: theme.primaryBackgroundDefaultColor },
+        ]}>
+        <View style={styles.restrictedHeader}>
+          <TouchableOpacity
+            onPress={() => navigation.goBack()}
+            accessibilityRole="button"
+            accessibilityLabel="Back">
+            <ArrowLeft size={22} color={theme.primaryTextColor} />
+          </TouchableOpacity>
+        </View>
+        <EmptyState
+          title="Access restricted"
+          description="Only workspace Admins can create a new workspace."
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView
@@ -279,6 +312,11 @@ export const SetupWorkspaceScreen: React.FC<{ fromHomeScreen?: boolean }> = ({
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  restrictedHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
   scroll: {
     flexGrow: 1,
     paddingHorizontal: 16,

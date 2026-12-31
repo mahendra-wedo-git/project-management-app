@@ -22,11 +22,17 @@ import {
   updateProject,
 } from '../../../store/slices/projectsSlice';
 import { showToast } from '../../../store/slices/uiSlice';
-import { Role, ToastType } from '../../../types/enums';
+import { ToastType } from '../../../types/enums';
+import {
+  canEditProjectSettings,
+  canViewProjectSettings,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import { createProjectSchema } from '../../../validation/schemas';
 import { CustomAppBar } from '../../../components/CustomAppBar';
 import { CustomButton } from '../../../components/CustomButton';
 import { CustomText } from '../../../components/CustomText';
+import { EmptyState } from '../../../components/EmptyState';
 import { FormInput } from '../../../components/FormInput';
 
 const EMOJIS = ['🚀', '💡', '🔥', '⚡', '📦', '🛠️', '🎯', '📱', '🧩', '🌟', '📊', '🤖'];
@@ -49,7 +55,10 @@ export const ProjectSettingsGeneralPanel: React.FC<{ projectId: string }> = ({ p
       : s.projects.projects.find(p => p.id === projectId) || s.projects.currentProject,
   );
   const role = useAppSelector(s => s.projects.role);
-  const isAdmin = role === Role.admin;
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const effectiveProjectRole = resolveRoleLevel(rawRole, role);
+  const canView = canViewProjectSettings(effectiveProjectRole, 'general');
+  const isAdmin = canEditProjectSettings(effectiveProjectRole, 'general');
 
   const [selectedEmoji, setSelectedEmoji] = useState<string>(project?.emoji_unicode || '🚀');
   const [isPublic, setIsPublic] = useState<boolean>((project?.network ?? 2) === 2);
@@ -148,6 +157,15 @@ export const ProjectSettingsGeneralPanel: React.FC<{ projectId: string }> = ({ p
       ],
     );
   };
+
+  if (!canView) {
+    return (
+      <EmptyState
+        title="Not authorized"
+        description="You do not have permission to view general settings for this project."
+      />
+    );
+  }
 
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">

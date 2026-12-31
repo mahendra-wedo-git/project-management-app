@@ -29,6 +29,10 @@ import {
   mutateModule,
 } from '../../../store/slices/modulesSlice';
 import { CRUD, ProjectView, StateEnum } from '../../../types/enums';
+import {
+  canCreateProjectEntity,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import { addLinkSchema } from '../../../validation/schemas';
 import type { RootStackParamList } from '../../../navigation/types';
 
@@ -43,6 +47,14 @@ export const ModuleDetailScreen: React.FC = () => {
   const dispatch = useAppDispatch();
   const theme = useTheme();
   const slug = useAppSelector(s => s.workspace.selectedWorkspace.slug);
+  const role = useAppSelector(s => s.projects.role);
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const effectiveProjectRole = resolveRoleLevel(rawRole, role);
+  const canManageModule = canCreateProjectEntity(
+    effectiveProjectRole,
+    'module',
+  );
+  const canCreateIssue = canCreateProjectEntity(effectiveProjectRole, 'issue');
   const { moduleDetail, moduleIssues, detailStatus } = useAppSelector(
     s => s.modules,
   );
@@ -60,6 +72,7 @@ export const ModuleDetailScreen: React.FC = () => {
   }, [slug, projectId, moduleId, dispatch]);
 
   const handleDelete = () => {
+    if (!canManageModule) return;
     Alert.alert('Delete Module', 'Are you sure you want to delete this module?', [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -89,21 +102,27 @@ export const ModuleDetailScreen: React.FC = () => {
         onLeftPress={() => navigation.goBack()}
         actions={
           <View style={styles.actions}>
-            <TouchableOpacity
-              onPress={() => setLinkSheetOpen(true)}
-              style={styles.iconBtn}>
-              <Link2 size={18} color={theme.primaryTextColor} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() =>
-                navigation.navigate('CreateIssue', { projectId, moduleId })
-              }
-              style={styles.iconBtn}>
-              <Plus size={20} color={theme.primaryTextColor} />
-            </TouchableOpacity>
-            <TouchableOpacity onPress={handleDelete} style={styles.iconBtn}>
-              <Trash2 size={18} color={theme.textErrorColor} />
-            </TouchableOpacity>
+            {canManageModule ? (
+              <TouchableOpacity
+                onPress={() => setLinkSheetOpen(true)}
+                style={styles.iconBtn}>
+                <Link2 size={18} color={theme.primaryTextColor} />
+              </TouchableOpacity>
+            ) : null}
+            {canCreateIssue && canManageModule ? (
+              <TouchableOpacity
+                onPress={() =>
+                  navigation.navigate('CreateIssue', { projectId, moduleId })
+                }
+                style={styles.iconBtn}>
+                <Plus size={20} color={theme.primaryTextColor} />
+              </TouchableOpacity>
+            ) : null}
+            {canManageModule ? (
+              <TouchableOpacity onPress={handleDelete} style={styles.iconBtn}>
+                <Trash2 size={18} color={theme.textErrorColor} />
+              </TouchableOpacity>
+            ) : null}
           </View>
         }
       />
@@ -135,10 +154,16 @@ export const ModuleDetailScreen: React.FC = () => {
       ) : moduleIssues.length === 0 ? (
         <EmptyState
           title="No issues in module"
-          description="Add issues to track work inside this module."
-          actionLabel="Add Issue"
-          onActionPress={() =>
-            navigation.navigate('CreateIssue', { projectId, moduleId })
+          description={
+            canManageModule
+              ? 'Add issues to track work inside this module.'
+              : 'No issues have been added to this module yet.'
+          }
+          actionLabel={canCreateIssue && canManageModule ? 'Add Issue' : undefined}
+          onActionPress={
+            canCreateIssue && canManageModule
+              ? () => navigation.navigate('CreateIssue', { projectId, moduleId })
+              : undefined
           }
         />
       ) : (

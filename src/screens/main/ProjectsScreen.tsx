@@ -53,7 +53,12 @@ import {
   updateProject,
 } from '../../store/slices/projectsSlice';
 import { fetchWorkspaceMembers } from '../../store/slices/workspaceSlice';
-import { Role, StateEnum, ToastType } from '../../types/enums';
+import { StateEnum, ToastType } from '../../types/enums';
+import {
+  canCreateProject,
+  canEditProject,
+  resolveRoleLevel,
+} from '../../utils/permissions';
 import { showToast } from '../../store/slices/uiSlice';
 import type { ProjectModel } from '../../types/models';
 import type { RootStackParamList } from '../../navigation/types';
@@ -144,12 +149,14 @@ export const ProjectsScreen: React.FC = () => {
   const selectedWorkspace = useAppSelector(s => s.workspace.selectedWorkspace);
   const workspaceMembers = useAppSelector(s => s.workspace.workspaceMembers);
   const role = useAppSelector(s => s.workspace.role);
+  const workspaceRawRole = useAppSelector(s => s.workspace.rawRole);
   const webUrl = useAppSelector(s => s.config.data.webUrl);
   const {
     projects,
     projectsStatus,
     workspaceProjectStates,
     workspaceProjectLabels,
+    roleByProjectId,
   } = useAppSelector(s => s.projects);
 
   const [tabIdx, setTabIdx] = useState(0);
@@ -173,7 +180,24 @@ export const ProjectsScreen: React.FC = () => {
     field: 'state' | 'priority' | 'lead' | 'labels';
   } | null>(null);
 
-  const isAdminOrMember = role === Role.admin || role === Role.member;
+  const effectiveWorkspaceRole = resolveRoleLevel(workspaceRawRole, role);
+  const isAdminOrMember = canCreateProject(effectiveWorkspaceRole);
+  const getProjectCanEdit = useCallback(
+    (proj: ProjectModel) => {
+      const projRole = Number(
+        roleByProjectId[proj.id] ||
+          (proj as any).member_role ||
+          effectiveWorkspaceRole ||
+          0,
+      );
+      return canEditProject(
+        projRole,
+        (proj as any).archived_at,
+        proj.is_member,
+      );
+    },
+    [roleByProjectId, effectiveWorkspaceRole],
+  );
   const statesEnabled =
     Boolean(selectedWorkspace?.enable_project_states) ||
     workspaceProjectStates.length > 0 ||
@@ -354,7 +378,7 @@ export const ProjectsScreen: React.FC = () => {
     proj: ProjectModel,
     data: Record<string, any>,
   ) => {
-    if (!slug) return;
+    if (!slug || !getProjectCanEdit(proj)) return;
     const res = await dispatch(
       updateProject({ slug, projectId: proj.id, data }),
     );
@@ -389,7 +413,7 @@ export const ProjectsScreen: React.FC = () => {
         workspaceMembers={workspaceMembers}
         showWorkflowProperties={statesEnabled}
         displayProps={displayProps}
-        canEdit={isAdminOrMember && item.is_member !== false}
+        canEdit={getProjectCanEdit(item)}
         joining={joiningId === item.id}
         onPress={() => openProject(item)}
         onToggleFavorite={() => handleToggleFavorite(item)}

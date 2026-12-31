@@ -9,6 +9,7 @@ import { AppBottomSheet } from '../../../components/AppBottomSheet';
 import { CustomAppBar } from '../../../components/CustomAppBar';
 import { CustomButton } from '../../../components/CustomButton';
 import { CustomText } from '../../../components/CustomText';
+import { EmptyState } from '../../../components/EmptyState';
 import { FormInput } from '../../../components/FormInput';
 import { useAppDispatch, useAppSelector, useTheme } from '../../../store/hooks';
 import {
@@ -17,6 +18,10 @@ import {
 } from '../../../store/slices/modulesSlice';
 import { showToast } from '../../../store/slices/uiSlice';
 import { CRUD, ToastType } from '../../../types/enums';
+import {
+  canCreateProjectEntity,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import { createModuleSchema } from '../../../validation/schemas';
 import type { RootStackParamList } from '../../../navigation/types';
 
@@ -37,6 +42,12 @@ export const CreateModuleScreen: React.FC = () => {
   const dispatch = useAppDispatch();
   const theme = useTheme();
   const slug = useAppSelector(s => s.workspace.selectedWorkspace.slug);
+  const role = useAppSelector(s => s.projects.role);
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const canManageModule = canCreateProjectEntity(
+    resolveRoleLevel(rawRole, role),
+    'module',
+  );
   const existing = useAppSelector(s =>
     s.modules.modules.concat(s.modules.favoriteModules).find(m => m.id === moduleId),
   );
@@ -60,7 +71,7 @@ export const CreateModuleScreen: React.FC = () => {
     MODULE_STATUSES.find(s => s.value === currentStatus)?.name ?? currentStatus;
 
   const onSubmit = async (values: FormValues) => {
-    if (!slug) return;
+    if (!slug || !canManageModule) return;
     setSubmitting(true);
     try {
       const res = await dispatch(
@@ -98,6 +109,26 @@ export const CreateModuleScreen: React.FC = () => {
       setSubmitting(false);
     }
   };
+
+  if (!canManageModule) {
+    return (
+      <SafeAreaView
+        style={[
+          styles.root,
+          { backgroundColor: theme.primaryBackgroundDefaultColor },
+        ]}>
+        <CustomAppBar
+          title={moduleId ? 'Edit Module' : 'Create Module'}
+          leftIcon="close"
+          onLeftPress={() => navigation.goBack()}
+        />
+        <EmptyState
+          title="No permission"
+          description="You do not have permission to create or edit modules in this project."
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView

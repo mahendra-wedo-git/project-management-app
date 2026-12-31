@@ -45,6 +45,11 @@ import {
   WORKSPACE_ROLE_OPTIONS,
   workspaceRoleLabel,
 } from '../../utils/issueNormalizer';
+import {
+  canEditWorkspaceSettings,
+  canViewWorkspaceSettings,
+  resolveRoleLevel,
+} from '../../utils/permissions';
 import { BorderRadius, BorderWidth, Spacing } from '../../theme/tokens';
 import {
   AnimatedListItem,
@@ -99,10 +104,15 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
     rawRole === WORKSPACE_ROLE_LEVELS.ADMIN ||
     (rawRole === 0 && role === Role.admin);
   const isManager = rawRole === WORKSPACE_ROLE_LEVELS.MANAGER;
-  const hasWorkspaceMemberAccess =
-    isAdmin ||
-    isManager ||
-    rawRole === WORKSPACE_ROLE_LEVELS.TEAM_LEAD;
+  const effectiveWorkspaceRole = resolveRoleLevel(rawRole, role);
+  const canViewMembers = canViewWorkspaceSettings(
+    effectiveWorkspaceRole,
+    'members',
+  );
+  const hasWorkspaceMemberAccess = canEditWorkspaceSettings(
+    effectiveWorkspaceRole,
+    'members',
+  );
   const canViewSuspended = isAdmin || isManager;
 
   const [tab, setTab] = useState<'members' | 'invites'>('members');
@@ -817,6 +827,23 @@ export const WorkspaceMembersScreen: React.FC<Props> = ({ navigation }) => {
     (isAdmin || (isManager && actionRole !== WORKSPACE_ROLE_LEVELS.ADMIN));
   const canLeaveAction =
     Boolean(actionTarget) && actionIsMe && !actionIsSuspended;
+
+  if (!canViewMembers) {
+    return (
+      <SafeAreaView
+        edges={['top', 'bottom']}
+        style={[
+          styles.safe,
+          { backgroundColor: theme.primaryBackgroundDefaultColor },
+        ]}>
+        <CustomAppBar title="Members" onLeftPress={() => navigation.goBack()} />
+        <EmptyState
+          title="Not authorized"
+          description="You do not have permission to view workspace members."
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView

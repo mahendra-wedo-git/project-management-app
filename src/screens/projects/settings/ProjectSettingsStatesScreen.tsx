@@ -8,7 +8,12 @@ import type { RootStackParamList } from '../../../navigation/types';
 import { useAppDispatch, useAppSelector, useTheme } from '../../../store/hooks';
 import { mutateState } from '../../../store/slices/projectsSlice';
 import { showToast } from '../../../store/slices/uiSlice';
-import { CRUD, Role, ToastType } from '../../../types/enums';
+import { CRUD, ToastType } from '../../../types/enums';
+import {
+  canEditProjectSettings,
+  canViewProjectSettings,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import type { StateItem } from '../../../types/models';
 import {
   AnimatedListItem,
@@ -16,6 +21,7 @@ import {
 } from '../../../components/AnimatedListPrimitives';
 import { CustomAppBar } from '../../../components/CustomAppBar';
 import { CustomText } from '../../../components/CustomText';
+import { EmptyState } from '../../../components/EmptyState';
 import { StateGroupIcon } from '../../../components/StateAndPriorityIcons';
 
 const STATE_GROUPS: Array<{ key: string; label: string }> = [
@@ -33,7 +39,10 @@ export const ProjectSettingsStatesPanel: React.FC<{ projectId: string }> = ({ pr
   const slug = useAppSelector(s => s.workspace.selectedWorkspace?.slug || '');
   const statesByGroup = useAppSelector(s => s.projects.statesByGroup);
   const role = useAppSelector(s => s.projects.role);
-  const canEdit = role === Role.admin || role === Role.member;
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const effectiveProjectRole = resolveRoleLevel(rawRole, role);
+  const canView = canViewProjectSettings(effectiveProjectRole, 'states');
+  const canEdit = canEditProjectSettings(effectiveProjectRole, 'states');
 
   const handleSetDefault = async (item: StateItem) => {
     if (!slug || !canEdit) return;
@@ -72,6 +81,15 @@ export const ProjectSettingsStatesPanel: React.FC<{ projectId: string }> = ({ pr
       },
     ]);
   };
+
+  if (!canView) {
+    return (
+      <EmptyState
+        title="Not authorized"
+        description="You do not have permission to manage states for this project."
+      />
+    );
+  }
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
@@ -171,19 +189,24 @@ type Props = NativeStackScreenProps<RootStackParamList, 'ProjectSettingsStates'>
 
 export const ProjectSettingsStatesScreen: React.FC<Props> = ({ navigation, route }) => {
   const theme = useTheme();
+  const role = useAppSelector(s => s.projects.role);
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const canEdit = canEditProjectSettings(resolveRoleLevel(rawRole, role), 'states');
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>
       <CustomAppBar
         title="States"
         onLeftPress={() => navigation.goBack()}
         actions={
-          <TouchableOpacity
-            onPress={() =>
-              navigation.navigate('CreateState', { projectId: route.params.projectId })
-            }
-            style={styles.iconBtn}>
-            <Plus size={20} color={theme.primaryTextColor} />
-          </TouchableOpacity>
+          canEdit ? (
+            <TouchableOpacity
+              onPress={() =>
+                navigation.navigate('CreateState', { projectId: route.params.projectId })
+              }
+              style={styles.iconBtn}>
+              <Plus size={20} color={theme.primaryTextColor} />
+            </TouchableOpacity>
+          ) : undefined
         }
       />
       <ProjectSettingsStatesPanel projectId={route.params.projectId} />

@@ -31,6 +31,7 @@ interface ProjectsState {
   starredProjects: any[];
   projectsCacheBySlug: Record<string, ProjectsCacheEntry>;
   projectsFetchedAtBySlug: Record<string, number>;
+  activeProjectDataId: string | null;
   currentProject: ProjectModel | null;
   projectMembers: WorkspaceMember[];
   statesByGroup: Record<string, StateItem[]>;
@@ -44,6 +45,9 @@ interface ProjectsState {
   projectGithubSync: any;
   projectSlackSync: any;
   role: Role;
+  rawRole: number;
+  roleByProjectId: Record<string, number>;
+  roleLoadedForProjectId: string | null;
   projectsStatus: StateEnum;
   projectDetailStatus: StateEnum;
   actionStatus: StateEnum;
@@ -60,6 +64,7 @@ const initialState: ProjectsState = {
   starredProjects: [],
   projectsCacheBySlug: {},
   projectsFetchedAtBySlug: {},
+  activeProjectDataId: null,
   currentProject: null,
   projectMembers: [],
   statesByGroup: {
@@ -79,6 +84,9 @@ const initialState: ProjectsState = {
   projectGithubSync: null,
   projectSlackSync: null,
   role: Role.none,
+  rawRole: 0,
+  roleByProjectId: {},
+  roleLoadedForProjectId: null,
   projectsStatus: StateEnum.empty,
   projectDetailStatus: StateEnum.empty,
   actionStatus: StateEnum.idle,
@@ -324,8 +332,29 @@ export const fetchProjectDetail = createAsyncThunk<
   },
 );
 
+export const fetchProjectMemberMe = createAsyncThunk<
+  { projectId: string; role: Role; rawRole: number },
+  { slug: string; projectId: string }
+>(
+  'projects/fetchProjectMemberMe',
+  async ({ slug, projectId }, { rejectWithValue }) => {
+    try {
+      const res = await apiRequest({
+        url: APIs.userIssueView(slug, projectId),
+        method: HttpMethod.get,
+        hasAuth: true,
+        hasBody: false,
+      });
+      const rawRole = Number(res.data?.role ?? 0) || 0;
+      return { projectId, role: parseRole(rawRole), rawRole };
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err));
+    }
+  },
+);
+
 export const fetchProjectMembers = createAsyncThunk<
-  { members: WorkspaceMember[]; role: Role },
+  { projectId: string; members: WorkspaceMember[]; role: Role; rawRole: number },
   { slug: string; projectId: string; currentUserId?: string }
 >(
   'projects/fetchProjectMembers',
@@ -375,11 +404,15 @@ export const fetchProjectMembers = createAsyncThunk<
 
       const members = normalizeMembers(all, state.workspace.workspaceMembers);
       let role = Role.none;
+      let rawRole = 0;
       if (currentUserId) {
         const me = members.find(m => m.member?.id === currentUserId);
-        if (me) role = parseRole(me.role);
+        if (me) {
+          rawRole = Number(me.role ?? 0) || 0;
+          role = parseRole(rawRole);
+        }
       }
-      return { members, role };
+      return { projectId, members, role, rawRole };
     } catch (err) {
       return rejectWithValue(extractErrorMessage(err));
     }
@@ -673,9 +706,37 @@ const projectsSlice = createSlice({
     setCurrentProject(state, action: PayloadAction<ProjectModel | null>) {
       state.currentProject = action.payload;
     },
+    resetActiveProjectData(state, action: PayloadAction<string>) {
+      const nextProjectId = action.payload;
+      if (state.activeProjectDataId === nextProjectId) {
+        return;
+      }
+      state.activeProjectDataId = nextProjectId;
+      state.currentProject =
+        state.projects.find(p => p.id === nextProjectId) ?? null;
+      state.projectMembers = [];
+      state.statesByGroup = {
+        backlog: [],
+        unstarted: [],
+        started: [],
+        completed: [],
+        cancelled: [],
+      };
+      state.statesMap = {};
+      state.stateOrdering = [];
+      state.labels = [];
+      state.estimates = [];
+      state.ticketTypes = [];
+      state.statesStatus = StateEnum.loading;
+      const cachedRole = state.roleByProjectId[nextProjectId] ?? 0;
+      state.rawRole = cachedRole;
+      state.role = cachedRole > 0 ? parseRole(cachedRole) : Role.none;
+      state.roleLoadedForProjectId = cachedRole > 0 ? nextProjectId : null;
+    },
     switchProjectsWorkspace(state, action: PayloadAction<string>) {
       const nextSlug = action.payload;
       state.projectsActiveSlug = nextSlug;
+      state.activeProjectDataId = null;
       state.currentProject = null;
       state.projectMembers = [];
       state.statesByGroup = {
@@ -692,6 +753,10 @@ const projectsSlice = createSlice({
       state.workspaceProjectLabels = [];
       state.estimates = [];
       state.ticketTypes = [];
+      state.role = Role.none;
+      state.rawRole = 0;
+      state.roleByProjectId = {};
+      state.roleLoadedForProjectId = null;
       const cached = state.projectsCacheBySlug[nextSlug];
       if (cached) {
         state.projects = cached.projects;
@@ -784,8 +849,15 @@ const projectsSlice = createSlice({
           state.currentProject = null;
         }
       })
-      .addCase(fetchProjectDetail.pending, state => {
+      .addCase(fetchProjectDetail.pending, (state, action) => {
         state.projectDetailStatus = StateEnum.loading;
+        const nextProjectId = action.meta.arg.projectId;
+        if (state.roleLoadedForProjectId !== nextProjectId) {
+          const cachedRaw = state.roleByProjectId[nextProjectId] ?? 0;
+          state.rawRole = cachedRaw;
+          state.role = cachedRaw > 0 ? parseRole(cachedRaw) : Role.none;
+          state.roleLoadedForProjectId = cachedRaw > 0 ? nextProjectId : null;
+        }
       })
       .addCase(fetchProjectDetail.fulfilled, (state, action) => {
         state.currentProject = action.payload;
@@ -794,10 +866,32 @@ const projectsSlice = createSlice({
       .addCase(fetchProjectDetail.rejected, state => {
         state.projectDetailStatus = StateEnum.error;
       })
+      .addCase(fetchProjectMemberMe.fulfilled, (state, action) => {
+        const { projectId, role, rawRole } = action.payload;
+        if (rawRole > 0) {
+          state.roleByProjectId[projectId] = rawRole;
+        }
+        if (
+          !state.currentProject?.id ||
+          state.currentProject.id === projectId ||
+          state.roleLoadedForProjectId !== state.currentProject.id
+        ) {
+          state.role = role;
+          state.rawRole = rawRole;
+          state.roleLoadedForProjectId = projectId;
+        }
+      })
       .addCase(fetchProjectMembers.fulfilled, (state, action) => {
-        state.projectMembers = action.payload.members;
-        if (action.payload.role !== Role.none) {
-          state.role = action.payload.role;
+        const { projectId, members, role, rawRole } = action.payload;
+        state.projectMembers = members;
+        if (rawRole > 0) {
+          state.roleByProjectId[projectId] = rawRole;
+          state.role = role;
+          state.rawRole = rawRole;
+          state.roleLoadedForProjectId = projectId;
+        } else if (state.roleLoadedForProjectId !== projectId) {
+          state.role = Role.none;
+          state.rawRole = 0;
         }
       })
       .addCase(fetchWorkspaceMembers.fulfilled, (state, action) => {
@@ -812,6 +906,12 @@ const projectsSlice = createSlice({
         state.statesStatus = StateEnum.loading;
       })
       .addCase(fetchStates.fulfilled, (state, action) => {
+        if (
+          state.activeProjectDataId &&
+          action.meta.arg.projectId !== state.activeProjectDataId
+        ) {
+          return;
+        }
         state.statesByGroup = action.payload.statesByGroup;
         state.statesMap = action.payload.statesMap;
         state.stateOrdering = action.payload.stateOrdering;
@@ -861,6 +961,7 @@ const projectsSlice = createSlice({
 
 export const {
   setCurrentProject,
+  resetActiveProjectData,
   switchProjectsWorkspace,
   hydrateProjectsSnapshot,
   clearProjectsState,

@@ -12,6 +12,7 @@ import { fetchAllCycleViews } from '../../store/slices/cyclesSlice';
 import {
   fetchIssues,
   moveIssueLocally,
+  resetProjectIssues,
   saveIssueDisplayProperties,
   saveProjectViewConfig,
   setViewConfig,
@@ -23,12 +24,19 @@ import {
   fetchEstimates,
   fetchLabels,
   fetchProjectDetail,
+  fetchProjectMemberMe,
   fetchProjectMembers,
   fetchStates,
   joinProject,
+  resetActiveProjectData,
 } from '../../store/slices/projectsSlice';
 import { fetchViews } from '../../store/slices/viewsSlice';
-import { GroupBY, ProjectView, Role, StateEnum } from '../../types/enums';
+import { GroupBY, ProjectView, StateEnum } from '../../types/enums';
+import {
+  canAccessAnyProjectSettings,
+  canCreateProjectEntity,
+  resolveRoleLevel,
+} from '../../utils/permissions';
 import type { IssueFilters, IssueItem, IssueViewConfig } from '../../types/models';
 import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomButton } from '../../components/CustomButton';
@@ -64,6 +72,7 @@ export const ProjectDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     projects,
     currentProject,
     role,
+    rawRole: projectRawRole,
     statesStatus,
     projectDetailStatus,
   } = useAppSelector(s => s.projects);
@@ -101,7 +110,10 @@ export const ProjectDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const loadProjectData = useCallback(() => {
     if (!slug) return;
+    dispatch(resetActiveProjectData(projectId));
+    dispatch(resetProjectIssues(projectId));
     dispatch(fetchProjectDetail({ slug, projectId }));
+    dispatch(fetchProjectMemberMe({ slug, projectId }));
     dispatch(fetchProjectMembers({ slug, projectId, currentUserId }));
     dispatch(fetchStates({ slug, projectId }));
     dispatch(fetchLabels({ slug, projectId }));
@@ -121,7 +133,10 @@ export const ProjectDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     dispatch(fetchIssues({ slug, projectId }));
   }, [dispatch, slug, projectId, viewConfig]);
 
-  const canEdit = role >= Role.member;
+  const effectiveProjectRole = resolveRoleLevel(projectRawRole, role);
+  const canEdit = canCreateProjectEntity(effectiveProjectRole, 'issue');
+  const canCreateView = canCreateProjectEntity(effectiveProjectRole, 'view');
+  const canOpenSettings = canAccessAnyProjectSettings(effectiveProjectRole);
 
   const activeFilterCount = useMemo(() => {
     const f = viewConfig.filters;
@@ -279,7 +294,7 @@ export const ProjectDetailScreen: React.FC<Props> = ({ navigation, route }) => {
               style={styles.iconBtn}>
               <Archive size={19} color={theme.primaryTextColor} />
             </TouchableOpacity>
-            {canEdit ? (
+            {canOpenSettings ? (
               <TouchableOpacity
                 onPress={() => navigation.navigate('ProjectSettings', { projectId })}
                 style={styles.iconBtn}>
@@ -375,11 +390,15 @@ export const ProjectDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         onClose={() => setFilterSheetVisible(false)}
         filters={viewConfig.filters}
         onApply={handleApplyFilters}
-        onSaveView={nextFilters => {
-          handleApplyFilters(nextFilters);
-          setFilterSheetVisible(false);
-          navigation.navigate('CreateView', { projectId });
-        }}
+        onSaveView={
+          canCreateView
+            ? nextFilters => {
+                handleApplyFilters(nextFilters);
+                setFilterSheetVisible(false);
+                navigation.navigate('CreateView', { projectId });
+              }
+            : undefined
+        }
       />
     </SafeAreaView>
   );

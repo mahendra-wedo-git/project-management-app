@@ -12,10 +12,16 @@ import type { RootStackParamList } from '../../../navigation/types';
 import { useAppDispatch, useAppSelector, useTheme } from '../../../store/hooks';
 import { fetchProjectDetail, updateProject } from '../../../store/slices/projectsSlice';
 import { showToast } from '../../../store/slices/uiSlice';
-import { Role, ToastType } from '../../../types/enums';
+import { ToastType } from '../../../types/enums';
+import {
+  canEditProjectSettings,
+  canViewProjectSettings,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import { Avatar } from '../../../components/Avatar';
 import { CustomAppBar } from '../../../components/CustomAppBar';
 import { CustomText } from '../../../components/CustomText';
+import { EmptyState } from '../../../components/EmptyState';
 
 export const ProjectSettingsControlPanel: React.FC<{ projectId: string }> = ({ projectId }) => {
   const theme = useTheme();
@@ -28,7 +34,10 @@ export const ProjectSettingsControlPanel: React.FC<{ projectId: string }> = ({ p
       : s.projects.projects.find(p => p.id === projectId) || s.projects.currentProject,
   );
   const role = useAppSelector(s => s.projects.role);
-  const isAdmin = role === Role.admin;
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const effectiveProjectRole = resolveRoleLevel(rawRole, role);
+  const canView = canViewProjectSettings(effectiveProjectRole, 'control');
+  const isAdmin = canEditProjectSettings(effectiveProjectRole, 'control');
 
   const [pickerType, setPickerType] = useState<'lead' | 'assignee' | null>(null);
 
@@ -69,6 +78,15 @@ export const ProjectSettingsControlPanel: React.FC<{ projectId: string }> = ({ p
     }
     setPickerType(type);
   };
+
+  if (!canView) {
+    return (
+      <EmptyState
+        title="Not authorized"
+        description="You do not have permission to access control settings for this project."
+      />
+    );
+  }
 
   return (
     <View style={styles.container}>

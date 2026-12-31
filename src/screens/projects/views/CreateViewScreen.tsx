@@ -21,10 +21,15 @@ import {
 import { showToast } from '../../../store/slices/uiSlice';
 import { createView, fetchViews, updateView } from '../../../store/slices/viewsSlice';
 import { ToastType } from '../../../types/enums';
+import {
+  canCreateProjectEntity,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import { createViewSchema } from '../../../validation/schemas';
 import { CustomAppBar } from '../../../components/CustomAppBar';
 import { CustomButton } from '../../../components/CustomButton';
 import { CustomText } from '../../../components/CustomText';
+import { EmptyState } from '../../../components/EmptyState';
 import { FormInput } from '../../../components/FormInput';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CreateView'>;
@@ -44,6 +49,12 @@ export const CreateViewScreen: React.FC<Props> = ({ navigation, route }) => {
   const statesMap = useAppSelector(s => s.projects.statesMap);
   const labels = useAppSelector(s => s.projects.labels);
   const members = useAppSelector(s => s.projects.projectMembers);
+  const role = useAppSelector(s => s.projects.role);
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const canManageView = canCreateProjectEntity(
+    resolveRoleLevel(rawRole, role),
+    'view',
+  );
   const existingView = useAppSelector(s => s.views.views.find(v => v.id === viewId));
   const states = Object.values(statesMap);
 
@@ -84,7 +95,7 @@ export const CreateViewScreen: React.FC<Props> = ({ navigation, route }) => {
   };
 
   const onSubmit = async (values: ViewForm) => {
-    if (!slug) return;
+    if (!slug || !canManageView) return;
     const queryData = {
       priority: selectedPriorities,
       state: selectedStates,
@@ -155,6 +166,21 @@ export const CreateViewScreen: React.FC<Props> = ({ navigation, route }) => {
       </View>
     </View>
   );
+
+  if (!canManageView) {
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>
+        <CustomAppBar
+          title={viewId ? 'Edit View' : 'Create View'}
+          onLeftPress={() => navigation.goBack()}
+        />
+        <EmptyState
+          title="No permission"
+          description="You do not have permission to create or edit views in this project."
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>

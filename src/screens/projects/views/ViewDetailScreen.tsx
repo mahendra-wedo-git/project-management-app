@@ -13,7 +13,12 @@ import {
   updateIssue,
 } from '../../../store/slices/issuesSlice';
 import { fetchViewDetail } from '../../../store/slices/viewsSlice';
-import { ProjectView, Role, StateEnum } from '../../../types/enums';
+import { ProjectView, StateEnum } from '../../../types/enums';
+import {
+  canCreateProjectEntity,
+  canEditView,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import type { IssueFilters, IssueItem, IssueViewConfig } from '../../../types/models';
 import { CustomAppBar } from '../../../components/CustomAppBar';
 import { CustomText } from '../../../components/CustomText';
@@ -42,7 +47,14 @@ export const ViewDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     groupedIssues,
     groupOrdering,
   } = useAppSelector(s => s.issues);
+  const currentUserId = useAppSelector(s => s.profile.userProfile?.id || '');
   const role = useAppSelector(s => s.projects.role);
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const effectiveProjectRole = resolveRoleLevel(rawRole, role);
+  const canEditViewAction =
+    canCreateProjectEntity(effectiveProjectRole, 'view') &&
+    canEditView(view?.owned_by, currentUserId);
+  const canEditIssue = canCreateProjectEntity(effectiveProjectRole, 'issue');
 
   const [filterSheetVisible, setFilterSheetVisible] = useState(false);
   const [layoutSheetVisible, setLayoutSheetVisible] = useState(false);
@@ -100,7 +112,7 @@ export const ViewDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   };
 
   const handleMoveIssue = async (issue: IssueItem, toGroupKey: string) => {
-    if (!slug || role < Role.member) return;
+    if (!slug || !canEditIssue) return;
     const fromGroup = issue.state || '';
     if (fromGroup === toGroupKey) return;
     dispatch(moveIssueLocally({ issueId: issue.id, fromGroup, toGroup: toGroupKey }));
@@ -167,7 +179,7 @@ export const ViewDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         title={view?.name || title || 'View'}
         onLeftPress={() => navigation.goBack()}
         actions={
-          role >= Role.member ? (
+          canEditViewAction ? (
             <TouchableOpacity
               onPress={() => navigation.navigate('CreateView', { projectId, viewId })}
               style={styles.iconBtn}>

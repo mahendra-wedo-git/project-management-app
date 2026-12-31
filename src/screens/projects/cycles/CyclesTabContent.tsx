@@ -18,7 +18,11 @@ import { EmptyState } from '../../../components/EmptyState';
 import { ShimmerCardList } from '../../../components/ShimmerLoader';
 import { useAppDispatch, useAppSelector, useTheme } from '../../../store/hooks';
 import { toggleFavoriteCycle } from '../../../store/slices/cyclesSlice';
-import { Role, StateEnum } from '../../../types/enums';
+import { StateEnum } from '../../../types/enums';
+import {
+  canCreateProjectEntity,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import type { CycleItem } from '../../../types/models';
 import { formatMonthDay } from '../../../utils/timeManager';
 import type { RootStackParamList } from '../../../navigation/types';
@@ -42,10 +46,14 @@ export const CyclesTabContent: React.FC<{ projectId: string }> = ({
 
   const slug = useAppSelector(s => s.workspace.selectedWorkspace.slug);
   const role = useAppSelector(s => s.projects.role);
+  const rawRole = useAppSelector(s => s.projects.rawRole);
   const cycles = useAppSelector(s => s.cycles);
   const [subTab, setSubTab] = useState<string>('all');
 
-  const isAdminOrMember = role === Role.admin || role === Role.member;
+  const isAdminOrMember = canCreateProjectEntity(
+    resolveRoleLevel(rawRole, role),
+    'cycle',
+  );
 
   const data: CycleItem[] =
     subTab === 'all'

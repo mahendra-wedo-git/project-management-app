@@ -8,7 +8,12 @@ import type { RootStackParamList } from '../../../navigation/types';
 import { useAppDispatch, useAppSelector, useTheme } from '../../../store/hooks';
 import { mutateLabel } from '../../../store/slices/projectsSlice';
 import { showToast } from '../../../store/slices/uiSlice';
-import { CRUD, Role, ToastType } from '../../../types/enums';
+import { CRUD, ToastType } from '../../../types/enums';
+import {
+  canEditProjectSettings,
+  canViewProjectSettings,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import type { LabelItem } from '../../../types/models';
 import {
   AnimatedListItem,
@@ -25,7 +30,10 @@ export const ProjectSettingsLabelsPanel: React.FC<{ projectId: string }> = ({ pr
   const slug = useAppSelector(s => s.workspace.selectedWorkspace?.slug || '');
   const labels = useAppSelector(s => s.projects.labels);
   const role = useAppSelector(s => s.projects.role);
-  const canEdit = role === Role.admin || role === Role.member;
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const effectiveProjectRole = resolveRoleLevel(rawRole, role);
+  const canView = canViewProjectSettings(effectiveProjectRole, 'labels');
+  const canEdit = canEditProjectSettings(effectiveProjectRole, 'labels');
 
   const topLevel = labels.filter(l => !l.parent);
 
@@ -47,6 +55,17 @@ export const ProjectSettingsLabelsPanel: React.FC<{ projectId: string }> = ({ pr
       },
     ]);
   };
+
+  if (!canView) {
+    return (
+      <View style={styles.emptyWrap}>
+        <EmptyState
+          title="Not authorized"
+          description="You do not have permission to manage labels for this project."
+        />
+      </View>
+    );
+  }
 
   if (labels.length === 0) {
     return (

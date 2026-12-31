@@ -9,10 +9,15 @@ import { useAppDispatch, useAppSelector, useTheme } from '../../../store/hooks';
 import { mutateLabel } from '../../../store/slices/projectsSlice';
 import { showToast } from '../../../store/slices/uiSlice';
 import { CRUD, ToastType } from '../../../types/enums';
+import {
+  canEditProjectSettings,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import { createLabelSchema } from '../../../validation/schemas';
 import { CustomAppBar } from '../../../components/CustomAppBar';
 import { CustomButton } from '../../../components/CustomButton';
 import { CustomText } from '../../../components/CustomText';
+import { EmptyState } from '../../../components/EmptyState';
 import { FormInput } from '../../../components/FormInput';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CreateLabel'>;
@@ -40,6 +45,12 @@ export const CreateLabelScreen: React.FC<Props> = ({ navigation, route }) => {
   const theme = useTheme();
   const dispatch = useAppDispatch();
   const slug = useAppSelector(s => s.workspace.selectedWorkspace?.slug || '');
+  const role = useAppSelector(s => s.projects.role);
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const canManageLabels = canEditProjectSettings(
+    resolveRoleLevel(rawRole, role),
+    'labels',
+  );
   const existing = useAppSelector(s => s.projects.labels.find(l => l.id === labelId));
 
   const {
@@ -55,7 +66,7 @@ export const CreateLabelScreen: React.FC<Props> = ({ navigation, route }) => {
   });
 
   const onSubmit = async (values: LabelForm) => {
-    if (!slug) return;
+    if (!slug || !canManageLabels) return;
     const res = await dispatch(
       mutateLabel({
         slug,
@@ -85,6 +96,21 @@ export const CreateLabelScreen: React.FC<Props> = ({ navigation, route }) => {
       );
     }
   };
+
+  if (!canManageLabels) {
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>
+        <CustomAppBar
+          title={labelId ? 'Update Label' : 'Create Label'}
+          onLeftPress={() => navigation.goBack()}
+        />
+        <EmptyState
+          title="Not authorized"
+          description="You do not have permission to manage labels in this project."
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>

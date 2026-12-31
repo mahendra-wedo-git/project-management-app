@@ -26,8 +26,12 @@ import {
   updateWorkspace,
   uploadWorkspaceLogo,
 } from '../../store/slices/workspaceSlice';
-import { Role, ToastType } from '../../types/enums';
-import { WORKSPACE_ROLE_LEVELS } from '../../utils/issueNormalizer';
+import { ToastType } from '../../types/enums';
+import {
+  canEditWorkspaceSettings,
+  canViewWorkspaceSettings,
+  resolveRoleLevel,
+} from '../../utils/permissions';
 import { TIME_ZONES } from '../../utils/timezoneManager';
 import { workspaceGeneralSchema } from '../../validation/schemas';
 import { BorderRadius, BorderWidth, Spacing } from '../../theme/tokens';
@@ -35,6 +39,7 @@ import { MemberAvatar } from '../../components/Avatar';
 import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
+import { EmptyState } from '../../components/EmptyState';
 import { FormInput } from '../../components/FormInput';
 import { PhotoActionSheet } from '../../components/profile/ProfileModals';
 
@@ -55,11 +60,16 @@ export const WorkspaceGeneralScreen: React.FC<Props> = ({ navigation }) => {
     s => s.config.data.webUrl || 'https://app.plane.so',
   );
 
-  // Matches timely-fronted: workspace-details.tsx (ADMIN or MANAGER)
-  const hasWorkspaceAccess =
-    rawRole === WORKSPACE_ROLE_LEVELS.ADMIN ||
-    rawRole === WORKSPACE_ROLE_LEVELS.MANAGER ||
-    (rawRole === 0 && role === Role.admin);
+  // Matches timely-fronted: workspace-details.tsx (ADMIN or MANAGER full; TL/EMPLOYEE view only; INTERN no access)
+  const effectiveWorkspaceRole = resolveRoleLevel(rawRole, role);
+  const canViewWorkspaceGeneral = canViewWorkspaceSettings(
+    effectiveWorkspaceRole,
+    'general',
+  );
+  const hasWorkspaceAccess = canEditWorkspaceSettings(
+    effectiveWorkspaceRole,
+    'general',
+  );
 
   const [tzModal, setTzModal] = useState(false);
   const [tzQuery, setTzQuery] = useState('');
@@ -276,6 +286,26 @@ export const WorkspaceGeneralScreen: React.FC<Props> = ({ navigation }) => {
       ],
     );
   };
+
+  if (!canViewWorkspaceGeneral) {
+    return (
+      <SafeAreaView
+        edges={['top', 'bottom']}
+        style={[
+          styles.safe,
+          { backgroundColor: theme.primaryBackgroundDefaultColor },
+        ]}>
+        <CustomAppBar
+          title="General"
+          onLeftPress={() => navigation.goBack()}
+        />
+        <EmptyState
+          title="Not authorized"
+          description="You do not have permission to access workspace general settings."
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView

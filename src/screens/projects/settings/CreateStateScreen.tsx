@@ -9,10 +9,15 @@ import { useAppDispatch, useAppSelector, useTheme } from '../../../store/hooks';
 import { mutateState } from '../../../store/slices/projectsSlice';
 import { showToast } from '../../../store/slices/uiSlice';
 import { CRUD, ToastType } from '../../../types/enums';
+import {
+  canEditProjectSettings,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import { createStateSchema } from '../../../validation/schemas';
 import { CustomAppBar } from '../../../components/CustomAppBar';
 import { CustomButton } from '../../../components/CustomButton';
 import { CustomText } from '../../../components/CustomText';
+import { EmptyState } from '../../../components/EmptyState';
 import { FormInput } from '../../../components/FormInput';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CreateState'>;
@@ -43,6 +48,12 @@ export const CreateStateScreen: React.FC<Props> = ({ navigation, route }) => {
   const theme = useTheme();
   const dispatch = useAppDispatch();
   const slug = useAppSelector(s => s.workspace.selectedWorkspace?.slug || '');
+  const role = useAppSelector(s => s.projects.role);
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const canManageStates = canEditProjectSettings(
+    resolveRoleLevel(rawRole, role),
+    'states',
+  );
   const existing = useAppSelector(s => (stateId ? s.projects.statesMap[stateId] : undefined));
 
   const {
@@ -60,7 +71,7 @@ export const CreateStateScreen: React.FC<Props> = ({ navigation, route }) => {
   });
 
   const onSubmit = async (values: StateForm) => {
-    if (!slug) return;
+    if (!slug || !canManageStates) return;
     const res = await dispatch(
       mutateState({
         slug,
@@ -92,6 +103,21 @@ export const CreateStateScreen: React.FC<Props> = ({ navigation, route }) => {
       );
     }
   };
+
+  if (!canManageStates) {
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>
+        <CustomAppBar
+          title={stateId ? 'Update State' : 'Create State'}
+          onLeftPress={() => navigation.goBack()}
+        />
+        <EmptyState
+          title="Not authorized"
+          description="You do not have permission to manage states in this project."
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>

@@ -6,9 +6,14 @@ import { ImageAssets } from '../../assets';
 import type { RootStackParamList } from '../../navigation/types';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import { fetchWorkspaceIntegrations } from '../../store/slices/workspaceSlice';
+import {
+  canViewWorkspaceSettings,
+  resolveRoleLevel,
+} from '../../utils/permissions';
 import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
+import { EmptyState } from '../../components/EmptyState';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Integrations'>;
 
@@ -16,12 +21,30 @@ export const IntegrationsScreen: React.FC<Props> = ({ navigation }) => {
   const theme = useTheme();
   const dispatch = useAppDispatch();
   const slug = useAppSelector(s => s.workspace.selectedWorkspace?.slug || '');
+  const role = useAppSelector(s => s.workspace.role);
+  const rawRole = useAppSelector(s => s.workspace.rawRole);
+  const hasIntegrationsAccess = canViewWorkspaceSettings(
+    resolveRoleLevel(rawRole, role),
+    'integrations',
+  );
   const webUrl = useAppSelector(s => s.config.data.webUrl || 'https://app.plane.so');
   const workspaceIntegrations = useAppSelector(s => s.workspace.workspaceIntegrations);
 
   useEffect(() => {
-    if (slug) dispatch(fetchWorkspaceIntegrations(slug));
-  }, [dispatch, slug]);
+    if (slug && hasIntegrationsAccess) dispatch(fetchWorkspaceIntegrations(slug));
+  }, [dispatch, slug, hasIntegrationsAccess]);
+
+  if (!hasIntegrationsAccess) {
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>
+        <CustomAppBar title="Integrations" onLeftPress={() => navigation.goBack()} />
+        <EmptyState
+          title="Not authorized"
+          description="You do not have permission to access workspace integrations."
+        />
+      </SafeAreaView>
+    );
+  }
 
   const hasSlack = workspaceIntegrations.some((i: any) => i?.integration === 'slack');
   const hasGithub = workspaceIntegrations.some((i: any) => i?.integration === 'github');

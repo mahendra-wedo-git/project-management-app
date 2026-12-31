@@ -21,7 +21,12 @@ import {
   updateProject,
 } from '../../../store/slices/projectsSlice';
 import { showToast } from '../../../store/slices/uiSlice';
-import { CRUD, Role, ToastType } from '../../../types/enums';
+import { CRUD, ToastType } from '../../../types/enums';
+import {
+  canEditProjectSettings,
+  canViewProjectSettings,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import type { EstimateItem } from '../../../types/models';
 import { createEstimateSchema } from '../../../validation/schemas';
 import { CustomAppBar } from '../../../components/CustomAppBar';
@@ -47,7 +52,10 @@ export const ProjectSettingsEstimatesPanel: React.FC<{ projectId: string }> = ({
       : s.projects.projects.find(p => p.id === projectId) || s.projects.currentProject,
   );
   const role = useAppSelector(s => s.projects.role);
-  const isAdmin = role === Role.admin;
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const effectiveProjectRole = resolveRoleLevel(rawRole, role);
+  const canView = canViewProjectSettings(effectiveProjectRole, 'estimates');
+  const isAdmin = canEditProjectSettings(effectiveProjectRole, 'estimates');
 
   const [modalVisible, setModalVisible] = useState(false);
   const [editing, setEditing] = useState<EstimateItem | null>(null);
@@ -171,6 +179,15 @@ export const ProjectSettingsEstimatesPanel: React.FC<{ projectId: string }> = ({
       },
     ]);
   };
+
+  if (!canView) {
+    return (
+      <EmptyState
+        title="Not authorized"
+        description="You do not have permission to manage estimates for this project."
+      />
+    );
+  }
 
   return (
     <View style={styles.flex}>

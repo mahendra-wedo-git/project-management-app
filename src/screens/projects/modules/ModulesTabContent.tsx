@@ -16,7 +16,11 @@ import {
   MODULE_STATUSES,
   toggleFavoriteModule,
 } from '../../../store/slices/modulesSlice';
-import { Role, StateEnum } from '../../../types/enums';
+import { StateEnum } from '../../../types/enums';
+import {
+  canCreateProjectEntity,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import type { ModuleItem } from '../../../types/models';
 import { formatMonthDay } from '../../../utils/timeManager';
 import type { RootStackParamList } from '../../../navigation/types';
@@ -32,8 +36,12 @@ export const ModulesTabContent: React.FC<{ projectId: string }> = ({
 
   const slug = useAppSelector(s => s.workspace.selectedWorkspace.slug);
   const role = useAppSelector(s => s.projects.role);
+  const rawRole = useAppSelector(s => s.projects.rawRole);
   const { modules, favoriteModules, status } = useAppSelector(s => s.modules);
-  const isAdminOrMember = role === Role.admin || role === Role.member;
+  const isAdminOrMember = canCreateProjectEntity(
+    resolveRoleLevel(rawRole, role),
+    'module',
+  );
 
   const list = [...favoriteModules, ...modules];
 

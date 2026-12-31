@@ -16,6 +16,7 @@ import { AppBottomSheet } from '../../components/AppBottomSheet';
 import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
+import { EmptyState } from '../../components/EmptyState';
 import { FormInput } from '../../components/FormInput';
 import { useAppDispatch, useAppSelector, useTheme } from '../../store/hooks';
 import { uploadUserAsset } from '../../store/slices/profileSlice';
@@ -26,6 +27,7 @@ import {
 } from '../../store/slices/projectsSlice';
 import { showToast } from '../../store/slices/uiSlice';
 import { StateEnum, ToastType } from '../../types/enums';
+import { canCreateProject, resolveRoleLevel } from '../../utils/permissions';
 import { createProjectSchema } from '../../validation/schemas';
 
 const DEFAULT_COVER =
@@ -48,6 +50,11 @@ export const CreateProjectScreen: React.FC = () => {
   const dispatch = useAppDispatch();
   const theme = useTheme();
   const slug = useAppSelector(s => s.workspace.selectedWorkspace.slug);
+  const workspaceRole = useAppSelector(s => s.workspace.role);
+  const workspaceRawRole = useAppSelector(s => s.workspace.rawRole);
+  const allowedToCreate = canCreateProject(
+    resolveRoleLevel(workspaceRawRole, workspaceRole),
+  );
   const actionStatus = useAppSelector(s => s.projects.actionStatus);
 
   const [coverUrl, setCoverUrl] = useState(DEFAULT_COVER);
@@ -84,7 +91,7 @@ export const CreateProjectScreen: React.FC = () => {
   };
 
   const onSubmit = async (values: FormValues) => {
-    if (!slug) return;
+    if (!slug || !allowedToCreate) return;
     const idCheck = await dispatch(
       checkProjectIdentifier({
         slug,
@@ -134,6 +141,26 @@ export const CreateProjectScreen: React.FC = () => {
       );
     }
   };
+
+  if (!allowedToCreate) {
+    return (
+      <SafeAreaView
+        style={[
+          styles.root,
+          { backgroundColor: theme.primaryBackgroundDefaultColor },
+        ]}>
+        <CustomAppBar
+          title="Create Project"
+          leftIcon="close"
+          onLeftPress={() => navigation.goBack()}
+        />
+        <EmptyState
+          title="Access restricted"
+          description="You do not have permission to create projects in this workspace."
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView

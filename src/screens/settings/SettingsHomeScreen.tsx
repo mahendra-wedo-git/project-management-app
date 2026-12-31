@@ -20,6 +20,7 @@ import {
   Inbox,
   LogOut,
   Pencil,
+  Plug,
   Settings,
   Shapes,
   SlidersHorizontal,
@@ -38,7 +39,10 @@ import {
   buildCachedImageSource,
   useCoalescedImageUri,
 } from '../../utils/imagePrefetch';
-import { WORKSPACE_ROLE_LEVELS } from '../../utils/issueNormalizer';
+import {
+  canViewWorkspaceSettings,
+  resolveRoleLevel,
+} from '../../utils/permissions';
 import {
   AnimatedFadeIn,
   AnimatedListItem,
@@ -105,13 +109,14 @@ export const SettingsHomeScreen: React.FC = () => {
     }
   }, [dispatch, workspace?.slug, role, rawRole]);
 
-  const isAdminOrMember = role === Role.admin || role === Role.member;
-  const canViewMembers =
-    rawRole >= WORKSPACE_ROLE_LEVELS.EMPLOYEE || isAdminOrMember;
-  const canViewExports =
-    rawRole === WORKSPACE_ROLE_LEVELS.ADMIN ||
-    rawRole === WORKSPACE_ROLE_LEVELS.MANAGER ||
-    (rawRole === 0 && role === Role.admin);
+  const effectiveWorkspaceRole = resolveRoleLevel(rawRole, role);
+  const canViewGeneral = canViewWorkspaceSettings(effectiveWorkspaceRole, 'general');
+  const canViewMembers = canViewWorkspaceSettings(effectiveWorkspaceRole, 'members');
+  const canViewExports = canViewWorkspaceSettings(effectiveWorkspaceRole, 'export');
+  const canViewIntegrations = canViewWorkspaceSettings(
+    effectiveWorkspaceRole,
+    'integrations',
+  );
   const avatarUri = resolveAssetUrl(profile.avatar_url || profile.avatar);
   const coverUri = resolveAssetUrl(
     profile.cover_image_url || profile.cover_image,
@@ -168,12 +173,16 @@ export const SettingsHomeScreen: React.FC = () => {
   ];
 
   const workspaceItems: MenuRowConfig[] = [
-    {
-      title: 'General',
-      subtitle: 'Workspace details & configuration',
-      icon: <Shapes size={17} color={theme.secondaryTextColor} />,
-      onPress: () => navigation.navigate('WorkspaceGeneral'),
-    },
+    ...(canViewGeneral
+      ? [
+        {
+          title: 'General',
+          subtitle: 'Workspace details & configuration',
+          icon: <Shapes size={17} color={theme.secondaryTextColor} />,
+          onPress: () => navigation.navigate('WorkspaceGeneral'),
+        },
+      ]
+      : []),
     ...(canViewMembers
       ? [
         {
@@ -191,6 +200,16 @@ export const SettingsHomeScreen: React.FC = () => {
           subtitle: 'Export tickets & download history',
           icon: <Download size={17} color={theme.secondaryTextColor} />,
           onPress: () => navigation.navigate('Exports'),
+        },
+      ]
+      : []),
+    ...(canViewIntegrations
+      ? [
+        {
+          title: 'Integrations',
+          subtitle: 'Connect Slack, GitHub & apps',
+          icon: <Plug size={17} color={theme.secondaryTextColor} />,
+          onPress: () => navigation.navigate('Integrations'),
         },
       ]
       : []),

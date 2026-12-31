@@ -13,9 +13,15 @@ import type { RootStackParamList } from '../../../navigation/types';
 import { useAppDispatch, useAppSelector, useTheme } from '../../../store/hooks';
 import { fetchProjectDetail, updateProject } from '../../../store/slices/projectsSlice';
 import { showToast } from '../../../store/slices/uiSlice';
-import { Role, ToastType } from '../../../types/enums';
+import { ToastType } from '../../../types/enums';
+import {
+  canEditProjectSettings,
+  canViewProjectSettings,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import { CustomAppBar } from '../../../components/CustomAppBar';
 import { CustomText } from '../../../components/CustomText';
+import { EmptyState } from '../../../components/EmptyState';
 import { StateGroupIcon } from '../../../components/StateAndPriorityIcons';
 
 const MONTH_OPTIONS = [
@@ -40,7 +46,10 @@ export const ProjectSettingsAutomationsPanel: React.FC<{ projectId: string }> = 
   );
   const cancelledStates = useAppSelector(s => s.projects.statesByGroup.cancelled || []);
   const role = useAppSelector(s => s.projects.role);
-  const isAdmin = role === Role.admin;
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const effectiveProjectRole = resolveRoleLevel(rawRole, role);
+  const canView = canViewProjectSettings(effectiveProjectRole, 'automations');
+  const isAdmin = canEditProjectSettings(effectiveProjectRole, 'automations');
 
   const [modalType, setModalType] = useState<'close' | 'archive' | 'state' | null>(null);
 
@@ -68,6 +77,15 @@ export const ProjectSettingsAutomationsPanel: React.FC<{ projectId: string }> = 
     }
     setModalType(type);
   };
+
+  if (!canView) {
+    return (
+      <EmptyState
+        title="Not authorized"
+        description="You do not have permission to access automations for this project."
+      />
+    );
+  }
 
   return (
     <ScrollView contentContainerStyle={styles.content}>

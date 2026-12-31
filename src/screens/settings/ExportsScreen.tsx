@@ -31,8 +31,11 @@ import {
   type WorkspaceExportItem,
   type WorkspaceExportListResponse,
 } from '../../store/slices/workspaceSlice';
-import { Role, ToastType } from '../../types/enums';
-import { WORKSPACE_ROLE_LEVELS } from '../../utils/issueNormalizer';
+import { ToastType } from '../../types/enums';
+import {
+  canViewWorkspaceSettings,
+  resolveRoleLevel,
+} from '../../utils/permissions';
 import { BorderRadius, BorderWidth, Spacing } from '../../theme/tokens';
 import {
   AnimatedListItem,
@@ -130,10 +133,10 @@ export const ExportsScreen: React.FC<Props> = ({ navigation }) => {
   const projects = useAppSelector(s => s.projects.projects);
 
   // Matches timely-fronted: exports/page.tsx (ADMIN or MANAGER)
-  const hasWorkspaceExportAccess =
-    rawRole === WORKSPACE_ROLE_LEVELS.ADMIN ||
-    rawRole === WORKSPACE_ROLE_LEVELS.MANAGER ||
-    (rawRole === 0 && role === Role.admin);
+  const hasWorkspaceExportAccess = canViewWorkspaceSettings(
+    resolveRoleLevel(rawRole, role),
+    'export',
+  );
 
   const [cursor, setCursor] = useState<string>(INITIAL_CURSOR);
   const [exportsData, setExportsData] =
@@ -306,6 +309,23 @@ export const ExportsScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const exportRows = exportsData?.results ?? [];
+
+  if (!hasWorkspaceExportAccess) {
+    return (
+      <SafeAreaView
+        edges={['top', 'bottom']}
+        style={[
+          styles.safe,
+          { backgroundColor: theme.primaryBackgroundDefaultColor },
+        ]}>
+        <CustomAppBar title="Exports" onLeftPress={() => navigation.goBack()} />
+        <EmptyState
+          title="Not authorized"
+          description="You do not have permission to access workspace exports."
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView

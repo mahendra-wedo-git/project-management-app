@@ -18,6 +18,10 @@ import {
 } from '../../../store/slices/cyclesSlice';
 import { showToast } from '../../../store/slices/uiSlice';
 import { CRUD, ProjectView, StateEnum, ToastType } from '../../../types/enums';
+import {
+  canCreateProjectEntity,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import { defaultDisplayProperties } from '../../../store/slices/issuesSlice';
 import type { RootStackParamList } from '../../../navigation/types';
 
@@ -32,6 +36,11 @@ export const CycleDetailScreen: React.FC = () => {
   const dispatch = useAppDispatch();
   const theme = useTheme();
   const slug = useAppSelector(s => s.workspace.selectedWorkspace.slug);
+  const role = useAppSelector(s => s.projects.role);
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const effectiveProjectRole = resolveRoleLevel(rawRole, role);
+  const canManageCycle = canCreateProjectEntity(effectiveProjectRole, 'cycle');
+  const canCreateIssue = canCreateProjectEntity(effectiveProjectRole, 'issue');
   const { cycleDetail, cycleIssues, detailStatus, allCycles, favoriteCycles } =
     useAppSelector(s => s.cycles);
   const [transferSheetOpen, setTransferSheetOpen] = useState(false);
@@ -47,6 +56,7 @@ export const CycleDetailScreen: React.FC = () => {
   );
 
   const handleDelete = () => {
+    if (!canManageCycle) return;
     Alert.alert('Delete Cycle', 'Are you sure you want to delete this cycle?', [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -74,21 +84,27 @@ export const CycleDetailScreen: React.FC = () => {
         onLeftPress={() => navigation.goBack()}
         actions={
           <View style={styles.actions}>
-            <TouchableOpacity
-              onPress={() => setTransferSheetOpen(true)}
-              style={styles.iconBtn}>
-              <ArrowRightLeft size={18} color={theme.primaryTextColor} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() =>
-                navigation.navigate('CreateIssue', { projectId, cycleId })
-              }
-              style={styles.iconBtn}>
-              <Plus size={20} color={theme.primaryTextColor} />
-            </TouchableOpacity>
-            <TouchableOpacity onPress={handleDelete} style={styles.iconBtn}>
-              <Trash2 size={18} color={theme.textErrorColor} />
-            </TouchableOpacity>
+            {canManageCycle ? (
+              <TouchableOpacity
+                onPress={() => setTransferSheetOpen(true)}
+                style={styles.iconBtn}>
+                <ArrowRightLeft size={18} color={theme.primaryTextColor} />
+              </TouchableOpacity>
+            ) : null}
+            {canCreateIssue && canManageCycle ? (
+              <TouchableOpacity
+                onPress={() =>
+                  navigation.navigate('CreateIssue', { projectId, cycleId })
+                }
+                style={styles.iconBtn}>
+                <Plus size={20} color={theme.primaryTextColor} />
+              </TouchableOpacity>
+            ) : null}
+            {canManageCycle ? (
+              <TouchableOpacity onPress={handleDelete} style={styles.iconBtn}>
+                <Trash2 size={18} color={theme.textErrorColor} />
+              </TouchableOpacity>
+            ) : null}
           </View>
         }
       />
@@ -98,10 +114,16 @@ export const CycleDetailScreen: React.FC = () => {
       ) : cycleIssues.length === 0 ? (
         <EmptyState
           title="No issues in cycle"
-          description="Create or add issues to track progress in this cycle."
-          actionLabel="Add Issue"
-          onActionPress={() =>
-            navigation.navigate('CreateIssue', { projectId, cycleId })
+          description={
+            canManageCycle
+              ? 'Create or add issues to track progress in this cycle.'
+              : 'No issues have been added to this cycle yet.'
+          }
+          actionLabel={canCreateIssue && canManageCycle ? 'Add Issue' : undefined}
+          onActionPress={
+            canCreateIssue && canManageCycle
+              ? () => navigation.navigate('CreateIssue', { projectId, cycleId })
+              : undefined
           }
         />
       ) : (

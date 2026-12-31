@@ -16,8 +16,19 @@ import {
   updateProjectMember,
 } from '../../../store/slices/projectsSlice';
 import { showToast } from '../../../store/slices/uiSlice';
-import { CRUD, Role, ToastType } from '../../../types/enums';
-import { parseRole } from '../../../utils/issueNormalizer';
+import { CRUD, ToastType } from '../../../types/enums';
+import {
+  WORKSPACE_ROLE_LEVELS,
+  workspaceRoleLabel,
+} from '../../../utils/issueNormalizer';
+import {
+  canAccessAnyProjectSettings,
+  canEditProjectSettings,
+  canRemoveProjectMember,
+  canViewProjectSettings,
+  resolveRoleLevel,
+  type ProjectSettingsSection,
+} from '../../../utils/permissions';
 import {
   AnimatedListItem,
   AnimatedScalePressable,
@@ -25,6 +36,7 @@ import {
 import { Avatar } from '../../../components/Avatar';
 import { CustomAppBar } from '../../../components/CustomAppBar';
 import { CustomText } from '../../../components/CustomText';
+import { EmptyState } from '../../../components/EmptyState';
 import { SwipeableTabs } from '../../../components/SwipeableTabs';
 import { ProjectSettingsAutomationsPanel } from './ProjectSettingsAutomationsScreen';
 import { ProjectSettingsControlPanel } from './ProjectSettingsControlScreen';
@@ -37,30 +49,20 @@ import { ProjectSettingsStatesPanel } from './ProjectSettingsStatesScreen';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ProjectSettings'>;
 
-const SETTINGS_TABS = [
-  'General',
-  'Control',
-  'Members',
-  'Features',
-  'States',
-  'Labels',
-  'Integrations',
-  'Estimates',
-  'Automations',
-] as const;
-
-const roleLabel = (r: Role) => {
-  switch (r) {
-    case Role.admin:
-      return 'Admin';
-    case Role.member:
-      return 'Member';
-    case Role.guest:
-      return 'Guest';
-    default:
-      return 'Viewer';
-  }
-};
+const SETTINGS_TAB_DEFS: ReadonlyArray<{
+  key: ProjectSettingsSection;
+  label: string;
+}> = [
+  { key: 'general', label: 'General' },
+  { key: 'control', label: 'Control' },
+  { key: 'members', label: 'Members' },
+  { key: 'features', label: 'Features' },
+  { key: 'states', label: 'States' },
+  { key: 'labels', label: 'Labels' },
+  { key: 'integrations', label: 'Integrations' },
+  { key: 'estimates', label: 'Estimates' },
+  { key: 'automations', label: 'Automations' },
+];
 
 export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route }) => {
   const { projectId } = route.params;
@@ -71,7 +73,11 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
   const workspaceMembers = useAppSelector(s => s.workspace.workspaceMembers);
   const currentUserId = useAppSelector(s => s.profile.userProfile?.id || '');
   const role = useAppSelector(s => s.projects.role);
-  const isAdmin = role === Role.admin;
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const effectiveProjectRole = resolveRoleLevel(rawRole, role);
+  const hasSettingsAccess = canAccessAnyProjectSettings(effectiveProjectRole);
+  const canEditMembers = canEditProjectSettings(effectiveProjectRole, 'members');
+  const isAdmin = canEditMembers;
 
   const [selectedTab, setSelectedTab] = useState<number>(0);
   const [inviteModalVisible, setInviteModalVisible] = useState(false);
@@ -87,7 +93,7 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
       inviteToProject({
         slug,
         projectId,
-        members: [{ member_id: memberId, role: 15 }],
+        members: [{ member_id: memberId, role: WORKSPACE_ROLE_LEVELS.EMPLOYEE }],
       }),
     );
     if (inviteToProject.fulfilled.match(res)) {
@@ -96,22 +102,15 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
     }
   };
 
-  const handleCycleRole = async (memberRecordId: string, currentRole: Role) => {
-    if (!slug || !isAdmin) return;
-    const nextRole =
-      currentRole === Role.admin ? 15 : currentRole === Role.member ? 10 : 20;
-    await dispatch(
-      updateProjectMember({
-        slug,
-        projectId,
-        memberId: memberRecordId,
-        role: nextRole,
-        method: CRUD.update,
-      }),
-    );
-  };
-
-  const handleRemoveMember = (memberRecordId: string, name: string) => {
+  const handleRemoveMember = (
+    memberRecordId: string,
+    name: string,
+    targetRoleCode: number,
+    isSelf: boolean,
+  ) => {
+    if (!canRemoveProjectMember(effectiveProjectRole, targetRoleCode, isSelf)) {
+      return;
+    }
     Alert.alert('Remove Member', `Remove ${name} from this project?`, [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -141,7 +140,7 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
             `${pm.member?.first_name || ''} ${pm.member?.last_name || ''}`.trim() ||
             pm.member?.email ||
             'Member';
-          const memberRole = parseRole(pm.role);
+          const memberRoleCode = Number(pm.role ?? 0);
           const isMe = pm.member?.id === currentUserId;
           return (
             <AnimatedListItem
@@ -172,17 +171,21 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
                     {pm.member?.email || ''}
                   </CustomText>
                 </View>
-                <AnimatedScalePressable
-                  scaleTo={0.94}
-                  disabled={!isAdmin || isMe || !pm.id}
-                  onPress={() => pm.id && handleCycleRole(pm.id, memberRole)}
+                <View
                   style={[styles.roleBadge, { borderColor: theme.borderSubtle01Color }]}>
-                  <CustomText variant="XSmall">{roleLabel(memberRole)}</CustomText>
-                </AnimatedScalePressable>
-                {isAdmin && !isMe && pm.id ? (
+                  <CustomText variant="XSmall">{workspaceRoleLabel(memberRoleCode)}</CustomText>
+                </View>
+                {canRemoveProjectMember(
+                  effectiveProjectRole,
+                  memberRoleCode,
+                  isMe,
+                ) && pm.id ? (
                   <AnimatedScalePressable
                     scaleTo={0.86}
-                    onPress={() => pm.id && handleRemoveMember(pm.id, name)}
+                    onPress={() =>
+                      pm.id &&
+                      handleRemoveMember(pm.id, name, memberRoleCode, isMe)
+                    }
                     style={styles.iconBtn}>
                     <Trash2 size={16} color={theme.textErrorColor} />
                   </AnimatedScalePressable>
@@ -249,12 +252,61 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
     </View>
   );
 
-  const visibleTabs = (role === Role.admin ? SETTINGS_TABS : ['General']).map(
-    label => ({
-      key: label.toLowerCase(),
-      label,
-    }),
+  const visibleTabs = SETTINGS_TAB_DEFS.filter(def =>
+    canViewProjectSettings(effectiveProjectRole, def.key),
   );
+
+  const safeTabIndex =
+    visibleTabs.length > 0 ? Math.min(selectedTab, visibleTabs.length - 1) : 0;
+
+  const renderPanel = (key: ProjectSettingsSection) => {
+    switch (key) {
+      case 'general':
+        return <ProjectSettingsGeneralPanel key="general" projectId={projectId} />;
+      case 'control':
+        return <ProjectSettingsControlPanel key="control" projectId={projectId} />;
+      case 'members':
+        return (
+          <View key="members" style={styles.flex}>
+            {renderMembersTab()}
+          </View>
+        );
+      case 'features':
+        return <ProjectSettingsFeaturesPanel key="features" projectId={projectId} />;
+      case 'states':
+        return <ProjectSettingsStatesPanel key="states" projectId={projectId} />;
+      case 'labels':
+        return <ProjectSettingsLabelsPanel key="labels" projectId={projectId} />;
+      case 'integrations':
+        return (
+          <ProjectSettingsIntegrationsPanel key="integrations" projectId={projectId} />
+        );
+      case 'estimates':
+        return <ProjectSettingsEstimatesPanel key="estimates" projectId={projectId} />;
+      case 'automations':
+        return (
+          <ProjectSettingsAutomationsPanel key="automations" projectId={projectId} />
+        );
+      default:
+        return null;
+    }
+  };
+
+  if (!hasSettingsAccess || visibleTabs.length === 0) {
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>
+        <CustomAppBar
+          title="Settings"
+          leftIcon="close"
+          onLeftPress={() => navigation.goBack()}
+        />
+        <EmptyState
+          title="Not authorized"
+          description="You do not have permission to access settings for this project."
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>
@@ -266,24 +318,12 @@ export const ProjectSettingsHubScreen: React.FC<Props> = ({ navigation, route })
 
       <SwipeableTabs
         tabs={visibleTabs}
-        activeIndex={selectedTab}
+        activeIndex={safeTabIndex}
         onChangeIndex={setSelectedTab}
         scrollableTabBar
         lazy
         showTabBar={visibleTabs.length > 1}>
-        {[
-          <ProjectSettingsGeneralPanel key="general" projectId={projectId} />,
-          <ProjectSettingsControlPanel key="control" projectId={projectId} />,
-          <View key="members" style={styles.flex}>
-            {renderMembersTab()}
-          </View>,
-          <ProjectSettingsFeaturesPanel key="features" projectId={projectId} />,
-          <ProjectSettingsStatesPanel key="states" projectId={projectId} />,
-          <ProjectSettingsLabelsPanel key="labels" projectId={projectId} />,
-          <ProjectSettingsIntegrationsPanel key="integrations" projectId={projectId} />,
-          <ProjectSettingsEstimatesPanel key="estimates" projectId={projectId} />,
-          <ProjectSettingsAutomationsPanel key="automations" projectId={projectId} />,
-        ].slice(0, visibleTabs.length)}
+        {visibleTabs.map(tab => renderPanel(tab.key))}
       </SwipeableTabs>
     </SafeAreaView>
   );

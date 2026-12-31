@@ -19,7 +19,12 @@ import {
   toggleFavoritePage,
 } from '../../../store/slices/pagesSlice';
 import { showToast } from '../../../store/slices/uiSlice';
-import { PageFilters, Role, StateEnum, ToastType } from '../../../types/enums';
+import { PageFilters, StateEnum, ToastType } from '../../../types/enums';
+import {
+  canCreateProjectEntity,
+  canManageProjectPage,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import type { PageItem } from '../../../types/models';
 import { timeAgo } from '../../../utils/timeManager';
 import {
@@ -48,8 +53,11 @@ export const PagesTabContent: React.FC<PagesTabContentProps> = ({ projectId }) =
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const slug = useAppSelector(s => s.workspace.selectedWorkspace?.slug || '');
   const { selectedFilter, pagesByFilter, pagesStatus } = useAppSelector(s => s.pages);
+  const currentUserId = useAppSelector(s => s.profile.userProfile?.id || '');
   const role = useAppSelector(s => s.projects.role);
-  const canEdit = role >= Role.member;
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const effectiveProjectRole = resolveRoleLevel(rawRole, role);
+  const canEdit = canCreateProjectEntity(effectiveProjectRole, 'page');
 
   const pages = pagesByFilter[selectedFilter] || [];
 
@@ -66,6 +74,11 @@ export const PagesTabContent: React.FC<PagesTabContentProps> = ({ projectId }) =
   };
 
   const handleDelete = (page: PageItem) => {
+    if (
+      !canManageProjectPage(page.owned_by, currentUserId, effectiveProjectRole)
+    ) {
+      return;
+    }
     Alert.alert('Delete Page', `Delete "${page.name}"?`, [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -192,7 +205,11 @@ export const PagesTabContent: React.FC<PagesTabContentProps> = ({ projectId }) =
                         />
                       </AnimatedScalePressable>
                     ) : null}
-                    {canEdit ? (
+                    {canManageProjectPage(
+                      item.owned_by,
+                      currentUserId,
+                      effectiveProjectRole,
+                    ) ? (
                       <AnimatedScalePressable
                         scaleTo={0.85}
                         onPress={() => handleDelete(item)}

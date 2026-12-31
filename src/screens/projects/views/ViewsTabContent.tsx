@@ -17,7 +17,12 @@ import {
   fetchViews,
   toggleFavoriteView,
 } from '../../../store/slices/viewsSlice';
-import { Role, StateEnum, ToastType } from '../../../types/enums';
+import { StateEnum, ToastType } from '../../../types/enums';
+import {
+  canCreateProjectEntity,
+  canDeleteView,
+  resolveRoleLevel,
+} from '../../../utils/permissions';
 import type { ViewItem } from '../../../types/models';
 import {
   AnimatedListItem,
@@ -46,8 +51,11 @@ export const ViewsTabContent: React.FC<ViewsTabContentProps> = ({ projectId }) =
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const slug = useAppSelector(s => s.workspace.selectedWorkspace?.slug || '');
   const { views, status } = useAppSelector(s => s.views);
+  const currentUserId = useAppSelector(s => s.profile.userProfile?.id || '');
   const role = useAppSelector(s => s.projects.role);
-  const canEdit = role >= Role.member;
+  const rawRole = useAppSelector(s => s.projects.rawRole);
+  const effectiveProjectRole = resolveRoleLevel(rawRole, role);
+  const canEdit = canCreateProjectEntity(effectiveProjectRole, 'view');
 
   const favorites = views.filter(v => v.is_favorite);
   const others = views.filter(v => !v.is_favorite);
@@ -57,6 +65,9 @@ export const ViewsTabContent: React.FC<ViewsTabContentProps> = ({ projectId }) =
   }, [dispatch, slug, projectId]);
 
   const handleDelete = (view: ViewItem) => {
+    if (!canDeleteView(view.owned_by, currentUserId, effectiveProjectRole)) {
+      return;
+    }
     Alert.alert('Delete View', `Delete "${view.name}"?`, [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -128,7 +139,11 @@ export const ViewsTabContent: React.FC<ViewsTabContentProps> = ({ projectId }) =
                   />
                 </AnimatedScalePressable>
               ) : null}
-              {canEdit ? (
+              {canDeleteView(
+                view.owned_by,
+                currentUserId,
+                effectiveProjectRole,
+              ) ? (
                 <AnimatedScalePressable
                   scaleTo={0.85}
                   onPress={() => handleDelete(view)}

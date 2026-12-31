@@ -16,10 +16,15 @@ import {
   WORKSPACE_ROLE_LEVELS,
   WORKSPACE_ROLE_OPTIONS,
 } from '../../utils/issueNormalizer';
+import {
+  canEditWorkspaceSettings,
+  resolveRoleLevel,
+} from '../../utils/permissions';
 import { inviteMembersSchema } from '../../validation/schemas';
 import { CustomAppBar } from '../../components/CustomAppBar';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomText } from '../../components/CustomText';
+import { EmptyState } from '../../components/EmptyState';
 import { FormInput } from '../../components/FormInput';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'InviteMembers'>;
@@ -33,7 +38,12 @@ export const InviteMembersScreen: React.FC<Props> = ({ navigation }) => {
   const theme = useTheme();
   const dispatch = useAppDispatch();
   const slug = useAppSelector(s => s.workspace.selectedWorkspace?.slug || '');
+  const role = useAppSelector(s => s.workspace.role);
   const rawRole = useAppSelector(s => s.workspace.rawRole);
+  const canInviteMembers = canEditWorkspaceSettings(
+    resolveRoleLevel(rawRole, role),
+    'members',
+  );
   const availableRoles =
     rawRole > 0
       ? WORKSPACE_ROLE_OPTIONS.filter(opt => opt.value <= rawRole)
@@ -49,7 +59,7 @@ export const InviteMembersScreen: React.FC<Props> = ({ navigation }) => {
   });
 
   const onSubmit = async (values: InviteForm) => {
-    if (!slug) return;
+    if (!slug || !canInviteMembers) return;
     const emailList = values.emails
       .split(/[\s,;]+/)
       .map(e => e.trim())
@@ -83,6 +93,18 @@ export const InviteMembersScreen: React.FC<Props> = ({ navigation }) => {
       );
     }
   };
+
+  if (!canInviteMembers) {
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>
+        <CustomAppBar title="Invite Members" onLeftPress={() => navigation.goBack()} />
+        <EmptyState
+          title="Not authorized"
+          description="You do not have permission to invite workspace members."
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.primaryBackgroundDefaultColor }]}>

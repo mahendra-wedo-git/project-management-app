@@ -76,6 +76,7 @@ export const defaultIssueViewConfig: IssueViewConfig = {
 
 interface IssuesState {
   // Project issues
+  activeIssuesProjectId: string | null;
   rawIssues: IssueItem[];
   groupedIssues: Record<string, IssueItem[]>;
   groupOrdering: string[];
@@ -114,6 +115,7 @@ interface IssuesState {
 }
 
 const initialState: IssuesState = {
+  activeIssuesProjectId: null,
   rawIssues: [],
   groupedIssues: {},
   groupOrdering: [],
@@ -916,6 +918,21 @@ const issuesSlice = createSlice({
         item,
       ];
     },
+    resetProjectIssues(state, action: PayloadAction<string>) {
+      const nextProjectId = action.payload;
+      if (state.activeIssuesProjectId === nextProjectId) {
+        return;
+      }
+      state.activeIssuesProjectId = nextProjectId;
+      state.rawIssues = [];
+      state.groupedIssues = {};
+      state.groupOrdering = [];
+      state.issuesStatus = StateEnum.loading;
+      state.archivedIssues = [];
+      state.archivedGrouped = {};
+      state.archivedOrdering = [];
+      state.archivedStatus = StateEnum.idle;
+    },
     clearIssuesState(state) {
       resetIssuesInFlightCaches();
       Object.assign(state, initialState);
@@ -934,6 +951,12 @@ const issuesSlice = createSlice({
         }
       })
       .addCase(fetchIssues.fulfilled, (state, action) => {
+        if (
+          state.activeIssuesProjectId &&
+          action.meta.arg.projectId !== state.activeIssuesProjectId
+        ) {
+          return;
+        }
         if (action.meta.arg.archived) {
           state.archivedIssues = action.payload.rawIssues;
           state.archivedGrouped = action.payload.groupedIssues;
@@ -1177,6 +1200,7 @@ export const {
   switchMyIssuesWorkspace,
   hydrateMyIssuesSnapshot,
   moveIssueLocally,
+  resetProjectIssues,
   clearIssuesState,
 } = issuesSlice.actions;
 
