@@ -36,6 +36,8 @@ export interface AppBottomSheetProps {
   floating?: boolean;
   dismissKeyboardOnOpen?: boolean;
   footer?: React.ReactNode;
+  overlays?: React.ReactNode;
+  nested?: boolean;
   contentStyle?: ViewStyle;
   contentContainerStyle?: ViewStyle;
   children: React.ReactNode;
@@ -83,6 +85,84 @@ function parseMaxHeight(
 
 const DISMISS_DISTANCE = 92;
 const DISMISS_VELOCITY = 0.75;
+const HANDOFF_DELAY_MS = Platform.OS === 'ios' ? 60 : 0;
+
+// Serializes native <Modal> presentations across sibling AppBottomSheet instances
+// so iOS UIKit never tries to present a second modal while another is still mounted/dismissing.
+let activeSheet: { id: symbol; isClosing: boolean; forceClose?: () => void } | null = null;
+let handoffTimer: ReturnType<typeof setTimeout> | null = null;
+const pendingSheets: Array<{ id: symbol; onAcquire: () => void }> = [];
+
+function cancelPendingSheet(id: symbol) {
+  const idx = pendingSheets.findIndex(item => item.id === id);
+  if (idx !== -1) {
+    pendingSheets.splice(idx, 1);
+  }
+}
+
+function acquireSheetSlot(id: symbol, onAcquire: () => void): boolean {
+  if (activeSheet === null || activeSheet.id === id) {
+    if (handoffTimer) {
+      clearTimeout(handoffTimer);
+      handoffTimer = null;
+    }
+    activeSheet = { id, isClosing: false };
+    cancelPendingSheet(id);
+    return true;
+  }
+  cancelPendingSheet(id);
+  pendingSheets.push({ id, onAcquire });
+  if (activeSheet.isClosing && activeSheet.forceClose) {
+    activeSheet.forceClose();
+  }
+  return false;
+}
+
+function markSheetClosing(id: symbol, forceClose: () => void) {
+  if (activeSheet && activeSheet.id === id) {
+    activeSheet.isClosing = true;
+    activeSheet.forceClose = forceClose;
+  }
+}
+
+function releaseSheetSlot(id: symbol) {
+  cancelPendingSheet(id);
+  if (!activeSheet || activeSheet.id !== id) {
+    return;
+  }
+  activeSheet = null;
+  if (pendingSheets.length === 0) {
+    return;
+  }
+  const flushNext = () => {
+    handoffTimer = null;
+    if (activeSheet !== null || pendingSheets.length === 0) {
+      return;
+    }
+    const next = pendingSheets.shift();
+    if (next) {
+      activeSheet = { id: next.id, isClosing: false };
+      next.onAcquire();
+    }
+  };
+  if (HANDOFF_DELAY_MS > 0) {
+    if (handoffTimer) {
+      clearTimeout(handoffTimer);
+    }
+    handoffTimer = setTimeout(flushNext, HANDOFF_DELAY_MS);
+  } else {
+    flushNext();
+  }
+}
+
+export function __resetAppBottomSheetCoordinator() {
+  if (handoffTimer) {
+    clearTimeout(handoffTimer);
+    handoffTimer = null;
+  }
+  activeSheet = null;
+  pendingSheets.length = 0;
+}
 
 export const AppBottomSheet: React.FC<AppBottomSheetProps> = ({
   visible,
@@ -99,6 +179,8 @@ export const AppBottomSheet: React.FC<AppBottomSheetProps> = ({
   floating = true,
   dismissKeyboardOnOpen = true,
   footer,
+  overlays,
+  nested = false,
   contentStyle,
   contentContainerStyle,
   children,
@@ -109,6 +191,8 @@ export const AppBottomSheet: React.FC<AppBottomSheetProps> = ({
 
   const [rendered, setRendered] = useState(visible);
   const renderedRef = useRef(visible);
+  const visibleRef = useRef(visible);
+  const sheetIdRef = useRef<symbol>(Symbol('AppBottomSheet'));
   const progress = useRef(new Animated.Value(visible ? 1 : 0)).current;
   const dragY = useRef(new Animated.Value(0)).current;
   const onCloseRef = useRef(onClose);
@@ -116,6 +200,7 @@ export const AppBottomSheet: React.FC<AppBottomSheetProps> = ({
 
   onCloseRef.current = onClose;
   renderedRef.current = rendered;
+  visibleRef.current = visible;
 
   const bottomMargin = floating ? Math.max(insets.bottom, 10) : 0;
   const maxHeight = useMemo(
@@ -133,25 +218,61 @@ export const AppBottomSheet: React.FC<AppBottomSheetProps> = ({
 
   const offscreenOffset = Math.min(windowHeight, maxHeight + 80);
 
+  const animateSheetIn = useCallback(() => {
+    dismissingRef.current = false;
+    if (dismissKeyboardOnOpen) {
+      Keyboard.dismiss();
+    }
+    setRendered(true);
+    dragY.setValue(0);
+    progress.stopAnimation();
+    progress.setValue(0);
+    Animated.spring(progress, {
+      toValue: 1,
+      damping: 26,
+      stiffness: 240,
+      mass: 0.9,
+      useNativeDriver: true,
+    }).start();
+  }, [dismissKeyboardOnOpen, dragY, progress]);
+
   useEffect(() => {
+    const id = sheetIdRef.current;
     if (visible) {
-      dismissingRef.current = false;
-      if (dismissKeyboardOnOpen) {
-        Keyboard.dismiss();
+      if (nested) {
+        animateSheetIn();
+        return;
       }
-      setRendered(true);
-      dragY.setValue(0);
-      progress.stopAnimation();
-      progress.setValue(0);
-      Animated.spring(progress, {
-        toValue: 1,
-        damping: 26,
-        stiffness: 240,
-        mass: 0.9,
-        useNativeDriver: true,
-      }).start();
+      if (acquireSheetSlot(id, () => {
+        if (visibleRef.current) {
+          animateSheetIn();
+        } else {
+          releaseSheetSlot(id);
+        }
+      })) {
+        animateSheetIn();
+      }
     } else if (renderedRef.current) {
       progress.stopAnimation();
+      const finalizeClose = () => {
+        progress.stopAnimation();
+        renderedRef.current = false;
+        setRendered(false);
+        dragY.setValue(0);
+        dismissingRef.current = false;
+        if (!nested) {
+          releaseSheetSlot(id);
+        }
+      };
+      if (!nested) {
+        markSheetClosing(id, finalizeClose);
+        if (pendingSheets.length > 0 && activeSheet?.id === id) {
+          // Another sibling sheet is waiting to open (e.g. Form -> Log Date picker):
+          // detach this native <Modal> right away so UIKit presents the next one cleanly.
+          finalizeClose();
+          return;
+        }
+      }
       Animated.timing(progress, {
         toValue: 0,
         duration: 210,
@@ -159,13 +280,23 @@ export const AppBottomSheet: React.FC<AppBottomSheetProps> = ({
         useNativeDriver: true,
       }).start(({ finished }) => {
         if (finished) {
-          setRendered(false);
-          dragY.setValue(0);
-          dismissingRef.current = false;
+          finalizeClose();
         }
       });
+    } else if (!nested) {
+      cancelPendingSheet(id);
     }
-  }, [visible, dismissKeyboardOnOpen, progress, dragY]);
+  }, [visible, nested, animateSheetIn, progress, dragY]);
+
+  useEffect(() => {
+    if (nested) {
+      return;
+    }
+    const id = sheetIdRef.current;
+    return () => {
+      releaseSheetSlot(id);
+    };
+  }, [nested]);
 
   const requestClose = useCallback(() => {
     if (dismissingRef.current) {
@@ -214,8 +345,12 @@ export const AppBottomSheet: React.FC<AppBottomSheetProps> = ({
               }),
             ]).start(() => {
               dismissingRef.current = false;
+              renderedRef.current = false;
               setRendered(false);
               dragY.setValue(0);
+              if (!nested) {
+                releaseSheetSlot(sheetIdRef.current);
+              }
               onCloseRef.current();
             });
           } else {
@@ -236,7 +371,7 @@ export const AppBottomSheet: React.FC<AppBottomSheetProps> = ({
           }).start();
         },
       }),
-    [dragY, progress, offscreenOffset],
+    [dragY, progress, offscreenOffset, nested],
   );
 
   if (!rendered) {
@@ -277,61 +412,52 @@ export const AppBottomSheet: React.FC<AppBottomSheetProps> = ({
     ? 'rgba(255, 255, 255, 0.09)'
     : 'rgba(15, 23, 42, 0.06)';
 
-  return (
-    <Modal
-      visible={rendered}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={requestClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.flex}>
-        <View style={styles.root}>
-          <Animated.View
-            style={[
-              styles.backdrop,
-              {
-                backgroundColor: backdropColor,
-                opacity: backdropOpacity,
-              },
-            ]}>
-            <Pressable
-              style={StyleSheet.absoluteFill}
-              onPress={requestClose}
-              accessibilityLabel="Dismiss bottom sheet"
-            />
-          </Animated.View>
+  const innerContent = (
+    <View style={nested ? styles.nestedOverlay : styles.root}>
+      <Animated.View
+        style={[
+          styles.backdrop,
+          {
+            backgroundColor: backdropColor,
+            opacity: backdropOpacity,
+          },
+        ]}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={requestClose}
+          accessibilityLabel="Dismiss bottom sheet"
+        />
+      </Animated.View>
 
-          <Animated.View
+      <Animated.View
+        style={[
+          styles.sheetHost,
+          floating
+            ? [styles.floatingHost, { marginBottom: bottomMargin }]
+            : styles.dockedHost,
+          { transform: [{ translateY: combinedTranslateY }] },
+        ]}>
+        <View
+          style={[
+            Shadows.sheet,
+            floating ? styles.floatingShadow : styles.dockedShadow,
+            { maxHeight },
+          ]}>
+          <View
             style={[
-              styles.sheetHost,
-              floating
-                ? [styles.floatingHost, { marginBottom: bottomMargin }]
-                : styles.dockedHost,
-              { transform: [{ translateY: combinedTranslateY }] },
+              styles.sheet,
+              floating ? styles.floatingSheet : styles.dockedSheet,
+              {
+                backgroundColor: theme.layer2BackgroundColor,
+                borderColor: sheetBorderColor,
+                borderWidth: floating
+                  ? BorderWidth.default
+                  : BorderWidth.hairline,
+                maxHeight,
+                paddingBottom: floating ? 0 : Math.max(insets.bottom, 12),
+              },
+              contentStyle,
             ]}>
-            <View
-              style={[
-                Shadows.sheet,
-                floating ? styles.floatingShadow : styles.dockedShadow,
-                { maxHeight },
-              ]}>
-              <View
-                style={[
-                  styles.sheet,
-                  floating ? styles.floatingSheet : styles.dockedSheet,
-                  {
-                    backgroundColor: theme.layer2BackgroundColor,
-                    borderColor: sheetBorderColor,
-                    borderWidth: floating
-                      ? BorderWidth.default
-                      : BorderWidth.hairline,
-                    maxHeight,
-                    paddingBottom: floating ? 0 : Math.max(insets.bottom, 12),
-                  },
-                  contentStyle,
-                ]}>
               <View {...panResponder.panHandlers}>
                 <View style={styles.handleWrap}>
                   <View
@@ -490,7 +616,25 @@ export const AppBottomSheet: React.FC<AppBottomSheetProps> = ({
               </View>
             </View>
           </Animated.View>
+          {overlays}
         </View>
+  );
+
+  if (nested) {
+    return innerContent;
+  }
+
+  return (
+    <Modal
+      visible={rendered}
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      onRequestClose={requestClose}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.flex}>
+        {innerContent}
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -503,6 +647,12 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     justifyContent: 'flex-end',
+  },
+  nestedOverlay: {
+    ...StyleSheet.absoluteFill,
+    justifyContent: 'flex-end',
+    zIndex: 100,
+    elevation: 20,
   },
   backdrop: {
     ...StyleSheet.absoluteFill,

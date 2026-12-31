@@ -22,6 +22,7 @@ import { WorklogFormSheet } from '../src/components/worklog/WorklogFormSheet';
 import { WorklogFooterBar } from '../src/components/worklog/WorklogFooterBar';
 import { WorklogCard } from '../src/components/worklog/WorklogCard';
 import { WorklogActionsSheet } from '../src/components/worklog/WorklogActionsSheet';
+import { __resetAppBottomSheetCoordinator } from '../src/components/AppBottomSheet';
 import { TicketWorklogsSection } from '../src/components/worklog/TicketWorklogsSection';
 import { Role, StateEnum, ToastType } from '../src/types/enums';
 import type { WorklogItem } from '../src/types/models';
@@ -276,6 +277,7 @@ describe('Worklog Module — Senior QA Automated Suite', () => {
     jest.mocked(copyTextToClipboard).mockClear();
     mockNavigate.mockClear();
     mockGoBack.mockClear();
+    __resetAppBottomSheetCoordinator();
     mockRouteParams = {};
     await AsyncStorage.clear();
   });
@@ -428,21 +430,24 @@ describe('Worklog Module — Senior QA Automated Suite', () => {
     expect(rendered).toContain('Description is required');
     expect(apiRequest).not.toHaveBeenCalled();
 
-    // Enter < 5 words and minutes > 59
+    // Enter < 5 words and open duration wheel picker
     const inputs = tree.root.findAllByType(TextInput);
-    const hoursInput = inputs.find(i => i.props.accessibilityLabel === 'Hours')!;
-    const minsInput = inputs.find(i => i.props.accessibilityLabel === 'Minutes')!;
     const descInput = inputs.find(i => i.props.multiline)!;
 
     await act(async () => {
-      hoursInput.props.onChangeText('1abc');
-      minsInput.props.onChangeText('95');
       descInput.props.onChangeText('Only three words');
     });
-
-    expect(hoursInput.props.value).toBe('1');
-    expect(minsInput.props.value).toBe('59');
     expect(getAllText(tree)).toContain('Description must have at least 5 words');
+
+    const timeTrigger = tree.root
+      .findAllByType(TouchableOpacity)
+      .find(b => b.props.accessibilityLabel === 'Select working time')!;
+    expect(timeTrigger).toBeDefined();
+    await act(async () => timeTrigger.props.onPress());
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(() => resolve(), 100));
+    });
+    expect(getAllText(tree)).toContain('Select Duration');
 
     await act(async () => tree.unmount());
   });
@@ -491,7 +496,7 @@ describe('Worklog Module — Senior QA Automated Suite', () => {
         ...SAMPLE_WORKLOG,
         id: 'wl-new',
         hours: 2,
-        minutes: 15,
+        minutes: 0,
         title: 'Fixed pagination bug and added automated QA checks',
       },
     } as never);
@@ -518,14 +523,34 @@ describe('Worklog Module — Senior QA Automated Suite', () => {
     // Select Type
     const typeChip = findButtonByText(tree, 'Select Type')!;
     await act(async () => typeChip.props.onPress());
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(() => resolve(), 100));
+    });
     const devOption = findButtonByText(tree, 'Development')!;
     await act(async () => devOption.props.onPress());
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(() => resolve(), 100));
+    });
 
-    // Enter time & description
+    // Select Duration via WheelDurationPicker preset
+    const timeTrigger = tree.root
+      .findAllByType(TouchableOpacity)
+      .find(b => b.props.accessibilityLabel === 'Select working time')!;
+    await act(async () => timeTrigger.props.onPress());
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(() => resolve(), 100));
+    });
+    const preset2h = findButtonByText(tree, '2h')!;
+    await act(async () => preset2h.props.onPress());
+    const confirmDuration = findButtonByText(tree, 'Confirm')!;
+    await act(async () => confirmDuration.props.onPress());
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(() => resolve(), 100));
+    });
+
+    // Enter description
     const inputs = tree.root.findAllByType(TextInput);
     await act(async () => {
-      inputs.find(i => i.props.accessibilityLabel === 'Hours')!.props.onChangeText('2');
-      inputs.find(i => i.props.accessibilityLabel === 'Minutes')!.props.onChangeText('15');
       inputs
         .find(i => i.props.multiline)!
         .props.onChangeText('Fixed pagination bug and added automated QA checks');
@@ -544,7 +569,7 @@ describe('Worklog Module — Senior QA Automated Suite', () => {
         data: expect.objectContaining({
           worklog_type: 'development',
           hours: 2,
-          minutes: 15,
+          minutes: 0,
           project: 'proj-1',
           issue: 'iss-1',
           title: 'Fixed pagination bug and added automated QA checks',
@@ -554,7 +579,7 @@ describe('Worklog Module — Senior QA Automated Suite', () => {
     );
 
     expect(store.getState().worklog.totalCount).toBe(1);
-    expect(store.getState().worklog.totalWorkedMinutes).toBe(135);
+    expect(store.getState().worklog.totalWorkedMinutes).toBe(120);
     expect(store.getState().ui.toast?.type).toBe(ToastType.success);
     expect(onSuccess).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -729,6 +754,9 @@ describe('Worklog Module — Senior QA Automated Suite', () => {
 
     const hoursOpt = findButtonByText(tree, 'Hours')!;
     await act(async () => hoursOpt.props.onPress());
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(() => resolve(), 300));
+    });
     expect(getAllText(tree)).toContain('60h 0m');
 
     await act(async () => tree.unmount());

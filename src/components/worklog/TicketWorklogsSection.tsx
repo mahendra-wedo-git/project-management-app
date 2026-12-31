@@ -112,6 +112,9 @@ export const TicketWorklogsSection: React.FC<TicketWorklogsSectionProps> = ({
   }, [workspaceMembers]);
 
   const handleDelete = (item: WorklogItem) => {
+    if (!currentUserId || item.created_by !== currentUserId) {
+      return;
+    }
     Alert.alert(
       'Delete Worklog',
       'Are you sure you want to delete this worklog? This action cannot be undone.',

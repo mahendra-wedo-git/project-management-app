@@ -128,7 +128,7 @@ export const WorklogDetailScreen: React.FC = () => {
   };
 
   const handleDelete = () => {
-    if (!worklog || !slug) {
+    if (!worklog || !slug || !canModify) {
       return;
     }
     Alert.alert(

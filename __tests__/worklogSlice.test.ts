@@ -226,4 +226,62 @@ describe('worklogSlice', () => {
     expect(store.getState().worklog.teamspaces).toEqual([]);
     expect(store.getState().worklog.displayProperties.project).toBe(true);
   });
+
+  it('ignores stale fetchIssueWorklogs and fetchWorklogById responses', async () => {
+    const store = makeStore();
+
+    // 1. Stale fetchWorklogById
+    let resolveDetailA!: (v: any) => void;
+    const detailPromiseA = new Promise(resolve => {
+      resolveDetailA = resolve;
+    });
+    jest
+      .mocked(apiRequest)
+      .mockReturnValueOnce(detailPromiseA as any)
+      .mockResolvedValueOnce({
+        data: { id: 'wl-b', title: 'Fresh Detail B', hours: 2, minutes: 0 },
+      } as never);
+
+    const pDetailA = store.dispatch(
+      fetchWorklogById({ slug: 'acme', worklogId: 'wl-a' }),
+    );
+    await store.dispatch(
+      fetchWorklogById({ slug: 'acme', worklogId: 'wl-b' }),
+    );
+    expect(store.getState().worklog.worklogDetail?.id).toBe('wl-b');
+
+    resolveDetailA({
+      data: { id: 'wl-a', title: 'Stale Detail A', hours: 1, minutes: 0 },
+    });
+    await pDetailA;
+    expect(store.getState().worklog.worklogDetail?.id).toBe('wl-b');
+
+    // 2. Stale fetchIssueWorklogs
+    let resolveIssueA!: (v: any) => void;
+    const issuePromiseA = new Promise(resolve => {
+      resolveIssueA = resolve;
+    });
+    jest
+      .mocked(apiRequest)
+      .mockReturnValueOnce(issuePromiseA as any)
+      .mockResolvedValueOnce({
+        data: { results: [{ id: 'wl-ib', title: 'Issue B Entry' }] },
+      } as never);
+
+    const pIssueA = store.dispatch(
+      fetchIssueWorklogs({ slug: 'acme', issueId: 'iss-a' }),
+    );
+    await store.dispatch(
+      fetchIssueWorklogs({ slug: 'acme', issueId: 'iss-b' }),
+    );
+    expect(store.getState().worklog.loadedIssueId).toBe('iss-b');
+    expect(store.getState().worklog.issueWorklogs[0]?.id).toBe('wl-ib');
+
+    resolveIssueA({
+      data: { results: [{ id: 'wl-ia', title: 'Stale Issue A Entry' }] },
+    });
+    await pIssueA;
+    expect(store.getState().worklog.loadedIssueId).toBe('iss-b');
+    expect(store.getState().worklog.issueWorklogs[0]?.id).toBe('wl-ib');
+  });
 });

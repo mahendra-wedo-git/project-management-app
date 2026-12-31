@@ -50,10 +50,12 @@ export interface WorklogState {
   error: string | null;
 
   worklogDetail: WorklogItem | null;
+  activeDetailRequestId: string | null;
   detailStatus: StateEnum;
 
   issueWorklogs: WorklogItem[];
   loadedIssueId: string;
+  activeIssueRequestId: string | null;
   issueWorklogsStatus: StateEnum;
 
   teamspaces: TeamspaceItem[];
@@ -82,10 +84,12 @@ const initialState: WorklogState = {
   error: null,
 
   worklogDetail: null,
+  activeDetailRequestId: null,
   detailStatus: StateEnum.idle,
 
   issueWorklogs: [],
   loadedIssueId: '',
+  activeIssueRequestId: null,
   issueWorklogsStatus: StateEnum.idle,
 
   teamspaces: [],
@@ -568,10 +572,17 @@ const worklogSlice = createSlice({
         }
         state.error = String(action.payload ?? 'Failed to load worklogs');
       })
-      .addCase(fetchWorklogById.pending, state => {
+      .addCase(fetchWorklogById.pending, (state, action) => {
+        state.activeDetailRequestId = action.meta.requestId;
         state.detailStatus = StateEnum.loading;
       })
       .addCase(fetchWorklogById.fulfilled, (state, action) => {
+        if (
+          state.activeDetailRequestId &&
+          state.activeDetailRequestId !== action.meta.requestId
+        ) {
+          return;
+        }
         state.worklogDetail = action.payload;
         state.detailStatus = StateEnum.success;
         // Also keep list item fresh if already loaded
@@ -580,18 +591,37 @@ const worklogSlice = createSlice({
           state.worklogs = replaced.list;
         }
       })
-      .addCase(fetchWorklogById.rejected, state => {
+      .addCase(fetchWorklogById.rejected, (state, action) => {
+        if (
+          state.activeDetailRequestId &&
+          state.activeDetailRequestId !== action.meta.requestId
+        ) {
+          return;
+        }
         state.detailStatus = StateEnum.error;
       })
-      .addCase(fetchIssueWorklogs.pending, state => {
+      .addCase(fetchIssueWorklogs.pending, (state, action) => {
+        state.activeIssueRequestId = action.meta.requestId;
         state.issueWorklogsStatus = StateEnum.loading;
       })
       .addCase(fetchIssueWorklogs.fulfilled, (state, action) => {
+        if (
+          state.activeIssueRequestId &&
+          state.activeIssueRequestId !== action.meta.requestId
+        ) {
+          return;
+        }
         state.issueWorklogs = action.payload.results;
         state.loadedIssueId = action.payload.issueId;
         state.issueWorklogsStatus = StateEnum.success;
       })
       .addCase(fetchIssueWorklogs.rejected, (state, action) => {
+        if (
+          state.activeIssueRequestId &&
+          state.activeIssueRequestId !== action.meta.requestId
+        ) {
+          return;
+        }
         state.issueWorklogsStatus = StateEnum.error;
         state.loadedIssueId = action.meta.arg.issueId;
       })

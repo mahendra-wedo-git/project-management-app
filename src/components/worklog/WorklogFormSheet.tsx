@@ -6,10 +6,11 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Calendar } from 'react-native-calendars';
 import {
   CalendarFold,
   Check,
+  ChevronRight,
+  Clock,
   FolderKanban,
   Layers,
   Search,
@@ -40,8 +41,10 @@ import { AppBottomSheet } from '../AppBottomSheet';
 import { CustomButton } from '../CustomButton';
 import { CustomText } from '../CustomText';
 import { StateGroupIcon } from '../StateAndPriorityIcons';
+import { WheelDatePicker } from '../WheelDatePicker';
+import { WheelDurationPicker } from '../WheelDurationPicker';
 
-type PickerMode = 'type' | 'project' | 'issue' | 'date' | null;
+type PickerMode = 'type' | 'project' | 'issue' | 'date' | 'duration' | null;
 
 interface WorklogFormSheetProps {
   visible: boolean;
@@ -191,10 +194,19 @@ export const WorklogFormSheet: React.FC<WorklogFormSheetProps> = ({
       : submitted && parsedMinutes > 59
       ? 'Minutes must be between 0 and 59'
       : null;
+  const hasTicketContext = isTicketScoped || Boolean(issueId);
   const descError = submitted
-    ? validateWorklogDescription(description, isTicketScoped ? 1000 : undefined)
+    ? validateWorklogDescription(
+        description,
+        hasTicketContext ? 1000 : undefined,
+      )
     : null;
-  const dateError = submitted && !date ? 'Date is required' : null;
+  const dateError =
+    submitted && !date
+      ? 'Date is required'
+      : submitted && date > todayStr
+      ? 'Date must be today or a past date'
+      : null;
 
   const wordCount = countWorklogWords(description);
   const selectedTypeMeta = worklogType ? getWorklogTypeMeta(worklogType) : null;
@@ -221,29 +233,14 @@ export const WorklogFormSheet: React.FC<WorklogFormSheetProps> = ({
     return projects.filter(p => p.name.toLowerCase().includes(q));
   }, [projects, projectQuery]);
 
-  const handleHoursChange = (val: string) => {
-    const digits = val.replace(/[^0-9]/g, '');
-    setHoursStr(digits);
-  };
-
-  const handleMinutesChange = (val: string) => {
-    const digits = val.replace(/[^0-9]/g, '');
-    if (digits === '') {
-      setMinutesStr('');
-      return;
-    }
-    const num = Number(digits);
-    setMinutesStr(num > 59 ? '59' : digits);
-  };
-
   const handleSave = async () => {
     setSubmitted(true);
-    if (!slug) {
+    if (!slug || saving) {
       return;
     }
     const nextDescErr = validateWorklogDescription(
       description,
-      isTicketScoped ? 1000 : undefined,
+      hasTicketContext ? 1000 : undefined,
     );
     const hasTime = parsedHours > 0 || parsedMinutes > 0;
     if (
@@ -251,7 +248,8 @@ export const WorklogFormSheet: React.FC<WorklogFormSheetProps> = ({
       !hasTime ||
       parsedMinutes > 59 ||
       nextDescErr ||
-      !date
+      !date ||
+      date > todayStr
     ) {
       return;
     }
@@ -321,14 +319,263 @@ export const WorklogFormSheet: React.FC<WorklogFormSheetProps> = ({
     }
   };
 
-  return (
+  const pickerOverlays = (
     <>
+      {/* Worklog Type Picker */}
       <AppBottomSheet
-        visible={visible && picker === null}
-        onClose={onClose}
-        title={isUpdate ? 'Update Worklog' : 'Create Worklog'}
-        snapPoints={['90%']}>
-        {/* Worklog Type & Date Row */}
+        nested
+        visible={visible && picker === 'type'}
+        onClose={() => setPicker(null)}
+        title="Worklog Type"
+        snapPoints={['60%']}>
+        {visibleTypeChoices.map(choice => {
+          const Icon = choice.icon;
+          const active = worklogType === choice.key;
+          return (
+            <TouchableOpacity
+              key={choice.key}
+              onPress={() => {
+                setWorklogType(choice.key);
+                setPicker(null);
+              }}
+              style={[
+                styles.pickerRow,
+                { borderBottomColor: theme.borderSubtle01Color },
+              ]}>
+              <View style={styles.pickerLeft}>
+                <Icon size={17} color={choice.color} />
+                <CustomText
+                  variant="Small"
+                  weight={active ? 'Semibold' : 'Regular'}>
+                  {choice.title}
+                </CustomText>
+              </View>
+              {active ? (
+                <Check size={17} color={theme.primaryColour} />
+              ) : null}
+            </TouchableOpacity>
+          );
+        })}
+      </AppBottomSheet>
+
+      {/* Project Picker */}
+      <AppBottomSheet
+        nested
+        visible={visible && picker === 'project'}
+        onClose={() => setPicker(null)}
+        title="Select Project"
+        snapPoints={['65%']}>
+        <View
+          style={[
+            styles.searchBox,
+            {
+              borderColor: theme.borderSubtle01Color,
+              backgroundColor: theme.secondaryBackgroundDefaultColor,
+            },
+          ]}>
+          <Search size={15} color={theme.tertiaryTextColor} />
+          <TextInput
+            value={projectQuery}
+            onChangeText={setProjectQuery}
+            placeholder="Search projects..."
+            placeholderTextColor={theme.placeholderTextColor}
+            style={[styles.searchInput, { color: theme.primaryTextColor }]}
+          />
+          {projectQuery ? (
+            <TouchableOpacity onPress={() => setProjectQuery('')}>
+              <X size={15} color={theme.tertiaryTextColor} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+        {filteredProjects.length === 0 ? (
+          <View style={styles.emptyBox}>
+            <CustomText variant="Small" color={theme.tertiaryTextColor}>
+              No matches found
+            </CustomText>
+          </View>
+        ) : (
+          filteredProjects.map(proj => {
+            const active = projectId === proj.id;
+            return (
+              <TouchableOpacity
+                key={proj.id}
+                onPress={() => {
+                  if (proj.id !== projectId) {
+                    setIssueId('');
+                    setSelectedIssueLabel('');
+                    setSelectedIssueColor('');
+                  }
+                  setProjectId(proj.id);
+                  setPicker(null);
+                }}
+                style={[
+                  styles.pickerRow,
+                  { borderBottomColor: theme.borderSubtle01Color },
+                ]}>
+                <View style={styles.pickerLeft}>
+                  <FolderKanban size={16} color={theme.primaryColour} />
+                  <CustomText
+                    variant="Small"
+                    weight={active ? 'Semibold' : 'Regular'}
+                    numberOfLines={1}>
+                    {proj.name}
+                  </CustomText>
+                </View>
+                {active ? (
+                  <Check size={17} color={theme.primaryColour} />
+                ) : null}
+              </TouchableOpacity>
+            );
+          })
+        )}
+      </AppBottomSheet>
+
+      {/* Ticket Picker */}
+      <AppBottomSheet
+        nested
+        visible={visible && picker === 'issue'}
+        onClose={() => setPicker(null)}
+        title="Select Ticket"
+        snapPoints={['70%']}>
+        <View
+          style={[
+            styles.searchBox,
+            {
+              borderColor: theme.borderSubtle01Color,
+              backgroundColor: theme.secondaryBackgroundDefaultColor,
+            },
+          ]}>
+          <Search size={15} color={theme.tertiaryTextColor} />
+          <TextInput
+            value={issueQuery}
+            onChangeText={setIssueQuery}
+            placeholder="Search tickets..."
+            placeholderTextColor={theme.placeholderTextColor}
+            style={[styles.searchInput, { color: theme.primaryTextColor }]}
+          />
+          {issueQuery ? (
+            <TouchableOpacity onPress={() => setIssueQuery('')}>
+              <X size={15} color={theme.tertiaryTextColor} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+        {issueSearching ? (
+          <View style={styles.emptyBox}>
+            <ActivityIndicator size="small" color={theme.primaryColour} />
+          </View>
+        ) : searchIssuesResults.length === 0 ? (
+          <View style={styles.emptyBox}>
+            <CustomText variant="Small" color={theme.tertiaryTextColor}>
+              No matching tickets found
+            </CustomText>
+          </View>
+        ) : (
+          searchIssuesResults.map((item: IssueItem) => {
+            const active = issueId === item.id;
+            const projIdent =
+              item.project_detail?.identifier ||
+              selectedProject?.identifier ||
+              'TICKET';
+            const issueKey = item.sequence_id
+              ? `${projIdent}-${item.sequence_id}`
+              : '';
+            return (
+              <TouchableOpacity
+                key={item.id}
+                onPress={() => {
+                  setIssueId(item.id);
+                  setSelectedIssueLabel(
+                    [issueKey, item.name].filter(Boolean).join(' · '),
+                  );
+                  setSelectedIssueColor(item.state_detail?.color || '');
+                  setPicker(null);
+                }}
+                style={[
+                  styles.pickerRow,
+                  { borderBottomColor: theme.borderSubtle01Color },
+                ]}>
+                <View style={[styles.pickerLeft, styles.issueLeft]}>
+                  <StateGroupIcon
+                    group={item.state_detail?.group ?? 'backlog'}
+                    color={item.state_detail?.color}
+                    size={15}
+                  />
+                  <View style={styles.issueTextCol}>
+                    {issueKey ? (
+                      <CustomText
+                        variant="XSmall"
+                        color={theme.tertiaryTextColor}>
+                        {issueKey}
+                      </CustomText>
+                    ) : null}
+                    <CustomText
+                      variant="Small"
+                      weight={active ? 'Semibold' : 'Regular'}
+                      numberOfLines={1}>
+                      {item.name}
+                    </CustomText>
+                  </View>
+                </View>
+                {active ? (
+                  <Check size={17} color={theme.primaryColour} />
+                ) : null}
+              </TouchableOpacity>
+            );
+          })
+        )}
+      </AppBottomSheet>
+
+      {/* Date Wheel Picker (maxDate = today matching timely-fronted) */}
+      <AppBottomSheet
+        nested
+        visible={visible && picker === 'date'}
+        onClose={() => setPicker(null)}
+        title="Pick a date"
+        headerVariant="center"
+        scrollable={false}
+        snapPoints={['62%']}>
+        <WheelDatePicker
+          value={date || todayStr}
+          maxDate={todayStr}
+          onCancel={() => setPicker(null)}
+          onConfirm={nextIsoDate => {
+            setDate(nextIsoDate);
+            setPicker(null);
+          }}
+        />
+      </AppBottomSheet>
+
+      {/* Duration Wheel Picker */}
+      <AppBottomSheet
+        nested
+        visible={visible && picker === 'duration'}
+        onClose={() => setPicker(null)}
+        title="Select Duration"
+        headerVariant="center"
+        scrollable={false}
+        snapPoints={['68%']}>
+        <WheelDurationPicker
+          hours={parsedHours}
+          minutes={parsedMinutes}
+          onCancel={() => setPicker(null)}
+          onConfirm={(nextHours, nextMinutes) => {
+            setHoursStr(String(nextHours));
+            setMinutesStr(String(nextMinutes));
+            setPicker(null);
+          }}
+        />
+      </AppBottomSheet>
+    </>
+  );
+
+  return (
+    <AppBottomSheet
+      visible={visible}
+      onClose={picker !== null ? () => setPicker(null) : onClose}
+      title={isUpdate ? 'Update Worklog' : 'Create Worklog'}
+      snapPoints={['90%']}
+      overlays={pickerOverlays}>
+      {/* Worklog Type & Date Row */}
         <View style={styles.chipRow}>
           <TouchableOpacity
             activeOpacity={0.75}
@@ -388,8 +635,16 @@ export const WorklogFormSheet: React.FC<WorklogFormSheetProps> = ({
             {typeError}
           </CustomText>
         ) : null}
+        {dateError ? (
+          <CustomText
+            variant="XSmall"
+            color={theme.textErrorColor}
+            style={styles.errorText}>
+            {dateError}
+          </CustomText>
+        ) : null}
 
-        {/* Total Time Inputs */}
+        {/* Total Working Time Wheel Trigger */}
         <CustomText
           variant="XSmall"
           weight="Semibold"
@@ -397,52 +652,61 @@ export const WorklogFormSheet: React.FC<WorklogFormSheetProps> = ({
           style={styles.fieldLabel}>
           Total working time *
         </CustomText>
-        <View
+        <TouchableOpacity
+          activeOpacity={0.76}
+          accessibilityRole="button"
+          accessibilityLabel="Select working time"
+          onPress={() => setPicker('duration')}
           style={[
-            styles.timeContainer,
+            styles.timeTrigger,
             {
               borderColor: timeError
                 ? theme.textErrorColor
                 : theme.borderSubtle01Color,
-              backgroundColor: theme.primaryBackgroundDefaultColor,
+              backgroundColor: theme.secondaryBackgroundDefaultColor,
             },
           ]}>
-          <View style={styles.timeHalf}>
-            <TextInput
-              value={hoursStr}
-              onChangeText={handleHoursChange}
-              placeholder="0"
-              placeholderTextColor={theme.placeholderTextColor}
-              keyboardType="number-pad"
-              accessibilityLabel="Hours"
-              style={[styles.timeInput, { color: theme.primaryTextColor }]}
-            />
-            <CustomText variant="XSmall" color={theme.tertiaryTextColor}>
-              Hours
-            </CustomText>
+          <View style={styles.timeTriggerLeft}>
+            <View
+              style={[
+                styles.timeIconWrap,
+                {
+                  backgroundColor:
+                    parsedHours > 0 || parsedMinutes > 0
+                      ? theme.isDark
+                        ? 'rgba(63, 118, 255, 0.2)'
+                        : 'rgba(63, 118, 255, 0.1)'
+                      : theme.isDark
+                      ? 'rgba(255, 255, 255, 0.06)'
+                      : '#FFFFFF',
+                },
+              ]}>
+              <Clock
+                size={16}
+                color={
+                  parsedHours > 0 || parsedMinutes > 0
+                    ? theme.primaryColour
+                    : theme.placeholderTextColor
+                }
+              />
+            </View>
+            <View style={styles.timeReadoutInline}>
+              <CustomText
+                variant="Medium"
+                weight="Semibold"
+                overrideColor
+                color={
+                  parsedHours > 0 || parsedMinutes > 0
+                    ? theme.primaryTextColor
+                    : theme.placeholderTextColor
+                }
+                style={styles.tabularText}>
+                {`${parsedHours}hr : ${String(parsedMinutes).padStart(2, '0')}min`}
+              </CustomText>
+            </View>
           </View>
-          <View
-            style={[
-              styles.timeDivider,
-              { backgroundColor: theme.borderSubtle01Color },
-            ]}
-          />
-          <View style={styles.timeHalf}>
-            <TextInput
-              value={minutesStr}
-              onChangeText={handleMinutesChange}
-              placeholder="0"
-              placeholderTextColor={theme.placeholderTextColor}
-              keyboardType="number-pad"
-              maxLength={2}
-              accessibilityLabel="Minutes"
-              style={[styles.timeInput, { color: theme.primaryTextColor }]}
-            />
-            <CustomText variant="XSmall" color={theme.tertiaryTextColor}>
-              Minutes
-            </CustomText>
-          </View>
-        </View>
+          <ChevronRight size={17} color={theme.placeholderTextColor} />
+        </TouchableOpacity>
         {timeError ? (
           <CustomText
             variant="XSmall"
@@ -624,245 +888,7 @@ export const WorklogFormSheet: React.FC<WorklogFormSheetProps> = ({
             style={styles.footerBtn}
           />
         </View>
-      </AppBottomSheet>
-
-      {/* Worklog Type Picker */}
-      <AppBottomSheet
-        visible={visible && picker === 'type'}
-        onClose={() => setPicker(null)}
-        title="Worklog Type"
-        snapPoints={['60%']}>
-        {visibleTypeChoices.map(choice => {
-          const Icon = choice.icon;
-          const active = worklogType === choice.key;
-          return (
-            <TouchableOpacity
-              key={choice.key}
-              onPress={() => {
-                setWorklogType(choice.key);
-                setPicker(null);
-              }}
-              style={[
-                styles.pickerRow,
-                { borderBottomColor: theme.borderSubtle01Color },
-              ]}>
-              <View style={styles.pickerLeft}>
-                <Icon size={17} color={choice.color} />
-                <CustomText
-                  variant="Small"
-                  weight={active ? 'Semibold' : 'Regular'}>
-                  {choice.title}
-                </CustomText>
-              </View>
-              {active ? (
-                <Check size={17} color={theme.primaryColour} />
-              ) : null}
-            </TouchableOpacity>
-          );
-        })}
-      </AppBottomSheet>
-
-      {/* Project Picker */}
-      <AppBottomSheet
-        visible={visible && picker === 'project'}
-        onClose={() => setPicker(null)}
-        title="Select Project"
-        snapPoints={['65%']}>
-        <View
-          style={[
-            styles.searchBox,
-            {
-              borderColor: theme.borderSubtle01Color,
-              backgroundColor: theme.secondaryBackgroundDefaultColor,
-            },
-          ]}>
-          <Search size={15} color={theme.tertiaryTextColor} />
-          <TextInput
-            value={projectQuery}
-            onChangeText={setProjectQuery}
-            placeholder="Search projects..."
-            placeholderTextColor={theme.placeholderTextColor}
-            style={[styles.searchInput, { color: theme.primaryTextColor }]}
-          />
-          {projectQuery ? (
-            <TouchableOpacity onPress={() => setProjectQuery('')}>
-              <X size={15} color={theme.tertiaryTextColor} />
-            </TouchableOpacity>
-          ) : null}
-        </View>
-        {filteredProjects.length === 0 ? (
-          <View style={styles.emptyBox}>
-            <CustomText variant="Small" color={theme.tertiaryTextColor}>
-              No matches found
-            </CustomText>
-          </View>
-        ) : (
-          filteredProjects.map(proj => {
-            const active = projectId === proj.id;
-            return (
-              <TouchableOpacity
-                key={proj.id}
-                onPress={() => {
-                  if (proj.id !== projectId) {
-                    setIssueId('');
-                    setSelectedIssueLabel('');
-                    setSelectedIssueColor('');
-                  }
-                  setProjectId(proj.id);
-                  setPicker(null);
-                }}
-                style={[
-                  styles.pickerRow,
-                  { borderBottomColor: theme.borderSubtle01Color },
-                ]}>
-                <View style={styles.pickerLeft}>
-                  <FolderKanban size={16} color={theme.primaryColour} />
-                  <CustomText
-                    variant="Small"
-                    weight={active ? 'Semibold' : 'Regular'}
-                    numberOfLines={1}>
-                    {proj.name}
-                  </CustomText>
-                </View>
-                {active ? (
-                  <Check size={17} color={theme.primaryColour} />
-                ) : null}
-              </TouchableOpacity>
-            );
-          })
-        )}
-      </AppBottomSheet>
-
-      {/* Ticket Picker */}
-      <AppBottomSheet
-        visible={visible && picker === 'issue'}
-        onClose={() => setPicker(null)}
-        title="Select Ticket"
-        snapPoints={['70%']}>
-        <View
-          style={[
-            styles.searchBox,
-            {
-              borderColor: theme.borderSubtle01Color,
-              backgroundColor: theme.secondaryBackgroundDefaultColor,
-            },
-          ]}>
-          <Search size={15} color={theme.tertiaryTextColor} />
-          <TextInput
-            value={issueQuery}
-            onChangeText={setIssueQuery}
-            placeholder="Search tickets..."
-            placeholderTextColor={theme.placeholderTextColor}
-            style={[styles.searchInput, { color: theme.primaryTextColor }]}
-          />
-          {issueQuery ? (
-            <TouchableOpacity onPress={() => setIssueQuery('')}>
-              <X size={15} color={theme.tertiaryTextColor} />
-            </TouchableOpacity>
-          ) : null}
-        </View>
-        {issueSearching ? (
-          <View style={styles.emptyBox}>
-            <ActivityIndicator size="small" color={theme.primaryColour} />
-          </View>
-        ) : searchIssuesResults.length === 0 ? (
-          <View style={styles.emptyBox}>
-            <CustomText variant="Small" color={theme.tertiaryTextColor}>
-              No matching tickets found
-            </CustomText>
-          </View>
-        ) : (
-          searchIssuesResults.map((item: IssueItem) => {
-            const active = issueId === item.id;
-            const projIdent =
-              item.project_detail?.identifier ||
-              selectedProject?.identifier ||
-              'TICKET';
-            const issueKey = item.sequence_id
-              ? `${projIdent}-${item.sequence_id}`
-              : '';
-            return (
-              <TouchableOpacity
-                key={item.id}
-                onPress={() => {
-                  setIssueId(item.id);
-                  setSelectedIssueLabel(
-                    [issueKey, item.name].filter(Boolean).join(' · '),
-                  );
-                  setSelectedIssueColor(item.state_detail?.color || '');
-                  setPicker(null);
-                }}
-                style={[
-                  styles.pickerRow,
-                  { borderBottomColor: theme.borderSubtle01Color },
-                ]}>
-                <View style={[styles.pickerLeft, styles.issueLeft]}>
-                  <StateGroupIcon
-                    group={item.state_detail?.group ?? 'backlog'}
-                    color={item.state_detail?.color}
-                    size={15}
-                  />
-                  <View style={styles.issueTextCol}>
-                    {issueKey ? (
-                      <CustomText
-                        variant="XSmall"
-                        color={theme.tertiaryTextColor}>
-                        {issueKey}
-                      </CustomText>
-                    ) : null}
-                    <CustomText
-                      variant="Small"
-                      weight={active ? 'Semibold' : 'Regular'}
-                      numberOfLines={1}>
-                      {item.name}
-                    </CustomText>
-                  </View>
-                </View>
-                {active ? (
-                  <Check size={17} color={theme.primaryColour} />
-                ) : null}
-              </TouchableOpacity>
-            );
-          })
-        )}
-      </AppBottomSheet>
-
-      {/* Date Picker (maxDate = today matching timely-fronted) */}
-      <AppBottomSheet
-        visible={visible && picker === 'date'}
-        onClose={() => setPicker(null)}
-        title="Log Date"
-        snapPoints={['60%']}>
-        <Calendar
-          current={date || todayStr}
-          maxDate={todayStr}
-          markedDates={
-            date
-              ? {
-                  [date]: {
-                    selected: true,
-                    selectedColor: theme.primaryColour,
-                  },
-                }
-              : undefined
-          }
-          onDayPress={day => {
-            setDate(day.dateString);
-            setPicker(null);
-          }}
-          theme={{
-            backgroundColor: theme.primaryBackgroundDefaultColor,
-            calendarBackground: theme.primaryBackgroundDefaultColor,
-            textSectionTitleColor: theme.placeholderTextColor,
-            dayTextColor: theme.primaryTextColor,
-            todayTextColor: theme.primaryColour,
-            monthTextColor: theme.primaryTextColor,
-            arrowColor: theme.primaryColour,
-            textDisabledColor: theme.borderStrong01Color,
-          }}
-        />
-      </AppBottomSheet>
-    </>
+    </AppBottomSheet>
   );
 };
 
@@ -901,6 +927,35 @@ const styles = StyleSheet.create({
   fieldLabel: {
     marginTop: 10,
     marginBottom: 6,
+  },
+  timeTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderRadius: 12,
+    height: 52,
+    paddingHorizontal: 10,
+  },
+  timeTriggerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  timeIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  timeReadoutInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  tabularText: {
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.1,
   },
   timeContainer: {
     flexDirection: 'row',
